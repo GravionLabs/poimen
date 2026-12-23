@@ -27,6 +27,14 @@
 - **Any harness** — Claude Code, GitHub Copilot CLI, Gemini CLI, Codex CLI, opencode or your own command.
 - **Review like a PR** — diff, line comments back to the agent, commit and push; GitHub and Azure DevOps views.
 
+## What else it does
+
+- **[Scheduled scripts](https://gravionlabs.github.io/poimen/guide/scripts)** — an agent script runs on a schedule, after you agreed to it once.
+- **[GitHub Agentic Workflows](https://gravionlabs.github.io/poimen/guide/agentic-workflows)** — run them on this computer or on GitHub, and approve what they want to write (experimental).
+- **[One task, several repositories](https://gravionlabs.github.io/poimen/guide/multi-repo)** — one space with a worktree of each repository on the same branch.
+- **[Usage limits and budgets](https://gravionlabs.github.io/poimen/guide/accounts-and-limits)** — see how much of a limit is used, and let Claude agents pause before they reach it.
+- **[A board of your spaces](https://gravionlabs.github.io/poimen/guide/board)** — every space is a card in the lane you put it in.
+
 ## Install
 
 | System | How |

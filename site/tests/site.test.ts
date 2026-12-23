@@ -233,7 +233,7 @@ describe("the built site", () => {
     }
   });
 
-  it("orders the home page: what it is, a look around, download, learn more", () => {
+  it("orders the home page: what it is, a look around, what else it does, download, learn more", () => {
     const home = read("index.html");
     const at = (text: string) => {
       const index = home.indexOf(text);
@@ -245,11 +245,26 @@ describe("the built site", () => {
       at('id="what-is-poimen"'),
       at('id="a-look-around"'),
       at("<starlight-tabs"),
+      at('id="what-else-it-does"'),
       at('id="download"'),
       at('href="/poimen/download#code-signing-policy"'),
       at('id="learn-more"'),
     ];
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("names the same further features on the home page and in the README", () => {
+    const points = (file: string, from: string) =>
+      [
+        ...readFileSync(new URL(file, import.meta.url), "utf8")
+          .split("## What else it does")[1]!
+          .split("\n## ")[0]!
+          .matchAll(/^- \*\*\[([^\]]+)\]\(([^)]+)\)\*\*(?::| —) (.+?)\.?$/gm),
+      ].map(([, title, link, text]) => [title, link!.replace(from, "/guide/"), text]);
+    const home = points("../index.md", "/guide/");
+    expect(home).toHaveLength(5);
+    expect(points("../../README.md", "https://gravionlabs.github.io/poimen/guide/")).toEqual(home);
+    for (const [, link] of home) expect(BUILT).toContain(`${link!.slice(1)}.html`);
   });
 
   it("renders the components of the pages", () => {
