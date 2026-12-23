@@ -27,6 +27,8 @@ Read before you touch the settings tab, add a setting or change a settings page.
 - Custom pages share `editor-base.css`, listed before the component's own file.
 - Pages with tables or editors set `wide: true`; a test checks the widths.
 - A spec that renders these editors clears `styleUrl` and `styleUrls`.
+- A page reflows in a narrow view under the class `settings-narrow` of `app-settings-view`.
+  `:host-context` reaches it only from a component rendered inside the view: the templates of the `*-settings` registration components render there but belong to siblings of it, so their rules are container queries.
 - Look at the pages without Tauri: `ng run poimen:serve:demo`, then `scripts/browser/playwright.mjs` (`withBrowser(TARGETS.demo, ...)`).
 
 ## Decisions

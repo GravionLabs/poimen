@@ -29,3 +29,10 @@
 .grow {
   flex: 1;
 }
+
+/* A narrow view: the repositories get their own line, in full. */
+:host-context(.settings-narrow) .members {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

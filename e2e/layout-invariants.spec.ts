@@ -1,7 +1,7 @@
 // Layout rules of the main views (#2134), which jsdom cannot measure. Both projects run them, so each
 // view is checked light and dark, without a color scheme and with one. A view that breaks a rule gets
 // a [Bug] issue and, until that is fixed, a named exception with the reason here.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   button,
   contrasts,
@@ -186,7 +186,9 @@ test.describe("sidebar head at a low window", () => {
 test("the page fits the window from the minimum size up and gives the layout back", async ({
   page,
 }) => {
-  const errors = await openDemo(page, { spacePanel: { open: true, width: 260 } });
+  const errors = await openDemo(page, {
+    spacePanel: { open: true, width: 260 },
+  });
   await page.setViewportSize({ width: 720, height: 480 });
   await ready(page);
   await openClaude(page);
@@ -230,7 +232,10 @@ test("issue and pull request titles stay visible in small windows", async ({ pag
   const view = page.locator("app-github-view");
   const tabs = [
     { id: "pulls", title: view.locator("tr.row td.c-title").first() },
-    { id: "issues", title: view.locator("app-github-issues .row .title").first() },
+    {
+      id: "issues",
+      title: view.locator("app-github-issues .row .title").first(),
+    },
   ];
 
   for (const { id, title } of tabs) {
@@ -248,6 +253,93 @@ test("issue and pull request titles stay visible in small windows", async ({ pag
     }
   }
   await expectNoFailures(page);
+  expect(errors()).toEqual([]);
+});
+
+/**
+ * What of the open settings page is out of reach: the page does not scroll to its end, or a text or
+ * an element sticks out sideways. A command block scrolls by itself.
+ */
+const settingsProblems = (view: Locator): Promise<string[]> =>
+  view.evaluate((root) => {
+    const scroller = root.querySelector(".hx-settings-scroll")!;
+    const heading = root.querySelector(".hx-settings-header h1")!;
+    const found: string[] = [];
+    for (const area of [scroller, heading]) {
+      if (area.scrollWidth > area.clientWidth) {
+        found.push(`${area.className || area.localName} overflows sideways`);
+      }
+    }
+    scroller.scrollTop = scroller.scrollHeight;
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) {
+      found.push("the page does not scroll to its end");
+    }
+    const { left, right } = scroller.getBoundingClientRect();
+    const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_ELEMENT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node as Element;
+      // Hidden from view only (a table head), or inside a block that scrolls.
+      if (element.closest("thead, pre > *, .sr-only")) continue;
+      const box = element.getBoundingClientRect();
+      if (box.width > 1 && (box.right > right + 0.5 || box.left < left - 0.5)) {
+        found.push(`${element.localName}.${element.className} sticks out`);
+      }
+    }
+    scroller.scrollTop = 0;
+    return found;
+  });
+
+// A narrow settings view shows one column (#2454).
+for (const size of [
+  { width: 900, height: 600 },
+  { width: 720, height: 480 },
+]) {
+  test(`every settings page fits at ${size.width}×${size.height}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    const errors = await openDemo(page);
+    await ready(page);
+    await button(page, "Settings").click();
+    const view = page.locator("app-settings-view");
+    const rows = view.locator(".hx-settings-list button");
+    const back = view.getByRole("button", { name: "All settings" });
+    const search = view.getByRole("searchbox", { name: "Search settings" });
+    await expect(rows.first()).toBeVisible();
+
+    const count = await rows.count();
+    expect(count).toBeGreaterThan(20);
+    for (let i = 0; i < count; i++) {
+      const name = (await rows.nth(i).textContent())!.trim();
+      await rows.nth(i).focus();
+      await page.keyboard.press("Enter");
+      await expect(back, name).toBeFocused();
+      // Some pages read their data after they open.
+      await expect.poll(() => settingsProblems(view), name).toEqual([]);
+      await page.keyboard.press("Enter");
+      await expect(search, name).toBeFocused();
+    }
+    expect(errors()).toEqual([]);
+  });
+}
+
+// The width of the view decides, not that of the window (#2454).
+test("the settings view follows its own width in both directions", async ({ page }) => {
+  const errors = await openDemo(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+  await button(page, "Settings").click();
+  const view = page.locator("app-settings-view");
+  const tree = view.getByRole("tree");
+  await view.getByRole("treeitem", { name: "Explorer" }).click();
+
+  await page.setViewportSize({ width: 960, height: 800 });
+  await expect(tree).toHaveCount(0);
+  await expect(view.getByRole("button", { name: "All settings" })).toBeVisible();
+  await expect(view.locator("h1")).toContainText("Explorer");
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(tree).toBeVisible();
+  await expect(view.locator("h1")).toContainText("Explorer");
   expect(errors()).toEqual([]);
 });
 

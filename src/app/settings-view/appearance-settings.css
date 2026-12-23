@@ -4,6 +4,7 @@
 .page-content {
   align-self: stretch;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .list {
@@ -19,6 +20,7 @@
   gap: var(--h-space-3);
   padding: calc(var(--h-space-1) * 1.5) calc(var(--h-space-1) * 2.5);
   cursor: pointer;
+  flex-wrap: wrap;
   border-left: 2px solid transparent;
 }
 
@@ -38,7 +40,8 @@
 .swatches {
   display: flex;
   gap: calc(var(--h-space-1) * 0.5);
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
 }
 
 .sw {
@@ -98,7 +101,7 @@
   width: 100%;
 }
 
-@media (max-width: 520px) {
+@container (max-width: 351px) {
   .fields.aligned,
   .fields.sound-row {
     grid-template-columns: minmax(0, 1fr);

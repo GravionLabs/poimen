@@ -127,22 +127,22 @@
               }
             </th>
             @if (hooks.cli().has(h.agent)) {
-              <td>
+              <td data-label="CLI">
                 <hx-tag severity="success">✓ found</hx-tag>
               </td>
-              <td>
+              <td data-label="Hooks">
                 @if (stateTag(h.state); as tag) {
                   <hx-tag [severity]="tag.severity">{{ tag.icon }} {{ tag.label }}</hx-tag>
                 }
               </td>
-              <td>
+              <td data-label="MCP">
                 @if (stateTag(h.mcp); as tag) {
                   <hx-tag [severity]="tag.severity">{{ tag.icon }} {{ tag.label }}</hx-tag>
                 } @else {
                   <span class="hint">none</span>
                 }
               </td>
-              <td>
+              <td data-label="Action">
                 @if (hooks.installing() === hookKey(h.agent, h.account)) {
                   <span class="progress" role="status">Installing…</span>
                 } @else if (installAction(h); as label) {
@@ -163,7 +163,9 @@
                 }
               </td>
             } @else {
-              <td><hx-tag severity="secondary">? CLI not found</hx-tag></td>
+              <td data-label="CLI">
+                <hx-tag severity="secondary">? CLI not found</hx-tag>
+              </td>
               <td></td>
               <td></td>
               <td></td>
@@ -204,20 +206,20 @@
             <td>
               <strong>{{ h.id }}</strong>
             </td>
-            <td>
+            <td data-label="Command">
               <code>{{ h.command.join(" ") }}</code>
             </td>
-            <td>
+            <td data-label="Availability">
               <hx-tag [severity]="h.available ? 'success' : 'warn'">{{
                 h.available ? "available" : "not found"
               }}</hx-tag>
             </td>
-            <td>
+            <td data-label="Exit input">
               @if (h.exitInput) {
                 <code>{{ h.exitInput }}</code>
               }
             </td>
-            <td>
+            <td data-label="Resume arguments">
               @if (h.resumeArgs.length) {
                 <code>{{ h.resumeArgs.join(" ") }}</code>
               }
@@ -245,7 +247,7 @@
             <td>
               <strong>{{ h.id }}</strong>
             </td>
-            <td>{{ h.models.join(", ") }}</td>
+            <td data-label="Models">{{ h.models.join(", ") }}</td>
           </tr>
         }
       </tbody>
@@ -270,11 +272,11 @@
             <td>
               <strong>{{ a.label }}</strong>
             </td>
-            <td>{{ a.on }}</td>
-            <td>
+            <td data-label="On">{{ a.on }}</td>
+            <td data-label="Prompt">
               <code>{{ a.prompt }}</code>
             </td>
-            <td class="source">{{ a.source }}</td>
+            <td data-label="Source" class="source">{{ a.source }}</td>
           </tr>
         }
       </tbody>
@@ -301,7 +303,7 @@
             <td>
               <strong>{{ agentName(k) }}</strong>
             </td>
-            <td>{{ agentSupport(k) }}</td>
+            <td data-label="Support">{{ agentSupport(k) }}</td>
           </tr>
         }
       </tbody>

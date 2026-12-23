@@ -4,6 +4,7 @@
 .page-content {
   align-self: stretch;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .hint {
@@ -19,6 +20,7 @@
 
 .needs-you-labels {
   width: 360px;
+  max-width: 100%;
 }
 
 .history-limit {
@@ -58,4 +60,43 @@
 
 .integrations .error {
   margin: var(--h-space-1) 0 0;
+}
+
+/*
+ * Below the width the widest table needs, a table lists its cells under each other, each with its
+ * column. A container query: the templates render inside the Helix view, not below this host.
+ */
+@container (max-width: 415px) {
+  table,
+  tbody,
+  tr,
+  th,
+  td {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Hidden from view only: every cell names its column itself. */
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  tbody tr {
+    padding-block: var(--h-space-2);
+    border-top: 1px solid var(--h-content-border-color);
+  }
+
+  td[data-label]:not(:empty)::before {
+    content: attr(data-label) ": ";
+    color: var(--h-text-muted-color);
+  }
+
+  code {
+    overflow-wrap: anywhere;
+  }
 }

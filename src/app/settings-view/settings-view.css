@@ -2,8 +2,24 @@
 :host {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   background: var(--h-content-background);
   color: var(--h-text-color);
+}
+
+/* The way back of a narrow view, above the page. */
+.back-bar {
+  display: flex;
+  flex: none;
+  padding: var(--h-space-1) var(--h-space-2);
+  background: var(--h-surface-panel);
+  border-bottom: 1px solid var(--h-border-panel);
+}
+
+/* A long word of a hint (an environment variable, a path) wraps instead of widening the page. */
+:host(.settings-narrow) {
+  overflow-wrap: anywhere;
 }
