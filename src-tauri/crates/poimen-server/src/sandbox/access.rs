@@ -510,7 +510,10 @@ impl Shared {
             (None, _) => None,
             (Some(_), None) => return Err(invalid("a sandbox needs its root")),
             (Some(profile), Some(root)) => {
-                terminal_mut(&mut lock(&self.inner), &p.terminal_id)?;
+                // Its process may be faster than the start of its terminal.
+                let mut inner = self.lock_after_starts(|id| id == p.terminal_id);
+                terminal_mut(&mut inner, &p.terminal_id)?;
+                drop(inner);
                 let harness = p.harness.as_deref().unwrap_or_default();
                 let opened = self.open_access(profile, harness, root);
                 Some(opened.map_err(|e| (ErrorCode::Internal, format!("the socket: {e}")))?)

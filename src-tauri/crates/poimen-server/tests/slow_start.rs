@@ -402,3 +402,24 @@ fn a_shutdown_during_a_start_ends_the_new_host_too() {
     f.down.recv_timeout(WAIT).unwrap();
     assert_eq!(f.said(), format!("{id} killed"));
 }
+
+#[test]
+fn a_sandbox_that_reports_during_the_start_of_its_terminal_is_recorded() {
+    let f = fixture("boxed");
+    f.gate.0.shut();
+    let slow = command(&f.space, "sh");
+    let created = f.request(move |c| c.create_terminal(&slow));
+    let id = f.said().replace(" starts", "");
+    let report = serde_json::json!({
+        "terminal_id": id, "profile": "worktree", "harness": "claude",
+        "root": f.dir.display().to_string(),
+    });
+    let reported = f.request(move |c| c.request("terminal.report_sandbox", report));
+    // A refusal comes at once.
+    let early = reported.recv_timeout(Duration::from_millis(300));
+    assert!(early.is_err(), "{early:?}");
+    f.gate.0.open();
+    created.recv_timeout(WAIT).unwrap().unwrap();
+    let answer = reported.recv_timeout(WAIT).unwrap().unwrap();
+    assert!(answer["socket"].is_string(), "{answer}");
+}
