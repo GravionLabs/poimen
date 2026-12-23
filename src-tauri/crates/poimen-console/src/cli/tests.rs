@@ -318,3 +318,73 @@ fn limits_takes_json_and_no_machine() {
     let args = ["--machine", "m", "limits"].map(String::from);
     assert!(parse_invocation(&args).is_err());
 }
+
+#[test]
+fn open_builds_the_same_link_from_both_forms() {
+    const PLAIN: &str = "poimen://task?repo=acme/web.app&issue=12";
+    const WITH_PR: &str = "poimen://task?repo=acme/web.app&issue=12&pr=34";
+    for (args, link) in [
+        (&["acme/web.app#12"][..], PLAIN),
+        (&["poimen://task?repo=acme/web.app&issue=12"], PLAIN),
+        (&["acme/web.app#12", "--pr", "34"], WITH_PR),
+        (&["--pr", "34", "acme/web.app#12"], WITH_PR),
+        (
+            &["poimen://task?pr=34&issue=12&repo=acme%2Fweb.app"],
+            WITH_PR,
+        ),
+    ] {
+        let mut all = vec!["open"];
+        all.extend(args);
+        assert_eq!(p(&all), Ok(Command::Open { link: link.into() }), "{args:?}");
+    }
+}
+
+#[test]
+fn open_refuses_with_the_reason() {
+    const REPO: &str = "repo is not a GitHub repository (owner/name)";
+    const AMPERSAND: &str = "`&` is not part of a repository or a number";
+    for (args, reason) in [
+        (&[][..], "missing <owner/name>#<n> or a poimen:// link"),
+        (
+            &["acme/app"],
+            "`acme/app` is not <owner/name>#<n> or a poimen:// link",
+        ),
+        (&["acme#1"], REPO),
+        (&["a b/c;rm#1"], REPO),
+        (&["o/r#0"], "issue is not a positive number"),
+        (&["o/r#1#2"], "issue is not a positive number"),
+        (&["o/r#1", "--pr", "x"], "pr is not a positive number"),
+        (&["o/r&pr=5#1"], AMPERSAND),
+        (&["o/r#1&pr=5"], AMPERSAND),
+        (&["o/r#1", "--pr", "2&x=1"], AMPERSAND),
+        (&["o/r#1", "--pr"], "--pr needs a number"),
+        (&["o/r#1", "--pr", "2", "--pr", "3"], "--pr is given twice"),
+        (&["o/r#1", "o/r#2"], "unexpected argument `o/r#2`"),
+        (&["o/r#1", "--json"], "unknown option `--json`"),
+        (
+            &["poimen://task?repo=o/r&issue=1", "--pr", "2"],
+            "--pr goes with <owner/name>#<n>; a link names its own",
+        ),
+        (
+            &["poimen://task?repo=o/r&issue=1&prompt=x"],
+            "the link has an unknown parameter \"prompt\"",
+        ),
+        (
+            &["https://github.com/o/r/issues/1"],
+            "the link does not start with poimen://",
+        ),
+    ] {
+        let mut all = vec!["open"];
+        all.extend(args);
+        assert_eq!(p(&all), Err(reason.into()), "{args:?}");
+    }
+}
+
+#[test]
+fn open_is_for_this_computer() {
+    let args = ["--machine", "box", "open", "o/r#1"].map(String::from);
+    assert_eq!(
+        parse_invocation(&args),
+        Err("`poimen open` shows the item on this computer; it takes no --machine".into())
+    );
+}

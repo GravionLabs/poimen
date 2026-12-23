@@ -52,6 +52,34 @@ interface MultiTaskCreated {
   record: { name: string; folder: string; branch: string; repos: SpaceRepo[] };
 }
 
+/** An item from a link that "Open" starts (the checked parts of `Preview` in `item_preview.rs`). */
+export interface ItemStart {
+  /** The clone of the repository. */
+  dir: string;
+  /** The label of the new space. */
+  label: string;
+  issue: { number: number; title: string; url: string };
+  pull: { number: number; branch: string } | null;
+  start: {
+    /** The task mode that makes the worktree of an issue; not used with a pull request. */
+    mode: string | null;
+    argv: string[];
+    command: string;
+  };
+}
+
+/**
+ * The task worktree of issue `nr` among `worktrees`: the one on a branch `<type>/<nr>-…`, the
+ * default branch template of a task mode.
+ */
+export function taskWorktreeOf<T extends { branch: string | null }>(
+  worktrees: readonly T[],
+  nr: number,
+): T | null {
+  const pattern = new RegExp(`^[^/]+/${nr}-`);
+  return worktrees.find((w) => w.branch !== null && pattern.test(w.branch)) ?? null;
+}
+
 /** The environment of a task's terminals: the issue number and the branch of its worktree. */
 export function taskEnv(issue: number, branch: string | undefined): Record<string, string> {
   return {
@@ -188,6 +216,70 @@ export class TaskStarter {
     } finally {
       this._steps.set(null);
     }
+  }
+
+  /**
+   * Opens an item from a link after the user's click: the worktree of its pull request, else the
+   * task worktree of its issue, then a space on it with the agent in its root pane. An existing
+   * space is only focused. A failed step names itself and nothing is created after it.
+   */
+  async openItem(item: ItemStart): Promise<boolean> {
+    const { start, issue } = item;
+    // Before the worktree or space: a cancel leaves nothing behind (#1804).
+    if (!(await this.gate.confirm([{ program: start.argv[0], args: start.argv.slice(1) }])))
+      return false;
+    const fail = (step: TaskStep, reason: unknown): false => {
+      this.spaces.fail(stepFailure(step, reason).replace("Start task:", "Open item:"));
+      return false;
+    };
+    this._steps.set(stepsAt("worktree"));
+    try {
+      let worktree: { path: string; branch: string | null };
+      try {
+        worktree = await this.itemWorktree(item);
+      } catch (err) {
+        return fail("worktree", err);
+      }
+      this._steps.set(stepsAt("setup"));
+      const outcome = await this.spaces.create(
+        worktree.path,
+        item.label,
+        null,
+        start.command,
+        undefined,
+        taskEnv(issue.number, worktree.branch ?? undefined),
+        { number: issue.number, url: issue.url },
+        true,
+      );
+      // Held for the trust question: the answer creates the space with the same command.
+      if (outcome || this.spaces.trust()) return true;
+      return fail("space", this.spaces.error() ?? "the space was not created");
+    } finally {
+      this._steps.set(null);
+    }
+  }
+
+  private async itemWorktree(item: ItemStart): Promise<{ path: string; branch: string | null }> {
+    const { dir: repoDir, issue, pull } = item;
+    if (pull) {
+      return this.bridge.invoke<TaskWorktree>("pr_worktree", {
+        repoDir,
+        nr: pull.number,
+        headRef: pull.branch,
+      });
+    }
+    const worktrees = await this.bridge.invoke<{ path: string; branch: string | null }[]>(
+      "worktree_branches",
+      { dir: repoDir },
+    );
+    return (
+      taskWorktreeOf(worktrees, issue.number) ??
+      (await this.bridge.invoke<TaskWorktree>("task_worktree", {
+        repoDir,
+        issue: { nr: issue.number, title: issue.title, url: issue.url },
+        mode: item.start.mode,
+      }))
+    );
   }
 
   /** Runs the steps for a choice already made. */

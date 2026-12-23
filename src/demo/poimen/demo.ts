@@ -35,6 +35,7 @@ import {
 import { CLOUD_RUNS } from "./cloud-runs";
 import { answerAgent } from "./agent-answer";
 import { deliverPlan } from "./deliver-plan";
+import { ITEM_PREVIEW, ITEM_TARGET } from "./item";
 import { LEADING_LABELS } from "./leading-labels";
 
 const enc = new TextEncoder();
@@ -194,6 +195,12 @@ export function createPoimenDemo(): DemoBackend {
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
     worktree_branches: [],
+    item_link_parse: ITEM_TARGET,
+    item_link_take: null,
+    item_preview: ITEM_PREVIEW,
+    pr_worktree: { path: `${HOME}/code/poimen`, branch: "feat/1109-demo-backend", created: false },
+    // The worktree has a space already: it is only focused.
+    create_space: { space_id: SNAPSHOT.spaces[0].space_id, created: false },
     azure_pulls: { viewer: null, repos: [] },
     azure_work_items: { projects: [] },
     scripts_watch: null,

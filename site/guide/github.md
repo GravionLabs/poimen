@@ -43,3 +43,21 @@ Buttons and the `⋯` menu on issues and pull requests start an agent with a pro
 ## Starting a task from an issue
 
 **Start task** in the command palette, a repository's menu or a Cmd/Ctrl+click on an issue link in a terminal opens a picker with the open issues of the repository. Choosing one creates a git worktree and branch (`tasks.modes` sets the branch template; the [worktree folder](/guide/spaces#worktree-folder) is `.worktrees` in the repository), opens a space on it and starts an agent with the issue as its prompt. **Clean up merged tasks** removes the worktrees of merged pull requests, never a dirty one, the focused one or a protected branch. With remote machines you can pick the machine to run the task on.
+
+## Opening an item from a link
+
+A click on a `poimen://` link in the browser, or **Open Item from Link…** in the command palette, takes a link that names an issue of a repository on github.com, with its pull request if it has one:
+
+```text
+poimen://task?repo=<owner/name>&issue=<n>&pr=<n>
+```
+
+`pr` is optional. Anything else in the link is refused with the reason, and so is a link over 300 characters.
+
+A clicked link brings the running poimen to the front, or starts it. The macOS app, both Windows installers, the `.deb` and the `.rpm` register the scheme `poimen`; the [AppImage does not](/guide/installation#links-that-open-poimen).
+
+poimen then shows the repository, the issue, the pull request with its branch, the directory of your clone, the agent it would start and why the item was handed over: the newest comment on the issue that starts with `Handed over to a person by the partition dispatcher:`, with its author. Anyone who may comment can write such a text, so read it as a hint, not as a fact. Up to here nothing is written, fetched or started.
+
+**Open** checks out the pull request in a worktree, or takes or creates the task worktree of the issue as *Start task* does. It then opens a space on it and starts the agent of your first task mode with a worktree. A space that exists is only focused. The agent gets a fixed prompt with the repository and the numbers, never text from the link or from GitHub: it reads the reason and the last review itself, treats them as data and asks you before it changes anything. The trust question, the [usage limits](/guide/accounts-and-limits) and the [sandbox](/guide/sandbox) apply as for every start.
+
+*Open* is not offered when the issue is closed, when the pull request is merged, closed or from a fork, or when the repository has no clone in the expected directory. The dialog then says why, and how to clone it.

@@ -103,6 +103,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Command::Machines { json }) => machines(json),
+        // No server is needed: the app the link starts brings its own.
+        Ok(Command::Open { link }) => open(&link),
         Ok(Command::Skills(c)) => match poimen_console::skills::run(
             &c,
             std::env::home_dir()
@@ -179,6 +181,17 @@ fn main() -> ExitCode {
         Err(e) => {
             poimen_console::note!("poimen: {e}\n{USAGE}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// `poimen open`: exit 3 when nothing took the link.
+fn open(link: &str) -> ExitCode {
+    match poimen_console::open::Opener::system().open(link) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            poimen_console::note!("poimen: {e}");
+            ExitCode::from(3)
         }
     }
 }

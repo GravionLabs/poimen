@@ -7,7 +7,7 @@ The contributor rules (branches, merge methods, versioning, what `release.yml` d
 
 - `ci-and-releases/ci-workflow.md`: before you touch `ci.yml`, its required checks, `check:changed`, the ratchets job or the issue forms.
 - `ci-and-releases/dependencies-and-security.md`: before you touch Renovate, action pins, cargo-deny or a security feature.
-- `ci-and-releases/builds-and-signing.md`: before you touch sidecars, the server archive, the portable build or macOS signing.
+- `ci-and-releases/builds-and-signing.md`: before you touch sidecars, the server archive, the `poimen://` scheme, the portable build or macOS signing.
 - `ci-and-releases/release-flow.md`: before you touch the release steps, pre-releases, the Homebrew cask or the changelog.
 
 ## Decisions

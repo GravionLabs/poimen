@@ -21,6 +21,7 @@ mod changes_op;
 mod changes_stack;
 mod commands;
 mod commit_message;
+mod deep_link;
 mod deliver;
 mod deliver_command;
 mod deliver_start;
@@ -171,7 +172,19 @@ fn make_backend() -> Shared {
 pub fn run() {
     let backend = make_backend();
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default().manage(deep_link::restart_env());
+    // The first plugin, so a second start ends before it does anything. A debug build stays out of
+    // it and runs beside the installed app.
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = if cfg!(debug_assertions) {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            deep_link::bring_to_front(app);
+        }))
+    };
+    let builder = builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());
     // An rc build never updates itself (no updater artifacts, no endpoint in tauri.rc.conf.json),
@@ -216,6 +229,7 @@ pub fn run() {
         .manage(file_preview::Watches::default())
         .manage(files::Watches::default())
         .manage(quit::Unsaved::default())
+        .manage(deep_link::PendingLink::default())
         .on_window_event(quit::on_window_event)
         .manage(scripts::Watches::default())
         .manage(StartLock::default())
@@ -235,6 +249,7 @@ pub fn run() {
             let shortcuts = home_dir()
                 .map(|h| settings::load(&h).shortcuts)
                 .unwrap_or_else(settings::default_shortcuts);
+            deep_link::start(&handle);
             app.set_menu(build_menu(&handle, &shortcuts)?)?;
             app.on_menu_event(|app, event| {
                 if !quit::on_menu(app, &event.id().0) {

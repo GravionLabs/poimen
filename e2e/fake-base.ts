@@ -54,6 +54,7 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     list_machines: [],
     limits_get: { accounts: [] },
     seed_space_defaults: null,
+    item_link_take: null,
     get_harnesses: [],
     deliver_watch: [],
     deliver_available: false,

@@ -178,7 +178,8 @@ fn host_gone(name: &str, reports: &[(AgentStatus, Option<&str>)]) -> (Env, Strin
     let (host, _) = fake(|listener, start, _| {
         let mut peer = Peer::accept(&listener, &start.endpoint);
         peer.read();
-        peer.output(1, "earlier work\r\n");
+        // The agent asked for the mouse and ended without giving it back.
+        peer.output(1, "earlier work\r\n\x1b[?1003h\x1b[?1006h");
         while peer.read().is_some() {}
     });
     let (a, a_down) = start(&env.dir, &env.config(1, host));
@@ -264,6 +265,10 @@ fn an_ended_terminal_with_a_session_is_resumable_and_a_control_attach_resumes_it
     let a = b.attach(&id, AttachMode::Control, false).unwrap();
     assert!(!a.info.read_only);
     assert_eq!(a.info.mode, AttachMode::Control);
+    // The new shell did not ask for the mouse: a report would be typed into its command line.
+    let snapshot = decode_bytes(&a.info.snapshot).unwrap();
+    let snapshot = String::from_utf8_lossy(&snapshot).into_owned();
+    assert!(!snapshot.contains("\x1b[?1003h"), "{snapshot:?}");
     assert!(said(&rx).starts_with(&format!("start fake-shell -l cwd={}", env.work())));
     assert_eq!(said(&rx), "input claude --resume sess-1\r");
     let t = b.list_terminals(None).unwrap().remove(0);

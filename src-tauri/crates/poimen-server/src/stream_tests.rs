@@ -406,3 +406,58 @@ fn a_replay_is_logged_with_its_seq_too() {
     let rebuilt = crate::adopt::rebuild::rebuild(&path, (20, 5), 100).unwrap();
     assert_eq!(rebuilt.seq, 5);
 }
+
+/// The modes a snapshot for a client that attaches now switches on.
+fn modes_on(s: &TermStream) -> Vec<&'static str> {
+    let (_, rx) = client(s, AttachMode::Observe, false, 8).unwrap();
+    let attach: serde_json::Value = serde_json::from_str(&texts(&rx)[0]).unwrap();
+    let snap =
+        poimen_protocol::decode_bytes(attach["result"]["snapshot"].as_str().unwrap()).unwrap();
+    let snap = String::from_utf8_lossy(&snap).into_owned();
+    [
+        "?1049", "?1000", "?1002", "?1003", "?1004", "?1005", "?1006", "?2004", "?1",
+    ]
+    .into_iter()
+    .filter(|m| snap.contains(&format!("\x1b[{m}h")))
+    .collect()
+}
+
+#[test]
+fn a_new_shell_in_an_ended_terminal_does_not_inherit_the_modes_of_the_old_program() {
+    let (s, _) = stream();
+    s.output(b"history\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1004h\x1b[?1006h\x1b[?2004h\x1b[?1h");
+    assert!(modes_on(&s).contains(&"?1003"));
+    s.revive();
+    assert_eq!(modes_on(&s), Vec::<&str>::new());
+
+    // The history stays, and the new program can ask for the mouse itself.
+    let (_, rx) = client(&s, AttachMode::Observe, false, 8).unwrap();
+    s.output(b"\x1b[?1003h");
+    let attach: serde_json::Value = serde_json::from_str(&texts(&rx)[0]).unwrap();
+    let snap =
+        poimen_protocol::decode_bytes(attach["result"]["snapshot"].as_str().unwrap()).unwrap();
+    assert!(String::from_utf8_lossy(&snap).contains("history"));
+    assert_eq!(modes_on(&s), ["?1003"]);
+}
+
+#[test]
+fn a_new_shell_in_an_ended_terminal_leaves_the_alternate_screen_and_tells_the_clients() {
+    let (s, _) = stream();
+    s.output(b"history\x1b[?1049h\x1b[?1003hold dialog");
+    let (_, rx) = client(&s, AttachMode::Observe, false, 8).unwrap();
+    texts(&rx);
+    s.revive();
+    let sent: String = texts(&rx)
+        .iter()
+        .map(|line| {
+            let record: serde_json::Value = serde_json::from_str(line).unwrap();
+            let data = record["data"]["data"].as_str().unwrap();
+            String::from_utf8(poimen_protocol::decode_bytes(data).unwrap()).unwrap()
+        })
+        .collect();
+    assert!(
+        sent.contains("\x1b[?1049l") && sent.contains("\x1b[?1003l"),
+        "{sent:?}"
+    );
+    assert_eq!(modes_on(&s), Vec::<&str>::new());
+}

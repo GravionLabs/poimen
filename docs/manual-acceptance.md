@@ -201,6 +201,22 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   terminals still run.
 - **Source:** #1025.
 
+### M-13 `poimen://` link with the app running
+
+- **Steps:** with poimen in Applications and running, minimize its window. In the browser open
+  `poimen://task?repo=<owner/name>&issue=<n>` of a repository with a clone and allow the browser to open poimen.
+  Choose **Cancel**. Then open `poimen://task`.
+- **Expected:** the window comes to the front with the dialog **Open this item?** of that issue; no second window
+  and no second Dock icon appear, and nothing starts. The second link shows only the notice "Link not opened: the
+  link has no repo".
+- **Source:** #2469.
+
+### M-14 `poimen://` link with the app closed
+
+- **Steps:** quit poimen, then open the first link of M-13 in the browser. Choose **Cancel**.
+- **Expected:** poimen starts and shows the dialog of the issue once.
+- **Source:** #2469.
+
 ## Windows: `-setup.exe`
 
 The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats the core flows.
@@ -342,6 +358,20 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
   terminal of that version has ended.
 - **Source:** #605, ADR 0009.
 
+### W-S-17 `poimen://` link with the app running
+
+- **Steps:** as M-13. Then start poimen a second time from the Start menu while its window is minimized.
+- **Expected:** as M-13 (one window, one taskbar entry). The second start brings the running window to the front
+  and opens no other one.
+- **Source:** #2469.
+
+### W-S-18 `poimen://` link with the app closed
+
+- **Steps:** as M-14.
+- **Expected:** as M-14. When this poimen is updated from inside the app afterwards, the dialog does not come back after the
+  restart.
+- **Source:** #2469.
+
 ## Windows: `.msi`
 
 The core flows run again on the `.msi` package. The open M10 checks are covered in the `-setup.exe`
@@ -399,6 +429,18 @@ section.
   check again.
 - **Expected:** `poimen.exe` is found and prints the app version. The uninstall removes the directory from the user PATH.
 - **Source:** #519.
+
+### W-M-9 `poimen://` link with the app running
+
+- **Steps:** as W-S-17.
+- **Expected:** as W-S-17.
+- **Source:** #2469.
+
+### W-M-10 `poimen://` link with the app closed
+
+- **Steps:** as W-S-18.
+- **Expected:** as W-S-18.
+- **Source:** #2469.
 
 ## Linux: `.deb`
 
@@ -468,6 +510,20 @@ section.
   packages conflict, so apt refuses to install both.
 - **Source:** #519, #1177.
 
+### L-D-10 `poimen://` link with the app running
+
+- **Steps:** run `xdg-mime query default x-scheme-handler/poimen`. Then as M-13. Then start poimen a second time from
+  the menu while its window is minimized.
+- **Expected:** the query names the desktop file of the package. As M-13. The second start opens no other window and
+  brings the running one to the front (a Wayland desktop may only mark it as asking for attention; record which).
+- **Source:** #2469.
+
+### L-D-11 `poimen://` link with the app closed
+
+- **Steps:** as M-14.
+- **Expected:** as M-14.
+- **Source:** #2469.
+
 ## Linux: `.rpm`
 
 Run this section on the stable release once it is published.
@@ -530,6 +586,18 @@ Run this section on the stable release once it is published.
 - **Expected:** `/usr/bin/poimen` comes with the app package and with `poimen-cli` alone; both print the version.
   `poimen-cli` also installs `/usr/bin/poimen-server` and `/usr/bin/poimen-pty-host`.
 - **Source:** #519, #1177.
+
+### L-R-10 `poimen://` link with the app running
+
+- **Steps:** as L-D-10.
+- **Expected:** as L-D-10.
+- **Source:** #2469.
+
+### L-R-11 `poimen://` link with the app closed
+
+- **Steps:** as L-D-11.
+- **Expected:** as L-D-11.
+- **Source:** #2469.
 
 ## Linux: `.AppImage`
 
@@ -640,6 +708,12 @@ checks A-7 to A-9 verify that staging.
   server runs and is removed afterwards. The `.deb` and `.rpm` run the installed host (L-D-8, L-R-8 plus
   `pgrep -fl poimen-pty-host`).
 - **Source:** #605, ADR 0009.
+
+### A-15 No `poimen://` handler
+
+- **Steps:** on a system without another poimen package, run the AppImage, then `xdg-mime query default x-scheme-handler/poimen`.
+- **Expected:** the query prints nothing: the AppImage does not register the scheme. **Open Item from Link…** still takes the link.
+- **Source:** #2469.
 
 ## CLI archives (all platforms)
 
