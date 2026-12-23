@@ -44,3 +44,8 @@
   flex: 1;
   min-width: 0;
 }
+
+/* A narrow view: name and dates above the switch and the button. */
+:host-context(.settings-narrow) .device .grow {
+  flex-basis: 100%;
+}

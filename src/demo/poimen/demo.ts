@@ -93,6 +93,8 @@ export function createPoimenDemo(): DemoBackend {
     server_socket_path: `${HOME}/Library/Application Support/poimen/server.sock`,
     server_log_path: `${HOME}/.local/state/poimen/server.log`,
     get_harnesses: HARNESSES,
+    // The Layouts page reads the built-in layout; the demo shows none.
+    default_spaces_layout: null,
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
     github_leading_labels: LEADING_LABELS,

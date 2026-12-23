@@ -72,3 +72,44 @@ ol {
 .extra {
   grid-column: 3 / -1;
 }
+
+/* A narrow view: the steps are one column each, and the tables list their cells with a label. */
+:host-context(.settings-narrow) .steps li {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+:host-context(.settings-narrow) .detail,
+:host-context(.settings-narrow) .extra {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+:host-context(.settings-narrow) table,
+:host-context(.settings-narrow) tbody,
+:host-context(.settings-narrow) tr,
+:host-context(.settings-narrow) th,
+:host-context(.settings-narrow) td {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Hidden from view only: every cell names its column itself. */
+:host-context(.settings-narrow) thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:host-context(.settings-narrow) tbody tr {
+  padding-block: var(--h-space-2);
+  border-top: 1px solid var(--h-content-border-color);
+}
+
+:host-context(.settings-narrow) td[data-label]:not(:empty)::before {
+  content: attr(data-label) ": ";
+  color: var(--h-text-muted-color);
+}
