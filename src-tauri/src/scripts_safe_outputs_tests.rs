@@ -377,7 +377,8 @@ fn a_pushed_tree_that_changes_workflows_is_refused_whatever_the_diff_text_says()
     std::fs::write(repo.work.join(".github/workflows/ci.yml"), "on: push\n").unwrap();
     let diff = diff_of(&repo.work, &[".github/workflows/ci.yml"]);
     let item = pull_item(diff, None);
-    let err = push_branch(&repo.work.to_string_lossy(), &item, "x").unwrap_err();
+    let url = repo.origin.to_string_lossy();
+    let err = push_branch(&repo.work.to_string_lossy(), &item, &url, "x").unwrap_err();
     assert_eq!(err, PROTECTED);
     assert_eq!(
         git_ok(
@@ -407,7 +408,28 @@ fn an_approved_pull_request_runs_no_hook_of_the_checkout() {
     );
     std::fs::write(repo.work.join("README.md"), "x\n").unwrap();
     let diff = diff_of(&repo.work, &[]);
-    push_branch(&repo.work.to_string_lossy(), &pull_item(diff, None), "x").unwrap();
+    let url = repo.origin.to_string_lossy();
+    let item = pull_item(diff, None);
+    push_branch(&repo.work.to_string_lossy(), &item, &url, "x").unwrap();
+    assert!(!marker.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_approved_pull_request_reaches_only_the_url_that_was_checked() {
+    let repo = repo();
+    let marker = repo.work.join(".git/url-ran");
+    let command = format!("ext::touch {}", marker.display());
+    for (key, value) in [
+        ("remote.origin.pushurl", &*repo.origin.to_string_lossy()),
+        ("remote.origin.url", &command),
+        ("protocol.ext.allow", "always"),
+    ] {
+        git_ok(&repo.work, &["config", key, value]);
+    }
+    std::fs::write(repo.work.join("README.md"), "x\n").unwrap();
+    let diff = diff_of(&repo.work, &[]);
+    apply_one(&Gh::default(), pull_item(diff, Some("fix")), &repo.work).unwrap();
     assert!(!marker.exists());
 }
 

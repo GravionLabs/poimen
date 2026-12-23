@@ -21,6 +21,7 @@ import {
   sentenceLines,
   cssClassAssertions,
   testServerStarts,
+  gitCalls,
   tuiJoins,
   vendorDifferences,
 } from "./checks.mjs";
@@ -249,6 +250,18 @@ test("a bare join in a TUI test fails, join_within and other joins pass", () => 
   assert.deepEqual(withFiles(probe, tuiJoins), map({ [tui]: 1 }));
 });
 
+test("a git call beside git_command fails, in test code it passes", () => {
+  const file = "src-tauri/src/a.rs";
+  const call = 'gui_path::command("git").arg("status");';
+  const probe = {
+    [file]: `fn a() { ${call} }\n#[cfg(test)]\nmod tests { fn b() { ${call} } }\n`,
+    "src-tauri/crates/poimen-core/src/git_command.rs": `fn a() { ${call} }\n`,
+    "src-tauri/crates/poimen-core/tests/b.rs": `fn a() { ${call} }\n`,
+    "src-tauri/src/c_tests.rs": `fn a() { ${call} }\n`,
+  };
+  assert.deepEqual(withFiles(probe, gitCalls), map({ [file]: 1 }));
+});
+
 test("a server start in test code fails, in production code it passes", () => {
   const file = "src-tauri/src/a.rs";
   const text = `fn prod() { SystemRunner::new(); }
@@ -343,6 +356,7 @@ const VIOLATIONS = {
   "tui-join": {
     "src-tauri/crates/poimen-console/tests/tui.rs": "use TestBackend;\nfn t() { h.join(); }\n",
   },
+  "git-calls": { "src-tauri/src/git.rs": 'fn a() { gui_path::command("git"); }\n' },
   "test-server-start": {
     "src-tauri/crates/poimen-server/tests/s.rs": "fn t() { spawn_server(); }\n",
   },

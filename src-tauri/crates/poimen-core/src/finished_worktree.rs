@@ -58,8 +58,7 @@ pub struct Marked {
 /// A quick local git command that is killed after [`READ_LIMIT`]. The outer error is a git that gave
 /// no answer, which says nothing about the worktree; the inner one is git's own refusal.
 fn read(dir: &Path, args: &[&str]) -> Result<Result<String, String>, String> {
-    let mut cmd = crate::gui_path::command("git");
-    cmd.arg("-C").arg(dir).args(args);
+    let cmd = crate::git_command::git(dir, args)?;
     let out = crate::bounded::full_output_within(cmd, READ_LIMIT).map_err(|e| match e.kind() {
         ErrorKind::TimedOut => format!("git {} did not answer in time", args.join(" ")),
         _ => format!("git could not be started: {e}"),
@@ -180,12 +179,8 @@ pub fn local_state(check: &Check<'_>) -> Result<(Removable, u64), String> {
     }
     let status = git(
         path,
-        &[
-            "status",
-            "--porcelain",
-            "--untracked-files=normal",
-            "--ignore-submodules=none",
-        ],
+        // Changes inside a submodule are not seen; git removes no worktree that has one.
+        &["status", "--porcelain", "--untracked-files=normal"],
     )?;
     if !status.is_empty() {
         return Err("it has uncommitted or untracked changes".into());

@@ -5,6 +5,7 @@
 //! The target is `<root>/<folder>`; a clone never goes into an existing directory that is not a
 //! clone of the same repository.
 
+use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -14,8 +15,8 @@ use poimen_protocol::{RepoCloneResult, RepoListItem, RepoListResult};
 use serde::Deserialize;
 
 use crate::azure_devops::{self, AzError, AzRepo, Client};
+use crate::git_command::git_outside;
 use crate::github::{Output, parse_remote};
-use crate::gui_path;
 use crate::multi_task::folder_name;
 use crate::remote::{self, Remote};
 use crate::repos::{EnsureError, Gh, check_clone_with, origin_url};
@@ -35,8 +36,7 @@ pub struct SystemGit;
 
 impl GitRunner for SystemGit {
     fn run(&self, args: &[String]) -> io::Result<Output> {
-        let out = gui_path::command("git")
-            .args(args)
+        let out = git_outside(OsStr::new("git"), args)
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GCM_INTERACTIVE", "never")
             .stdin(Stdio::null())

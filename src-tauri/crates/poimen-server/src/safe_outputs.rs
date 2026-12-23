@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use poimen_client::{Client, ClientError};
-use poimen_core::gui_path;
 use poimen_protocol::{
     SafeOutputAdd, SafeOutputDeclared, SafeOutputItem, SafeOutputKind, SafeOutputResolve,
     SafeOutputRun, SafeOutputsList,
@@ -591,16 +590,9 @@ pub fn serve(sink: &dyn Sink, input: impl BufRead, mut output: impl Write) -> io
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
-    gui_path::command("git")
-        // The agent writes in `dir`: no monitor or hook of the checkout runs for it.
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-        ])
-        .args(args)
-        .current_dir(dir)
+    // The agent writes in `dir`: no hook of the checkout runs for it.
+    let args = [&["-c", "core.hooksPath=/dev/null"][..], args].concat();
+    poimen_core::git_command::git(dir, &args)?
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("git: {e}"))

@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use crate::git_command::git;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RepoInfo {
     /// Branch name; `None` on a detached HEAD.
@@ -67,9 +69,15 @@ struct GitRunner;
 
 impl StatusRunner for GitRunner {
     fn status(&self, dir: &str, timeout: Duration) -> Option<String> {
-        let mut child = crate::gui_path::command("git")
-            .args(["-C", dir, "status", "--porcelain=v2", "--branch"])
-            .args(["--no-renames", "--untracked-files=normal"])
+        let args = [
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "--no-renames",
+            "--untracked-files=normal",
+        ];
+        let mut child = git(dir, &args)
+            .ok()?
             .env("GIT_OPTIONAL_LOCKS", "0")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -143,15 +151,15 @@ fn is_base(branch: Option<&str>, base: Option<&str>) -> bool {
 }
 
 pub fn info(dir: &str) -> Option<RepoInfo> {
-    let out = crate::gui_path::command("git")
-        .args(["-C", dir, "rev-parse", "--abbrev-ref", "HEAD"])
-        .args([
-            "--absolute-git-dir",
-            "--path-format=absolute",
-            "--git-common-dir",
-        ])
-        .output()
-        .ok()?;
+    let args = [
+        "rev-parse",
+        "--abbrev-ref",
+        "HEAD",
+        "--absolute-git-dir",
+        "--path-format=absolute",
+        "--git-common-dir",
+    ];
+    let out = git(dir, &args).ok()?.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -168,10 +176,8 @@ pub fn info(dir: &str) -> Option<RepoInfo> {
 
 /// The top-level directory of the repository containing `dir`; `None` outside a repository.
 pub fn toplevel(dir: &str) -> Option<String> {
-    let out = crate::gui_path::command("git")
-        .args(["-C", dir, "rev-parse", "--show-toplevel"])
-        .output()
-        .ok()?;
+    let args = ["rev-parse", "--show-toplevel"];
+    let out = git(dir, &args).ok()?.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -182,10 +188,8 @@ pub fn toplevel(dir: &str) -> Option<String> {
 /// `dir` relative to the top level of its repository, with a trailing `/` (git resolves symlinks);
 /// empty at the top level, `None` outside a repository.
 pub fn prefix(dir: &str) -> Option<String> {
-    let out = crate::gui_path::command("git")
-        .args(["-C", dir, "rev-parse", "--show-prefix"])
-        .output()
-        .ok()?;
+    let args = ["rev-parse", "--show-prefix"];
+    let out = git(dir, &args).ok()?.output().ok()?;
     out.status.success().then(|| {
         String::from_utf8_lossy(&out.stdout)
             .trim_end_matches(['\n', '\r'])
@@ -196,16 +200,8 @@ pub fn prefix(dir: &str) -> Option<String> {
 /// The common git dir (absolute) of the repository containing `dir`, shared by its linked
 /// worktrees; `None` outside a repository.
 pub fn common_dir(dir: &str) -> Option<String> {
-    let out = crate::gui_path::command("git")
-        .args([
-            "-C",
-            dir,
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-common-dir",
-        ])
-        .output()
-        .ok()?;
+    let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    let out = git(dir, &args).ok()?.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -225,11 +221,13 @@ pub fn parse_roots(output: &str) -> Option<(String, String)> {
 /// The toplevel and the common git dir (absolute) of the repository containing `dir`; `None`
 /// outside a repository.
 pub fn roots(dir: &str) -> Option<(String, String)> {
-    let out = crate::gui_path::command("git")
-        .args(["-C", dir, "rev-parse", "--path-format=absolute"])
-        .args(["--show-toplevel", "--git-common-dir"])
-        .output()
-        .ok()?;
+    let args = [
+        "rev-parse",
+        "--path-format=absolute",
+        "--show-toplevel",
+        "--git-common-dir",
+    ];
+    let out = git(dir, &args).ok()?.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -244,11 +242,14 @@ pub fn is_linked_worktree_of(dir: &str, source: &str) -> bool {
     let canonical = |p: &str| std::fs::canonicalize(p).ok();
     // `[toplevel, git dir, common dir]`, each canonical.
     let rev = |d: &str| -> Option<Vec<std::path::PathBuf>> {
-        let out = crate::gui_path::command("git")
-            .args(["-C", d, "rev-parse", "--path-format=absolute"])
-            .args(["--show-toplevel", "--absolute-git-dir", "--git-common-dir"])
-            .output()
-            .ok()?;
+        let args = [
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--absolute-git-dir",
+            "--git-common-dir",
+        ];
+        let out = git(d, &args).ok()?.output().ok()?;
         if !out.status.success() {
             return None;
         }
@@ -288,9 +289,7 @@ pub fn infos(dirs: Vec<String>) -> HashMap<String, RepoInfo> {
 
 /// Runs `git -C dir <args>` (argv, no shell) and returns its stdout bytes.
 pub fn run_bytes(dir: &str, args: &[&str]) -> Result<Vec<u8>, String> {
-    let out = crate::gui_path::command("git")
-        .args(["-C", dir])
-        .args(args)
+    let out = git(dir, args)?
         .output()
         .map_err(|e| format!("git could not be started: {e}"))?;
     if out.status.success() {

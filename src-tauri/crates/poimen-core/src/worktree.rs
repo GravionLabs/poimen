@@ -29,10 +29,7 @@ pub struct Worktree {
 }
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = crate::gui_path::command("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
+    let out = crate::git_command::git(dir, args)?
         .output()
         .map_err(|e| format!("git could not be started: {e}"))?;
     if out.status.success() {
@@ -44,13 +41,10 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 pub(crate) fn git_ok(dir: &Path, args: &[&str]) -> bool {
-    crate::gui_path::command("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    crate::git_command::git(dir, args)
+        .ok()
+        .and_then(|mut cmd| cmd.output().ok())
+        .is_some_and(|o| o.status.success())
 }
 
 /// The top level of the worktree that contains `dir`.

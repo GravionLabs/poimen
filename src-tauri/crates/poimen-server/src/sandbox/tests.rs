@@ -268,8 +268,20 @@ fn a_linked_worktree_commits_to_its_repository_but_cannot_add_hooks() {
     assert!(strings(&filesystem["allowWrite"]).contains(&d.path("repo/.git").as_str()));
     assert_eq!(
         strings(&filesystem["denyWrite"]),
-        [d.path("repo/.git/hooks"), d.path("repo/.git/config")]
+        [
+            d.path("repo/.git/hooks"),
+            d.path("repo/.git/config"),
+            d.path("repo/.git/config.worktree"),
+            d.path("repo/.git/worktrees/wt/commondir"),
+            d.path("repo/.git/worktrees/wt/gitdir"),
+            d.path("repo/.git/worktrees/wt/config.worktree"),
+            d.path("wt/.git"),
+        ]
     );
+    // macOS denies a path that does not exist without making it.
+    let settings = d.settings(&d.engine("macos"), Profile::Worktree, "wt");
+    let deny = &settings["filesystem"]["denyWrite"];
+    assert!(strings(deny).contains(&d.path("repo/.git/commondir").as_str()));
 
     // A `.git` file that names a directory which does not point back is not followed.
     std::fs::write(
@@ -278,7 +290,32 @@ fn a_linked_worktree_commits_to_its_repository_but_cannot_add_hooks() {
     )
     .unwrap();
     let settings = d.settings(&d.engine("linux"), Profile::Worktree, "wt");
-    assert_eq!(settings["filesystem"]["denyWrite"], json!([]));
+    assert_eq!(
+        strings(&settings["filesystem"]["denyWrite"]),
+        [d.path("wt/.git")]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_start_is_recorded_for_the_git_calls_outside() {
+    let d = Dirs::new();
+    let repo = d.root.join("repo");
+    git(&repo, &["init", "-q", "vendor/lib"]);
+    d.settings(&d.engine("macos"), Profile::Worktree, "repo");
+    // The agent makes a repository; the next start does not take it for the user's.
+    git(&repo, &["init", "-q", "made"]);
+    let settings = d.settings(&d.engine("macos"), Profile::Worktree, "repo");
+    let deny = strings(&settings["filesystem"]["denyWrite"]);
+    assert!(deny.contains(&d.path("repo/vendor/lib/.git/config").as_str()));
+    let roots = poimen_core::sandbox_roots::load_from(&d.root.join("state/sandbox")).unwrap();
+    assert_eq!(
+        roots.common,
+        [repo.join(".git"), repo.join("vendor/lib/.git")]
+    );
+    assert!(roots.writable(&repo.join("made/.git")));
+    assert!(roots.writable(&d.root.join("home/.npm/x")));
+    assert!(!roots.trusted(&repo.join("made/.git")));
 }
 
 #[test]
@@ -368,7 +405,11 @@ fn a_main_checkout_keeps_its_git_hooks_and_config_read_only() {
     let settings = d.settings(&d.engine("linux"), Profile::Worktree, "repo");
     assert_eq!(
         strings(&settings["filesystem"]["denyWrite"]),
-        [d.path("repo/.git/hooks"), d.path("repo/.git/config")]
+        [
+            d.path("repo/.git/hooks"),
+            d.path("repo/.git/config"),
+            d.path("repo/.git/config.worktree"),
+        ]
     );
 }
 

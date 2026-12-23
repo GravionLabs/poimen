@@ -85,6 +85,7 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 - **Package caches**: the agent can change them, and your builds outside the sandbox use the same caches.
 - **Docker**: its socket is hidden, so containers do not work in a profile.
 - **ssh-agent**: its socket is hidden and `~/.ssh` is not readable, so git over SSH does not work. Use HTTPS remotes.
+- **Git in the app**: in a worktree a sandboxed agent worked in, git calls of poimen run no hooks, also not for a commit from the Changes tab. A repository the agent created itself shows no branch and no changes in poimen; clone it to a folder of your own to work with it. Changes inside a submodule are not shown.
 - **Commit signing**: not solved yet. The agent cannot reach a signing agent such as `op-ssh-sign`.
 - **Other sockets on Linux**: apart from the hidden ones, local Unix sockets stay reachable, because poimen needs its own.
 - **1Password inside**: `op` and the 1Password SSH agent are not reachable from the sandbox. To give an agent a secret, name it in [Secrets from 1Password](#secrets-from-1password).

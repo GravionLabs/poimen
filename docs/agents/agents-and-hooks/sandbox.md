@@ -6,7 +6,12 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
 - `srt` leaves a write path that does not exist out of the sandbox, so the server creates the directories the agent owns first.
 - `srt` sets `TMPDIR` to `/tmp/claude` inside.
 - On Linux the sandbox has its own network namespace, so an sccache server of the host is out of reach; `RUSTC_WRAPPER` is emptied.
-- A sandboxed process can rewrite the `.git` file of its worktree; the common git directory is writable only when it points back to the worktree.
+- A repository names programs in its configuration, and git outside the sandbox runs them.
+  So each start records what it may write (`sandbox_roots`, kept until the worktree is gone), and poimen's git (`git_command`) opens a repository there only through a git directory whose `config` the profile denied from the first start on; a repository made inside a sandbox shows no git state.
+  In a sandboxed worktree poimen's git runs no hooks, also not for a commit from the Changes tab: a hook usually starts files of the worktree.
+- git takes `GIT_COMMON_DIR` for the configuration but still reads refs through a planted `commondir`, so the profile denies that file too.
+  On Linux an absent one is not denied: `srt` would put an empty file there, on which every git of the user fails.
+- A submodule has its own configuration and `.gitmodules` overrides `diff.ignoreSubmodules`, so only the flag `--ignore-submodules=dirty` keeps `status` and `diff` out; `git add` has no such flag, which is why staging uses `update-index`.
 - A sandboxed process cannot delete a file outside its write paths: the server removes the event file of a triggered run.
 - The poimen socket is reachable from inside, so the permissions of the session operations are what keeps a sandboxed agent from starting an unsandboxed one.
 - poimen's `srt` (`scripts/srt/entry.mjs`) patches `SandboxManager.initialize` before it imports the stock command line, so arguments, signals and `--version` stay `srt`'s; `entry.test.mjs` fails when an upgrade breaks that.

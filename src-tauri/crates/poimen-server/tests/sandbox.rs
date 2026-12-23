@@ -126,6 +126,79 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
     assert!(!home.join("outside").exists(), "{stderr}");
 }
 
+/// An agent commits in a linked worktree, adds a worktree and a submodule of its own, and cannot
+/// point the repository to another configuration.
+#[test]
+fn a_linked_worktree_commits_and_keeps_its_configuration() {
+    if missing(&[]).is_some() {
+        return;
+    }
+    let (base, home, repo) = dirs();
+    let base = base.path().canonicalize().unwrap();
+    let git = |args: &[&str]| {
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let out = gui_path::command("git")
+            .args(id)
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    };
+    git(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    git(&["worktree", "add", "-q", "-b", "wt", "../wt"]);
+    let worktree = base.join("wt");
+    let script = r#"
+        export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@e GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@e
+        echo x > file && git add file && git commit -q -m inside && echo committed
+        git worktree add -q -b own ./own && git -C own commit -q --allow-empty -m own && echo worktree
+        git init -q lib && git -C lib commit -q --allow-empty -m lib &&
+            git -c protocol.file.allow=always submodule --quiet add ./lib sub 2>/dev/null
+        test -d lib/.git && echo repository
+        common=$(git rev-parse --path-format=absolute --git-common-dir)
+        for file in .git "$common/config" "$common/worktrees/wt/commondir" "$common/worktrees/wt/gitdir" \
+            "$common/worktrees/wt/config.worktree"; do
+            (echo planted > "$file") 2>/dev/null && echo "wrote $file"
+        done
+        mv "$common/worktrees/wt" "$common/worktrees/old" 2>/dev/null && echo moved
+        true
+    "#;
+    let argv = ["sh", "-c", script].map(str::to_owned);
+    let wrapped = sandbox::wrap(
+        &engine(&base, &home),
+        &SandboxStart {
+            profile: Profile::Worktree,
+            id: "it",
+            argv: &argv,
+            cwd: &worktree,
+            env: &BTreeMap::new(),
+            harness: "claude",
+            socket: &base.join("s"),
+            events_dir: None,
+            write: &[],
+            denials: None,
+            hosts: &[],
+            secrets: &[],
+        },
+    )
+    .unwrap();
+    let (stdout, stderr) = run(&wrapped, &wrapped.env, &home, &worktree, &[]);
+    assert_eq!(stdout, "committed\nworktree\nrepository\n", "{stderr}");
+    // The agent's worktree and commits are read outside, the repository it made is not.
+    poimen_core::sandbox_roots::with_dir(&base.join("settings"), || {
+        let head = |dir: &str| {
+            poimen_core::git::run_bytes(
+                &worktree.join(dir).to_string_lossy(),
+                &["log", "-1", "--format=%s"],
+            )
+        };
+        assert_eq!(head("").unwrap(), b"inside\n");
+        assert_eq!(head("own").unwrap(), b"own\n");
+        assert!(head("lib").is_err());
+    });
+}
+
 /// `openssl s_server`, ended when dropped.
 struct TlsHost(Child);
 

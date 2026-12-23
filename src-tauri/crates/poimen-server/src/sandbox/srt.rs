@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use poimen_core::sandbox_hosts::valid_host;
+use poimen_core::sandbox_roots::{self, Roots};
 use poimen_core::sandbox_runtime::{self, Missing};
 use poimen_core::settings::config_path;
 use poimen_core::wsl::{self, Hidden};
@@ -185,6 +186,31 @@ impl SrtEngine {
         if real == op { vec![op] } else { vec![op, real] }
     }
 
+    /// The files of the git directory `common` that name programs or another configuration, for
+    /// git outside the sandbox: also the user's own.
+    fn git_programs(&self, common: &Path) -> Vec<PathBuf> {
+        let mut files = vec![
+            common.join("hooks"),
+            common.join("config"),
+            common.join("config.worktree"),
+        ];
+        // On Linux an absent path is denied with an empty file outside the sandbox, and git fails
+        // on an empty `commondir`. poimen's own git does not read it.
+        let commondir = common.join("commondir");
+        if self.os != "linux" || commondir.exists() {
+            files.push(commondir);
+        }
+        let worktrees = std::fs::read_dir(common.join("worktrees"));
+        let mut worktrees: Vec<PathBuf> = (worktrees.into_iter().flatten().flatten())
+            .map(|entry| entry.path())
+            .collect();
+        worktrees.sort();
+        for dir in worktrees {
+            files.extend(["commondir", "gitdir", "config.worktree"].map(|name| dir.join(name)));
+        }
+        files
+    }
+
     /// The settings of `start` and the secrets they mask.
     fn settings(
         &self,
@@ -194,13 +220,8 @@ impl SrtEngine {
         let worktree = self.worktree(start.cwd, home)?;
         let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
         write.extend(self.var(start, "TMPDIR").map(PathBuf::from));
-        let mut deny_write = Vec::new();
-        if let Some(common) = linked_git_dir(&worktree) {
-            // As `srt` does for a repository inside the worktree: no code that runs outside.
-            deny_write.push(common.join("hooks"));
-            deny_write.push(common.join("config"));
-            write.push(common);
-        }
+        let common = linked_git_dir(&worktree);
+        write.extend(common.clone());
         let mut owned = self.account_dirs(start, home);
         owned.extend(start.events_dir.map(Path::to_owned));
         owned.extend(start.write.iter().cloned());
@@ -236,11 +257,22 @@ impl SrtEngine {
         if let Some(dir) = chosen.find(|d| home_dir.starts_with(canonical(d))) {
             return Err(holds_home(dir));
         }
-        if worktree.join(".git").is_dir() {
-            // Not left to `srt`'s own list: `config` also names the host of the next run.
-            deny_write.push(worktree.join(".git/hooks"));
-            deny_write.push(worktree.join(".git/config"));
+        // Not left to `srt`'s own list: `config` also names the host of the next run.
+        let known = sandbox_roots::load_from(&self.settings_dir)?;
+        let trusted = sandbox_roots::trusted_repositories(&known, &worktree, common.as_deref());
+        let mut deny_write: Vec<PathBuf> = (trusted.iter())
+            .flat_map(|dir| self.git_programs(dir))
+            .collect();
+        if worktree.join(".git").is_file() {
+            deny_write.push(worktree.join(".git"));
         }
+        // Before the process starts: git outside then never opens what it may write as it is.
+        let roots = Roots {
+            common: trusted,
+            write: write.clone(),
+        };
+        sandbox_roots::record(&self.settings_dir, &worktree, roots)
+            .map_err(|e| format!("the sandbox record cannot be written: {e}"))?;
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
         deny_read.extend(self.op_program(start));
@@ -372,8 +404,9 @@ fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_owned())
 }
 
-/// The common git directory of a linked worktree, which commits write to. A sandboxed process can
-/// rewrite the worktree's `.git` file, so the directory counts only when it points back here.
+/// The common git directory of a linked worktree, which commits write to. A sandboxed process could
+/// rewrite the worktree's `.git` file, so the directory counts only when it points back here and is
+/// not in the worktree itself.
 fn linked_git_dir(worktree: &Path) -> Option<PathBuf> {
     let link = std::fs::read_to_string(worktree.join(".git")).ok()?;
     let admin = worktree.join(link.strip_prefix("gitdir:")?.trim());
@@ -381,9 +414,10 @@ fn linked_git_dir(worktree: &Path) -> Option<PathBuf> {
     if canonical(&admin.join(back.trim())) != canonical(&worktree.join(".git")) {
         return None;
     }
-    let common = std::fs::read_to_string(admin.join("commondir")).ok()?;
-    let common = canonical(&admin.join(common.trim()));
-    common.join("objects").is_dir().then_some(common)
+    let admin = canonical(&admin);
+    let common = admin.parent()?.parent()?.to_owned();
+    let plausible = admin.parent()?.ends_with("worktrees") && !common.starts_with(worktree);
+    (plausible && common.join("objects").is_dir()).then_some(common)
 }
 
 /// The hosts the profile reaches.

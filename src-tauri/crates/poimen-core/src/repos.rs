@@ -192,10 +192,7 @@ fn home_or_err(home: Option<&Path>) -> Result<PathBuf, EnsureError> {
 }
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = gui_path::command("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
+    let out = crate::git_command::git(dir, args)?
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .output()

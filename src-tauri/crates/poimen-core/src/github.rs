@@ -66,9 +66,8 @@ pub enum GhError {
 
 /// The GitHub repository behind `origin` of the git directory `dir`.
 pub fn repo_of(dir: &Path) -> Option<Repo> {
-    let out = gui_path::command("git")
-        .args(["remote", "get-url", "origin"])
-        .current_dir(dir)
+    let out = crate::git_command::git(dir, &["remote", "get-url", "origin"])
+        .ok()?
         .env("PATH", gui_path::child_path())
         .stdin(Stdio::null())
         .stderr(Stdio::null())
