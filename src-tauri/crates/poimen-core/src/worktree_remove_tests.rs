@@ -109,6 +109,67 @@ fn a_clean_worktree_goes_with_its_git_directory_and_the_others_stay() {
     assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
 }
 
+/// The worktree `later` with an ignored file, which no status shows.
+fn with_ignored(c: &Case) -> PathBuf {
+    let later = c.root.join("later");
+    std::fs::write(c.root.join("main/.git/info/exclude"), ".env\n").unwrap();
+    std::fs::write(later.join(".env"), "KEY=1").unwrap();
+    later
+}
+
+#[test]
+fn a_link_in_the_place_of_a_worktree_removes_no_other_one() {
+    let c = Case::new();
+    let later = with_ignored(&c);
+    let wt = c.root.join("wt");
+    std::fs::rename(&wt, c.root.join("away")).unwrap();
+    std::os::unix::fs::symlink(&later, &wt).unwrap();
+    let error = c.remove("wt").unwrap_err();
+    assert!(error.contains("over a link"), "{error}");
+    assert!(later.join(".env").exists() && c.admin("later").exists());
+    assert!(c.root.join("away/a.txt").exists() && c.admin("wt").exists());
+}
+
+#[test]
+fn a_worktree_git_lists_at_another_place_is_kept() {
+    let c = Case::new();
+    let later = with_ignored(&c);
+    // Only the entry says so; `.git` of the worktree and its git directory fit.
+    let back = c.admin("later").join("gitdir");
+    std::os::unix::fs::symlink(&later, c.root.join("link")).unwrap();
+    let listed = c.root.join("link/.git").display().to_string();
+    std::fs::write(&back, format!("{listed}\n")).unwrap();
+    let error = c.remove("later").unwrap_err();
+    assert!(error.contains("belongs to another worktree"), "{error}");
+    assert!(later.join(".env").exists() && c.admin("later").exists());
+}
+
+#[test]
+fn a_worktree_of_another_repository_is_kept() {
+    let c = Case::new();
+    let later = with_ignored(&c);
+    let other = c.root.join("other");
+    std::fs::create_dir(&other).unwrap();
+    run(&other, &["init", "-q", "-b", "main"]);
+    let error = with_dir(&c.root.join("settings"), || {
+        remove_worktree(&other, later.to_str().unwrap())
+    })
+    .unwrap_err();
+    assert!(error.contains("another repository"), "{error}");
+    assert!(later.join(".env").exists() && c.admin("later").exists());
+}
+
+#[test]
+fn the_repository_of_a_submodule_that_was_taken_out_is_kept() {
+    let c = Case::new();
+    let head = c.admin("later").join("modules/sub/HEAD");
+    std::fs::create_dir_all(head.parent().unwrap()).unwrap();
+    std::fs::write(&head, "ref: refs/heads/main\n").unwrap();
+    let error = c.remove("later").unwrap_err();
+    assert!(error.contains("submodule"), "{error}");
+    assert!(head.exists() && c.root.join("later/a.txt").exists());
+}
+
 #[test]
 fn whatever_git_keeps_is_kept() {
     let c = Case::new();
