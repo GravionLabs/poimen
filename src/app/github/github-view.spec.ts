@@ -185,6 +185,26 @@ describe("GithubView", () => {
     expect(el.querySelector("[data-testid=draft]")!.textContent).toBe("Draft");
   });
 
+  it("sets the same scope with the select of a narrow view as with the buttons", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const select = el.querySelector(".scope-select hx-select")!;
+    const pressed = () =>
+      el.querySelector(".scope-buttons [aria-pressed=true]")!.textContent!.trim();
+    expect(select.querySelector("[role=combobox]")!.getAttribute("aria-label")).toBe("Scope");
+    expect(shown(select)).toBe("Review requested");
+
+    await choose(select, "All", () => fixture.detectChanges());
+    expect(pressed()).toBe("All");
+    expect(rows(el)).toHaveLength(4);
+
+    [...el.querySelectorAll<HTMLElement>(".scope-buttons button")]
+      .find((b) => b.textContent!.trim() === "Mine")!
+      .click();
+    fixture.detectChanges();
+    expect(shown(select)).toBe("Mine");
+  });
+
   it("groups pull requests under a header per repository instead of a column", async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;
@@ -602,7 +622,7 @@ describe("GithubView sub-pages", () => {
     const repo = el.querySelector("aside hx-select")!;
     const settle = () => fixture.detectChanges();
     expect(await optionLabels(repo, settle)).toEqual(["All repositories", "o/k", "o/m", "o/n"]);
-    expect(el.querySelectorAll(".toolbar hx-select")).toHaveLength(0);
+    expect(el.querySelectorAll('.toolbar [aria-label="Repository"]')).toHaveLength(0);
     await choose(repo, "o/k", settle);
     expect(nav(el).map((b) => b.querySelector(".nav-count")!.textContent)).toEqual(["0", "1", "1"]);
     nav(el)[1].click();

@@ -343,6 +343,177 @@ test("the settings view follows its own width in both directions", async ({ page
   expect(errors()).toEqual([]);
 });
 
+/** More issues and pull requests than a low window shows. */
+async function longGithubLists(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const numbers = Array.from({ length: 30 }, (_, i) => i + 1);
+    const repo = {
+      root: "/home/demo/code/poimen",
+      repo: "acme/poimen",
+      status: "ok",
+    };
+    const item = (number: number) => ({
+      number,
+      title: `Item ${number}`,
+      url: `https://github.com/acme/poimen/issues/${number}`,
+      createdAt: "2026-07-01T10:00:00Z",
+    });
+    const issue = (number: number) => ({
+      ...item(number),
+      state: "OPEN",
+      author: "demo",
+      labels: [],
+      assignees: [],
+      milestone: null,
+      parent: null,
+      prs: [],
+    });
+    const pull = (number: number) => ({
+      ...item(number),
+      author: "demo",
+      isDraft: false,
+      additions: 1,
+      deletions: 1,
+      headRef: `b${number}`,
+      baseRef: "main",
+      isCrossRepository: false,
+      reviewDecision: "REVIEW_REQUIRED",
+      reviewRequests: ["demo"],
+      checks: { state: "passing", passed: 1, failed: 0, pending: 0 },
+    });
+    const detail = {
+      ...issue(30),
+      body: "A long line of the body.\n\n".repeat(40),
+      stateReason: null,
+      subIssues: [],
+      pullRequests: [],
+      viewerCanUpdate: false,
+      assignableUsers: [],
+    };
+    window.__demoOverrides = {
+      github_issues: [{ ...repo, issues: numbers.map(issue), truncated: false }],
+      github_pulls: {
+        viewer: "demo",
+        repos: [{ ...repo, pulls: numbers.map(pull) }],
+      },
+      github_issue_detail: detail,
+      // The demo's own answer lacks fields the pane reads.
+      github_pull_detail: {
+        ...pull(30),
+        body: detail.body,
+        state: "OPEN",
+        mergeable: "MERGEABLE",
+        mergeStateStatus: "CLEAN",
+        autoMergeAllowed: false,
+        autoMerge: null,
+        checks: [],
+        reviews: [],
+        linkedIssues: [],
+        viewerCanUpdate: false,
+        viewerDidAuthor: false,
+        viewerCanMergeAsAdmin: false,
+        headSha: "abc",
+        mergeMethods: [],
+        mergeBlock: null,
+        reviewers: [],
+        labels: [],
+        assignees: [],
+        assignableUsers: [],
+      },
+    };
+  });
+}
+
+// The narrowest the app gets, with the sidebar at 340 px (#2455).
+test.describe("GitHub view in the smallest window", () => {
+  test.use({ viewport: { width: 720, height: 480 } });
+
+  test("no page scrolls sideways and the scope is a select", async ({ page }) => {
+    await longGithubLists(page);
+    const errors = await openDemo(page);
+    await ready(page);
+    await button(page, "GitHub").click();
+    const view = page.locator("app-github-view");
+    for (const id of ["inbox", "pulls", "issues", "milestones"]) {
+      await view.locator(`[data-page="${id}"]`).click();
+      await expect(view.locator(`[data-page="${id}"]`)).toHaveAttribute("aria-current", "page");
+      await expect(view.locator("app-loading-rows")).toHaveCount(0);
+      expect(
+        await view.locator(".scroll").evaluate((el) => el.scrollWidth - el.clientWidth),
+        id,
+      ).toBe(0);
+    }
+    await view.locator('[data-page="pulls"]').click();
+    await expect(view.getByRole("combobox", { name: "Scope" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Review requested" })).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(view.getByRole("button", { name: "Review requested" })).toBeVisible();
+    await expect(view.getByRole("combobox", { name: "Scope" })).toHaveCount(0);
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+
+  for (const { id, row, pane } of [
+    { id: "pulls", row: "tr.row", pane: "pull-detail" },
+    { id: "issues", row: "app-github-issues .row", pane: "issue-detail" },
+  ]) {
+    test(`the ${pane} pane opens where the list is scrolled to`, async ({ page }) => {
+      await longGithubLists(page);
+      const errors = await openDemo(page);
+      await ready(page);
+      await button(page, "GitHub").click();
+      const view = page.locator("app-github-view");
+      await view.locator(`[data-page="${id}"]`).click();
+      const scroll = view.locator(".scroll");
+      const detail = view.getByTestId(pane);
+      const last = view.locator(row).last();
+      const top = () => scroll.evaluate((el) => el.scrollTop);
+
+      /** The whole pane is in the visible part of the view, and its content scrolls to the end. */
+      const fits = async (at: string) => {
+        await expect(detail, at).toBeInViewport({ ratio: 1 });
+        const outer = (await scroll.boundingBox())!;
+        const box = (await detail.boundingBox())!;
+        expect(box.y, at).toBeGreaterThanOrEqual(outer.y);
+        expect(box.y + box.height, at).toBeLessThanOrEqual(outer.y + outer.height);
+        expect(box.height, at).toBeGreaterThan(200);
+        const before = await top();
+        await detail.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        expect(
+          await detail.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+          at,
+        ).toBeLessThan(1);
+        expect(await top(), at).toBe(before);
+      };
+
+      await last.scrollIntoViewIfNeeded();
+      const scrolled = await top();
+      expect(scrolled).toBeGreaterThan(0);
+      const listed = (await last.boundingBox())!;
+      // Near its left end, which the pane does not cover.
+      await last.click({ position: { x: 40, y: 8 } });
+      await fits("after scrolling");
+      expect(await top()).toBe(scrolled);
+      expect(await last.boundingBox()).toEqual(listed);
+
+      await detail.getByRole("button", { name: "Close detail" }).click();
+      await expect(detail).toHaveCount(0);
+      expect(await top()).toBe(scrolled);
+      expect(await last.boundingBox()).toEqual(listed);
+
+      await scroll.evaluate((el) => (el.scrollTop = 0));
+      await view
+        .locator(row)
+        .first()
+        .click({ position: { x: 40, y: 8 } });
+      await fits("at the top of the list");
+      await expectNoFailures(page);
+      expect(errors()).toEqual([]);
+    });
+  }
+});
+
 for (const size of SIZES) {
   test.describe(`layout invariants at ${size.width}×${size.height}`, () => {
     test.use({ viewport: size });

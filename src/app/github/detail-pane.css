@@ -15,14 +15,17 @@
 .pane:focus-visible {
   outline: none;
 }
-/* Under 1100 px the pane covers the list instead of squeezing it. */
+/* Under 1100 px the pane covers the list instead of squeezing it. It sticks to the top of the visible
+   part, so it opens where the user is; the negative margin gives its place and the gap back to the
+   list. The height leaves room for what is above the list before the view is scrolled. */
 @container github (max-width: 1099.98px) {
   .pane {
-    position: absolute;
+    position: sticky;
     top: 0;
-    right: 0;
     z-index: 5;
     width: min(420px, 100%);
+    margin-left: calc(-1 * min(420px, 100%) - var(--github-layout-gap));
+    max-height: calc(100cqh - 2 * var(--h-space-8));
     box-shadow: var(--h-overlay-modal-shadow);
   }
 }
