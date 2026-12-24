@@ -3,8 +3,6 @@
 
 #![cfg(unix)]
 
-use std::process::Command;
-
 use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
 use poimen_server::{Config, Server};
@@ -21,8 +19,8 @@ fn no_process_of_a_test_gets_the_live_variables_or_the_users_home() {
     if std::env::var_os(CHILD).is_none() {
         // The crate forbids `unsafe` (`set_var`), so the test runs itself again with a variable
         // of a live server in its environment.
-        #[allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
-        let status = Command::new(std::env::current_exe().unwrap())
+        let home = std::env::temp_dir();
+        let status = crate::test_env::command(std::env::current_exe().unwrap(), &home)
             .args(["--exact", TEST, "--test-threads=1"])
             .env(CHILD, "1")
             .env("POIMEN_ISSUE", "live")
