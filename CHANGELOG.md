@@ -5,10 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.87.0] — 2026-12-24
+
+### Features
+- **github**: Tell the user when the pull request of a space conflicts (#2514)
+
+
+### Refactoring
+- **test**: Smaller Rust builds, one test binary per crate, nextest and isolated test processes (#2503) (#2511)
+
+
 ## [0.86.1] — 2026-12-24
 
 ### Bug Fixes
 - **release**: The nfpm download is tested in the Linux jobs only (#2499) (#2500)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.86.1 [skip ci]
 
 
 ## [0.86.0] — 2026-12-24
