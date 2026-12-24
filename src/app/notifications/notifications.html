@@ -77,6 +77,20 @@
             </button>
           </div>
         }
+        @if (entry.conflict) {
+          <div class="fix">
+            <button
+              type="button"
+              hx-button
+              variant="outlined"
+              severity="secondary"
+              size="small"
+              (click)="resolveConflicts(entry)"
+            >
+              Resolve conflicts
+            </button>
+          </div>
+        }
       </li>
     }
   </ul>

@@ -13,4 +13,6 @@ export interface BranchPull {
   baseRef?: string;
   /** The head branch lives in a fork, where poimen cannot push. */
   isCrossRepository?: boolean;
+  /** Whether it merges into its base; absent for Azure DevOps (#2512). */
+  mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
 }

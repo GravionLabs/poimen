@@ -41,6 +41,12 @@ export class Notifications {
     if (entry.checks) void this.injector.get(PrWatch).fixChecks(entry.checks);
   }
 
+  /** The "Resolve conflicts" button of a conflict: starts the action, opens nothing else. */
+  protected resolveConflicts(entry: NotificationEntry): void {
+    this.center.markRead(entry.id);
+    if (entry.conflict) void this.injector.get(PrWatch).resolveConflicts(entry.conflict);
+  }
+
   protected choose(entry: NotificationEntry): void {
     this.center.markRead(entry.id);
     if (entry.safeOutputs) {
