@@ -85,6 +85,7 @@
               variant="outlined"
               severity="secondary"
               size="small"
+              [disabled]="starting().has(entry.id)"
               (click)="resolveConflicts(entry)"
             >
               Resolve conflicts

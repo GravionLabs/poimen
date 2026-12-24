@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, Injector, inject, output } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  inject,
+  output,
+  signal,
+} from "@angular/core";
 import { HxButton } from "@gravionlabs/helix-ui";
 import { AgentGrants } from "../core/agent-grants";
 import { NotificationCenter, type NotificationEntry } from "../core/notification-center";
@@ -41,10 +48,19 @@ export class Notifications {
     if (entry.checks) void this.injector.get(PrWatch).fixChecks(entry.checks);
   }
 
+  /** The entries whose conflict action is starting; their button is disabled meanwhile. */
+  protected readonly starting = signal<ReadonlySet<number>>(new Set());
+
   /** The "Resolve conflicts" button of a conflict: starts the action, opens nothing else. */
-  protected resolveConflicts(entry: NotificationEntry): void {
+  protected async resolveConflicts(entry: NotificationEntry): Promise<void> {
     this.center.markRead(entry.id);
-    if (entry.conflict) void this.injector.get(PrWatch).resolveConflicts(entry.conflict);
+    if (!entry.conflict || this.starting().has(entry.id)) return;
+    this.starting.update((ids) => new Set(ids).add(entry.id));
+    try {
+      await this.injector.get(PrWatch).resolveConflicts(entry.conflict);
+    } finally {
+      this.starting.update((ids) => new Set([...ids].filter((id) => id !== entry.id)));
+    }
   }
 
   protected choose(entry: NotificationEntry): void {
