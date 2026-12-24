@@ -139,7 +139,8 @@ struct Shared {
     state: Mutex<State>,
     changed: Condvar,
     input: Mutex<Box<dyn Write + Send>>,
-    master: Mutex<Box<dyn MasterPty + Send>>,
+    /// `None` once an in-process host ended (`spawn_in_thread`).
+    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     /// The child's session (Unix) or job (Windows).
     tree: Tree,
@@ -328,7 +329,7 @@ impl Host {
             }),
             changed: Condvar::new(),
             input: Mutex::new(input),
-            master: Mutex::new(pair.master),
+            master: Mutex::new(Some(pair.master)),
             killer: Mutex::new(killer),
             tree,
             swept: Mutex::new(None),
@@ -621,12 +622,13 @@ fn resize(shared: &Shared, cols: u16, rows: u16) -> Result<(), String> {
     if cols == 0 || rows == 0 {
         return Err("size must be at least 1x1".into());
     }
-    shared
-        .master
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .resize(pty_size(cols, rows))
-        .map_err(|e| format!("resize failed: {e}"))?;
+    let master = shared.master.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(master) = master.as_ref() {
+        master
+            .resize(pty_size(cols, rows))
+            .map_err(|e| format!("resize failed: {e}"))?;
+    }
+    drop(master);
     shared.tree.resized();
     shared.lock().size = Size { cols, rows };
     Ok(())
@@ -682,7 +684,16 @@ fn attach(shared: &Shared, id: u64, since: u64) {
 pub fn spawn_in_thread(start: &HostStart) -> Result<(), String> {
     let host = Host::start(start)?;
     thread::spawn(move || {
+        let shared = Arc::clone(&host.shared);
         host.serve();
+        // No process ends here to close the terminal, and the accept thread keeps `shared`: without
+        // this, every terminal of a test stays open until the test binary exits (macOS has 511).
+        *shared.input.lock().unwrap_or_else(|e| e.into_inner()) = Box::new(io::sink());
+        shared
+            .master
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
     });
     Ok(())
 }
