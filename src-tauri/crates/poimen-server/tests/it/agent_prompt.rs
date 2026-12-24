@@ -13,7 +13,7 @@ use poimen_client::protocol::{
     AgentPromptResult, AttachMode, ErrorCode, Event, PromptRefusal, TerminalCreate, decode_bytes,
 };
 use poimen_client::{Attachment, Client, ClientError};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::json;
 
 struct Env {
@@ -34,7 +34,7 @@ impl Env {
             history_dir: dir.join("state").join("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         dir.serve(server);

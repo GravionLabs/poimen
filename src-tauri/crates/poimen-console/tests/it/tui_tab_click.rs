@@ -17,7 +17,7 @@ use poimen_client::protocol::{Tab, TerminalCreate};
 use poimen_console::session::Error;
 use poimen_console::tui::config::Config;
 use poimen_console::tui::{self, Options, Outcome};
-use poimen_server::{Config as ServerConfig, PtyHost, Server};
+use poimen_server::{Config as ServerConfig, Server};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -38,7 +38,7 @@ fn fixture() -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

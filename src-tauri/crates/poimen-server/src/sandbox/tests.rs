@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use poimen_core::gui_path;
 use poimen_core::sandbox_runtime::Missing;
 use serde_json::{Value, json};
 
@@ -108,7 +107,7 @@ impl Dirs {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let status = gui_path::command("git")
+    let status = crate::test_dir::test_env::command("git", dir)
         .args([
             "-c",
             "user.name=t",
@@ -499,7 +498,7 @@ fn a_missing_srt_or_program_is_named_and_windows_is_not_available() {
 #[test]
 fn a_refused_start_prints_one_line_and_fails() {
     let argv = refusal("linux", Profile::Worktree, "srt: $(x) 'y' not found");
-    let out = gui_path::command(&argv[0])
+    let out = crate::test_dir::test_env::probe(&argv[0])
         .args(&argv[1..])
         .output()
         .unwrap();

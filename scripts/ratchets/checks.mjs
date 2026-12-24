@@ -292,6 +292,31 @@ export function gitCalls(root, files = tracked(root)) {
   return map;
 }
 
+// A test run inside a poimen terminal inherits `POIMEN_*` variables that point at the running server: every
+// process a test starts gets its environment from `test_env::command`.
+const TEST_ENV_HOME = "src-tauri/test-support/test_env.rs";
+const DIRECT_SPAWN = /\b(?:Command::new|gui_path::command|CommandBuilder::new)\(/g;
+const TEST_MODULE =
+  /#\[cfg\((?:all\()?test\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/;
+
+export function testCommands(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!/^(?:mobile\/)?src-tauri\/.*\.rs$/.test(file) || file === TEST_ENV_HOME) continue;
+    if (file.startsWith("src-tauri/vendor/")) continue;
+    let text = read(root, file);
+    if (!RUST_TEST.test(file) && !file.startsWith("src-tauri/test-support/")) {
+      // An inline test module only: production code may follow a `#[cfg(test)]` helper.
+      const tests = text.search(TEST_MODULE);
+      if (tests === -1) continue;
+      text = text.slice(tests);
+    }
+    const n = [...text.matchAll(DIRECT_SPAWN)].length;
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
 // What starts or stops the server of the machine: the app's real runner, the console's and the stdio bridge's
 // start. A server of the test's own (`ServerDir`, `serve()`) is not one of them.
 const SERVER_START = /\b(SystemRunner::new|spawn_server|ensure_for_console)\(/g;

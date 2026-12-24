@@ -14,10 +14,9 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::mcp::{self, Env};
-use poimen_core::gui_path;
 use poimen_core::usage::{Login, Window};
 use poimen_server::limits::LimitSource;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 const LATER: &str = "2099-06-15T12:00:00Z";
@@ -56,7 +55,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let usage = Arc::new(Usage(Mutex::new(Err("not set".into()))));
@@ -106,7 +105,7 @@ impl Fixture {
 
     fn cli(&self, args: &[&str]) -> Output {
         let home = self.config.home.as_ref().unwrap();
-        gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+        crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), home)
             .args(args)
             .env("HOME", home)
             .env_remove("XDG_CONFIG_HOME")
@@ -251,7 +250,7 @@ fn a_server_without_limits_get_is_an_error_that_names_its_version() {
         "{r}"
     );
 
-    let out = gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+    let out = crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), &dir)
         .args(["limits", "--json"])
         .env("POIMEN_SOCKET", &socket)
         .output()

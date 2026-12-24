@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -53,7 +53,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -71,7 +71,7 @@ fn fixture(name: &str) -> Fixture {
         .unwrap()
         .id;
     let fifo = dir.join("go.fifo");
-    let ok = poimen_core::gui_path::command("mkfifo")
+    let ok = crate::test_env::command("mkfifo", &dir)
         .arg(&fifo)
         .status()
         .unwrap()
@@ -133,7 +133,7 @@ impl Fixture {
     fn poimen(&self, socket: &Path, extra: &[&str]) -> Proc {
         let mut args = vec!["session", "run", "--harness", "claude"];
         args.extend(extra);
-        let mut child = poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+        let mut child = crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), &self.dir)
             .args(&args)
             .env("POIMEN_SOCKET", socket)
             .env("POIMEN_TERMINAL_ID", &self.caller)
@@ -201,7 +201,7 @@ impl Proc {
     }
 
     fn signal(&self, name: &str) {
-        let ok = poimen_core::gui_path::command("kill")
+        let ok = crate::test_env::probe("kill")
             .arg(format!("-{name}"))
             .arg(self.child.id().to_string())
             .status()

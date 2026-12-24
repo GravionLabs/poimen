@@ -16,10 +16,10 @@ use poimen_core::github::Output;
 use poimen_core::repo_list::GitRunner;
 use poimen_core::repos::Gh;
 use poimen_core::settings;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = poimen_core::gui_path::command("git")
+    let out = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
@@ -232,7 +232,7 @@ impl Env {
             history_dir: self.dir.join("state").join("history"),
             scrollback: 1000,
             home: Some(self.dir.join("home")),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&self.guard),
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_gh(self.gh.clone());

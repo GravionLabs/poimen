@@ -38,7 +38,7 @@ use poimen_client::protocol::{
     AttachMode, ScheduleAlert, ScheduleAlerts, ScheduleInfo, ScheduleList, ScheduleOutcome,
     SpaceList, Terminal, TerminalStatus, decode_bytes,
 };
-use poimen_server::{Config, PtyHost};
+use poimen_server::Config;
 use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(15);
@@ -144,7 +144,7 @@ impl Dirs {
             history_dir: self.root.join("state").join("history"),
             scrollback: 100,
             home: Some(self.root.join("home")),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&self.root),
         };
         let server = ServerDir::bind_after_restart(&config);
         let clock = Arc::clone(&self.clock);

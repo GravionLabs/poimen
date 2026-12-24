@@ -14,6 +14,8 @@ mod opencode;
 mod serve_answered;
 #[path = "../../../../test-support/server_dir.rs"]
 mod server_dir;
+#[path = "../../../../test-support/test_env.rs"]
+mod test_env;
 
 mod attach;
 mod commands;

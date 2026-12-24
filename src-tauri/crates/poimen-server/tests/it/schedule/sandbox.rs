@@ -40,7 +40,7 @@ fn workflow(d: &Dirs, profile: Option<&str>) -> String {
         &["init", "-q"][..],
         &["remote", "add", "origin", "https://github.com/o/r.git"][..],
     ] {
-        let status = poimen_core::gui_path::command("git")
+        let status = crate::test_env::command("git", d.repo())
             .args(args)
             .current_dir(d.repo())
             .status();

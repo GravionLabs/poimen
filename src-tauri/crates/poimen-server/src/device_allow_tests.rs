@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::{allows, shows};
 use crate::test_dir::server_dir::ServerDir;
-use crate::{Config, PtyHost, Server};
+use crate::{Config, Server};
 
 /// The local client, the device's client, and the directory that ends the server.
 struct Env {
@@ -32,7 +32,7 @@ impl Env {
             history_dir: dir.join("state").join("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::test_dir::server_dir::pty_host(&dir),
         };
         let device_socket = dir.join("run").join("device.sock");
         let server = Server::bind(config.clone()).unwrap();
@@ -359,7 +359,7 @@ fn a_revoke_ends_the_events_of_a_device_connection_without_a_shutdown() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::test_dir::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let link = server.devices();

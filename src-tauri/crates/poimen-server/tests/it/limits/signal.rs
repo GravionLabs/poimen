@@ -78,7 +78,7 @@ impl Env {
             history_dir: dir.join("state").join("history"),
             scrollback: 1000,
             home: Some(home.clone()),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let start = Instant::now();
         let server = Server::bind(config.clone()).unwrap();

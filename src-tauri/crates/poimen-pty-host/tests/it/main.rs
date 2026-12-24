@@ -3,6 +3,8 @@
 
 #[path = "../../../../test-support/server_dir.rs"]
 mod server_dir;
+#[path = "../../../../test-support/test_env.rs"]
+mod test_env;
 
 mod backpressure;
 mod host;

@@ -7,10 +7,11 @@
 #![allow(clippy::disallowed_methods)] // Test processes of a test run: no GUI app, no window to hide.
 
 use crate::server_dir::ServerDir;
+use crate::test_env::{command, probe};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -67,7 +68,8 @@ fn args(argv: &[&str]) -> Vec<String> {
 
 /// Starts the binary with `start` on stdin; returns it with what it printed on stdout.
 fn launch(start: &HostStart) -> (Child, Result<HostMessage, String>) {
-    let mut process = Command::new(env!("CARGO_BIN_EXE_poimen-pty-host"))
+    let home = start.endpoint.parent().unwrap();
+    let mut process = command(env!("CARGO_BIN_EXE_poimen-pty-host"), home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -279,13 +281,13 @@ fn is_exit(m: &HostMessage) -> bool {
 /// Whether a process with this pid still runs.
 fn alive(pid: u32) -> bool {
     if cfg!(windows) {
-        let out = Command::new("tasklist")
+        let out = probe("tasklist")
             .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
             .output()
             .unwrap();
         String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))
     } else {
-        Command::new("kill")
+        probe("kill")
             .args(["-0", &pid.to_string()])
             .stderr(Stdio::null())
             .status()
@@ -337,7 +339,7 @@ fn hello_is_printed_on_stdout_and_sent_first_on_every_connection() {
 #[test]
 fn version_and_usage_errors() {
     let bin = env!("CARGO_BIN_EXE_poimen-pty-host");
-    let out = Command::new(bin).arg("--version").output().unwrap();
+    let out = probe(bin).arg("--version").output().unwrap();
     assert!(out.status.success());
     assert_eq!(
         String::from_utf8_lossy(&out.stdout).trim(),
@@ -346,7 +348,7 @@ fn version_and_usage_errors() {
             env!("CARGO_PKG_VERSION")
         )
     );
-    let out = Command::new(bin).arg("--nope").output().unwrap();
+    let out = probe(bin).arg("--nope").output().unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
 
@@ -392,7 +394,7 @@ fn a_bad_start_is_an_error_line_and_exit_code_1() {
     );
 
     // Not a start line at all.
-    let mut process = Command::new(env!("CARGO_BIN_EXE_poimen-pty-host"))
+    let mut process = command(env!("CARGO_BIN_EXE_poimen-pty-host"), &dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

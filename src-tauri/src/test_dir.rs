@@ -13,9 +13,24 @@ pub(crate) struct TestDir {
 impl TestDir {
     /// A new directory named `<prefix><random>` in the system temp directory.
     pub(crate) fn new(prefix: &str) -> Self {
+        Self::new_in(&std::env::temp_dir(), prefix)
+    }
+
+    /// A directory for a socket: in `/tmp` on Unix and with a short name, because a socket path has a
+    /// limit of about 100 bytes (`sun_path`) and `TMPDIR` may be long.
+    pub(crate) fn for_socket(name: &str) -> Self {
+        let base = if cfg!(unix) {
+            PathBuf::from("/tmp")
+        } else {
+            std::env::temp_dir()
+        };
+        Self::new_in(&base, &format!("pb-{name:.20}-"))
+    }
+
+    fn new_in(base: &Path, prefix: &str) -> Self {
         let dir = tempfile::Builder::new()
             .prefix(prefix)
-            .tempdir()
+            .tempdir_in(base)
             .expect("a test directory");
         // Only the owner may reach it: the client refuses a socket in a directory others can reach.
         #[cfg(unix)]

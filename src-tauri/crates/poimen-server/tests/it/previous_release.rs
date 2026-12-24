@@ -15,7 +15,7 @@ use crate::server_dir::ServerDir;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -249,7 +249,7 @@ fn old_server(prev: &Previous, dir: Dir) -> (OldServer, Client) {
     let socket: &Path = &dir.0.join("run").join("server.sock");
     // Its hosts outlive it: the guard ends them.
     dir.0.watch(socket);
-    let mut child = Command::new(prev.binary("poimen-server"))
+    let mut child = crate::test_env::command(prev.binary("poimen-server"), &dir.0)
         .env("POIMEN_SOCKET", socket)
         .env("POIMEN_STATE_DIR", dir.0.join("state"))
         .env("HOME", dir.0.as_os_str())

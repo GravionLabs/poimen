@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_console::server_start::{self, Error, ensure_with, find_server, spawn_detached};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 fn config(dir: &Path) -> Config {
     Config {
@@ -19,7 +19,7 @@ fn config(dir: &Path) -> Config {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(dir),
     }
 }
 

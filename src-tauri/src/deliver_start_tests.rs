@@ -241,7 +241,7 @@ fn the_base_is_read_from_the_agents_config() {
 fn repo(release_next: bool) -> TestDir {
     let dir = TestDir::new("poimen-deliver-repo-");
     let git = |args: &[&str]| {
-        let out = crate::gui_path::command("git")
+        let out = crate::test_env::command("git", &*dir)
             .arg("-C")
             .arg(&*dir)
             .args(args)

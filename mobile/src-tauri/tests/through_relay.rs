@@ -4,6 +4,8 @@
 
 #[path = "../../../src-tauri/test-support/server_dir.rs"]
 mod server_dir;
+#[path = "../../../src-tauri/test-support/test_env.rs"]
+mod test_env;
 use server_dir::ServerDir;
 
 use std::io::Write;
@@ -158,7 +160,7 @@ fn start_server(name: &str, relay: &Relay) -> Running {
         history_dir: state_file.with_file_name("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let devices = server.devices();

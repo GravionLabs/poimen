@@ -5,14 +5,13 @@
 
 use crate::server_dir::ServerDir;
 use std::collections::BTreeMap;
-use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::{Event, TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 struct Env {
@@ -34,7 +33,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         dir.serve(server);
@@ -86,11 +85,10 @@ impl Env {
     }
 
     fn cli(&self, terminal_env: Option<&str>, args: &[&str]) -> std::process::Output {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_poimen-server"));
+        let mut cmd = crate::test_env::command(env!("CARGO_BIN_EXE_poimen-server"), &self.dir);
         cmd.arg("report")
             .args(args)
-            .env("POIMEN_SOCKET", self.client.socket())
-            .env_remove("POIMEN_TERMINAL_ID");
+            .env("POIMEN_SOCKET", self.client.socket());
         if let Some(id) = terminal_env {
             cmd.env("POIMEN_TERMINAL_ID", id);
         }
@@ -260,7 +258,7 @@ fn the_cli_never_breaks_a_script() {
     assert!(out.status.success());
     assert!(env.tokens().is_empty());
     // A server that does not answer: a note, still exit 0.
-    let gone = Command::new(env!("CARGO_BIN_EXE_poimen-server"))
+    let gone = crate::test_env::command(env!("CARGO_BIN_EXE_poimen-server"), &env.dir)
         .args(["report", "tokens", "a=b"])
         .env("POIMEN_SOCKET", env.dir.join("nobody.sock"))
         .env("POIMEN_TERMINAL_ID", "t1")

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use poimen_client::protocol::{ErrorCode, Event, Space, SpaceCreate};
 use poimen_client::{Client, ClientError};
-use poimen_server::{Config, PtyHost};
+use poimen_server::Config;
 
 struct Env {
     dir: ServerDir,
@@ -31,7 +31,7 @@ impl Env {
             state_file: state,
             scrollback: 1000,
             home: Some(self.dir.join("home")),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&self.dir),
         };
         let server = ServerDir::bind_after_restart(&config);
         let (tx, down) = mpsc::channel();

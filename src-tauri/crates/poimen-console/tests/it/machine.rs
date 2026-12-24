@@ -13,7 +13,7 @@ use poimen_client::Client;
 use poimen_client::pipe::{Connector, Pipe};
 use poimen_console::cli::{self, Command, Request};
 use poimen_console::{commands, remote};
-use poimen_server::{Config, PtyHost, Server, stdio};
+use poimen_server::{Config, Server, stdio};
 
 fn args(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()
@@ -79,7 +79,7 @@ fn commands_run_over_a_stdio_bridge_like_over_ssh() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

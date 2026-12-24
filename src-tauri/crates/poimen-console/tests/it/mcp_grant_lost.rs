@@ -17,7 +17,7 @@ use poimen_client::protocol::{
     ClientKind, Event, EventsSubscribe, TerminalCreate,
 };
 use poimen_console::mcp::{self, Env};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
@@ -34,7 +34,7 @@ fn fixture(name: &str) -> Fixture {
     for d in ["work", "api"] {
         std::fs::create_dir_all(dir.join(d)).unwrap();
     }
-    let ok = poimen_core::gui_path::command("git")
+    let ok = crate::test_env::command("git", &dir)
         .arg("-C")
         .arg(dir.join("work"))
         .args(["init", "-q"])
@@ -49,7 +49,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -373,7 +373,7 @@ fn a_worktree_start_with_a_lost_grant_is_refused_before_anything_is_made() {
         spaces,
         "no space made"
     );
-    let branches = poimen_core::gui_path::command("git")
+    let branches = crate::test_env::command("git", &f.dir)
         .arg("-C")
         .arg(f.dir.join("work"))
         .args(["worktree", "list", "--porcelain"])

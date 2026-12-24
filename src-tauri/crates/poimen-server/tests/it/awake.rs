@@ -8,13 +8,13 @@
 
 use crate::server_dir::ServerDir;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, Event, TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 const LONG: Duration = Duration::from_secs(10);
 const SECOND_MS: u64 = 1000;
@@ -55,7 +55,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: Some(home),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_events_dir(Some(dir.join("events")));
@@ -142,7 +142,7 @@ impl Env {
         let Ok(pid) = std::fs::read_to_string(self.dir.join("holder.pid")) else {
             return false;
         };
-        Command::new("kill")
+        crate::test_env::probe("kill")
             .args(["-0", pid.trim()])
             .stderr(Stdio::null())
             .status()

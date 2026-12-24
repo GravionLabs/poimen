@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::json;
 
 const LONG: Duration = Duration::from_secs(10);
@@ -59,7 +59,7 @@ impl Env {
             state_file: state,
             scrollback: 1000,
             home: Some(home),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         dir.serve(server);
@@ -98,7 +98,7 @@ impl Env {
 fn fifo(dir: &tempfile::TempDir, name: &str) -> PathBuf {
     let path = dir.path().join(name);
     assert!(
-        poimen_core::gui_path::command("mkfifo")
+        crate::test_env::command("mkfifo", dir.path())
             .arg(&path)
             .status()
             .unwrap()
@@ -160,7 +160,7 @@ fn a_failing_or_hanging_command_is_logged_and_never_blocks_the_server() {
         .create(true)
         .append(true)
         .open(&log);
-    let mut tail = poimen_core::gui_path::command("tail")
+    let mut tail = crate::test_env::command("tail", &env.dir)
         .args(["-F"])
         .arg(&log)
         .stdout(Stdio::piped())

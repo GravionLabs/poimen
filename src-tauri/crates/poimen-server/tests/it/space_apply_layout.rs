@@ -15,7 +15,7 @@ use poimen_client::protocol::{
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::settings;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 /// Writes a marker file in the shell's directory; the same line works in sh, zsh, bash,
 /// PowerShell and cmd.
@@ -69,7 +69,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: Some(self.home()),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&self.dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         self.dir.serve(server);

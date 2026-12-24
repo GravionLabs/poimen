@@ -15,7 +15,7 @@ use poimen_client::protocol::{
 };
 use poimen_client::transport::{self, Conn};
 use poimen_client::{Attachment, Client, ClientError};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 struct Env {
     dir: ServerDir,
@@ -48,7 +48,7 @@ fn fixture(name: &str) -> Fixture {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&env.dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     env.dir.serve(server);

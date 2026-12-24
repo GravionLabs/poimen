@@ -11,7 +11,7 @@ use poimen_client::transport::{Conn, Listener};
 use poimen_client::{Client, ClientError};
 use poimen_link::StaticKey;
 use poimen_protocol::{DeviceListResult, ErrorCode};
-use poimen_server::{Config, DeviceLink, PtyHost, Server};
+use poimen_server::{Config, DeviceLink, Server};
 use serde_json::{Value, json};
 
 struct Running {
@@ -30,7 +30,7 @@ fn start(name: &str) -> Running {
         history_dir: state_file.with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let devices = server.devices();

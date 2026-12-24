@@ -37,7 +37,7 @@ fn dirs(name: &str) -> Dirs {
         std::fs::create_dir_all(&dir).unwrap();
         let url = format!("https://github.com/example/{name}.git");
         for args in [vec!["init", "-q"], vec!["remote", "add", "origin", &url]] {
-            let out = poimen_core::gui_path::command("git")
+            let out = crate::test_env::command("git", &dir)
                 .arg("-C")
                 .arg(&dir)
                 .args(&args)
@@ -347,7 +347,7 @@ fn an_unknown_or_escaping_run_id_is_an_error_naming_the_directory() {
 
 /// `poimen mcp` itself with this environment, one tool call.
 fn binary(d: &Dirs, over: &Path, name: &str, args: Value) -> Value {
-    let mut child = poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+    let mut child = crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), d.root.join("home"))
         .arg("mcp")
         .current_dir(&d.root)
         .env("HOME", d.root.join("home"))
@@ -355,7 +355,6 @@ fn binary(d: &Dirs, over: &Path, name: &str, args: Value) -> Value {
         .env("AGENT_EVENTS_DIR", over)
         // A set socket: nothing is started, and the user's server is never asked.
         .env("POIMEN_SOCKET", d.root.join("no-server.sock"))
-        .env_remove("POIMEN_TERMINAL_ID")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

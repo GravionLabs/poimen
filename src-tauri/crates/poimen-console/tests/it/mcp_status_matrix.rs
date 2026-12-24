@@ -19,7 +19,7 @@ use poimen_client::protocol::{AgentStatus, Event, Terminal, TerminalCreate, Term
 use poimen_console::mcp::Env;
 use poimen_core::transcripts::{project_dir_name, projects_root};
 use poimen_server::hook::{HookEnv, Outcome};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -185,7 +185,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(dir.join("home")),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

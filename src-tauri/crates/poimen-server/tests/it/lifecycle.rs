@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::protocol::{AgentStatus, ErrorCode, Event, TerminalCreate, TerminalStatus};
 use poimen_client::{Client, ClientError};
-use poimen_server::{Config, PtyHost, Server, StartError};
+use poimen_server::{Config, Server, StartError};
 
 struct Env {
     dir: ServerDir,
@@ -35,7 +35,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&self.dir),
         }
     }
 

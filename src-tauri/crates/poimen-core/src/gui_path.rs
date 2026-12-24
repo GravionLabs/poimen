@@ -236,7 +236,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn path_read_returns_even_when_a_child_keeps_the_pipe_open() {
-        let mut cmd = command("sh");
+        let mut cmd = crate::test_env::probe("sh");
         cmd.args(["-c", "sleep 5 & printf '__POIMEN_PATH__/a:/b'"]);
         let started = Instant::now();
         let got = path_from_command(cmd, Duration::from_secs(2));
@@ -247,7 +247,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn path_read_gives_up_on_a_shell_that_outlives_the_limit() {
-        let mut cmd = command("sh");
+        let mut cmd = crate::test_env::probe("sh");
         cmd.args(["-c", "sleep 5 & sleep 5"]);
         let started = Instant::now();
         assert_eq!(path_from_command(cmd, Duration::from_millis(200)), None);

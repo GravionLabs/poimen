@@ -16,7 +16,7 @@ use poimen_client::protocol::{AttachMode, TerminalCreate, decode_bytes};
 use poimen_console::session::Error;
 use poimen_console::tui::config::Config;
 use poimen_console::tui::{self, Options, Outcome};
-use poimen_server::{Config as ServerConfig, PtyHost, Server};
+use poimen_server::{Config as ServerConfig, Server};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -127,7 +127,7 @@ fn an_ended_scheduled_run_keeps_its_output_and_exit_code_in_the_pane() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     })
     .unwrap();
     let clock = Arc::new(AtomicU64::new(BEFORE));
@@ -184,7 +184,7 @@ fn a_resumed_terminal_in_an_observed_pane_shows_its_new_shell() {
         state_file: state_file.clone(),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let cat = || {
         ["sh", "-c", "echo earlier-work; exec cat"]

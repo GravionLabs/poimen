@@ -2,7 +2,6 @@
 //! stand-in for `poimen-server` that writes down what it gets.
 
 use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
 
 use poimen_client::protocol::Channel;
 use poimen_server::opencode;
@@ -66,7 +65,7 @@ fn the_plugin_reports_a_completed_message_once() {
         ),
     )
     .unwrap();
-    let out = Command::new("node")
+    let out = crate::test_env::command("node", &env.dir)
         .arg(&driver)
         .env("POIMEN_TERMINAL_ID", "t1")
         .output()

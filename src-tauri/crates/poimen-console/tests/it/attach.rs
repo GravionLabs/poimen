@@ -15,7 +15,7 @@ use poimen_client::{Client, ClientError};
 use poimen_console::keys::DEFAULT_PREFIX;
 use poimen_console::session::{self, Error, Options, Outcome, RESET};
 use poimen_console::tty::{RawGuard, Terminal};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 struct Fixture {
     /// Ends the server and removes the directory.
@@ -36,7 +36,7 @@ fn fixture(name: &str) -> Fixture {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

@@ -16,7 +16,7 @@ use poimen_client::agent::{
 use poimen_client::protocol::{
     AgentStatus, ClientInfo, ClientKind, Event, EventsSubscribe, TerminalCreate, TerminalStatus,
 };
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::json;
 
 struct Fixture {
@@ -56,7 +56,7 @@ fn fixture(name: &str, harnesses: impl FnOnce(&Path) -> String) -> Fixture {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -214,7 +214,7 @@ fn wait_for(path: &Path) -> String {
 )]
 fn pipe(dir: &Path, name: &str) {
     let path = dir.join(name);
-    let made = std::process::Command::new("mkfifo").arg(&path).status();
+    let made = crate::test_env::command("mkfifo", dir).arg(&path).status();
     assert!(made.unwrap().success(), "mkfifo {}", path.display());
 }
 

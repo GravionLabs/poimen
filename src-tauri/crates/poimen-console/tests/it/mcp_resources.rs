@@ -94,8 +94,8 @@ fn call(client: &Client, name: &str, args: Value) -> Value {
 
 fn client(name: &str, modern: bool) -> (tempfile::TempDir, Client) {
     let dir = tempfile::Builder::new()
-        .prefix(&format!("poimen-mcp-res-{name}-"))
-        .tempdir()
+        .prefix(&format!("pr-{name}-"))
+        .tempdir_in("/tmp")
         .unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let path = dir.path().join("s.sock");

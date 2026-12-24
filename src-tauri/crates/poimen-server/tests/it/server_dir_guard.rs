@@ -7,12 +7,12 @@ use crate::server_dir::ServerDir;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 /// A served server with a terminal that runs for minutes; returns its client and the child's pid.
 fn server_with_terminal(dir: &ServerDir) -> (Client, String) {
@@ -22,7 +22,7 @@ fn server_with_terminal(dir: &ServerDir) -> (Client, String) {
         history_dir: dir.join("state").join("history"),
         scrollback: 100,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(dir),
     };
     dir.serve(Server::bind(config.clone()).unwrap());
     let client = Client::new(&config.socket);
@@ -52,7 +52,7 @@ fn server_with_terminal(dir: &ServerDir) -> (Client, String) {
 }
 
 fn alive(pid: &str) -> bool {
-    Command::new("kill")
+    crate::test_env::probe("kill")
         .args(["-0", pid])
         .stderr(Stdio::null())
         .status()

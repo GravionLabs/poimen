@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use poimen_client::protocol::{ErrorCode, encode_bytes};
 use poimen_client::{Client, ClientError};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 const HOUR_MS: u64 = 60 * 60 * 1000;
@@ -33,7 +33,7 @@ impl Env {
             history_dir: dir.join("state").join("history"),
             scrollback: 100,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).expect("bind");
         let ahead = Arc::new(AtomicU64::new(0));

@@ -1,7 +1,5 @@
 //! The event triggers of gh-aw workflows (#2193) with the fake `gh` of `github.rs`.
 
-use std::process::Command;
-
 use poimen_core::trust::sha256_hex;
 
 use super::github::FakeGh;
@@ -55,7 +53,7 @@ impl Dirs {
             &["init", "-q"][..],
             &["remote", "add", "origin", "https://github.com/o/r.git"][..],
         ] {
-            let status = Command::new("git")
+            let status = crate::test_env::command("git", &self.root)
                 .args(args)
                 .current_dir(self.root.join("repo"))
                 .status()

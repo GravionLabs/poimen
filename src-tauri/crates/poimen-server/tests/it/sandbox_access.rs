@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -18,7 +17,7 @@ use poimen_client::protocol::{
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::sandbox_runtime::PINNED_VERSION;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(10);
@@ -46,7 +45,7 @@ fn write_script(path: &Path, text: &str) {
 
 fn git(dir: &Path, args: &[&str]) {
     let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-    let status = Command::new("git")
+    let status = crate::test_env::command("git", dir)
         .args(id)
         .args(["-c", "commit.gpgsign=false"])
         .args(args)
@@ -58,7 +57,7 @@ fn git(dir: &Path, args: &[&str]) {
 /// Makes the pipe `path` that a started command writes to.
 fn pipe(path: &Path) {
     let _ = std::fs::remove_file(path);
-    let made = Command::new("mkfifo").arg(path).status();
+    let made = crate::test_env::probe("mkfifo").arg(path).status();
     assert!(made.unwrap().success());
 }
 
@@ -122,7 +121,7 @@ impl Env {
             history_dir: state.join("history"),
             scrollback: 1000,
             home: Some(base.join("home")),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&base),
         };
         let user = Client::new(&config.socket);
         let mut env = Self {

@@ -1,5 +1,4 @@
 use super::*;
-use poimen_core::gui_path;
 use poimen_protocol::SafeOutputKind::{AddComment, AddLabels, CreateIssue, CreatePullRequest};
 use std::cell::RefCell;
 
@@ -356,7 +355,7 @@ fn the_server_answers_initialize_and_line_by_line_and_skips_notifications() {
 }
 
 fn git_ok(dir: &Path, args: &[&str]) {
-    let status = gui_path::command("git")
+    let status = crate::test_dir::test_env::command("git", dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
         .args(args)
         .current_dir(dir)
@@ -386,7 +385,7 @@ fn the_diff_has_the_changed_and_the_untracked_files_but_not_the_ignored_ones() {
     assert!(diff.contains("new.txt"), "{diff}");
     assert!(!diff.contains("build.log"), "{diff}");
     // Read only: the new file is still untracked.
-    let status = gui_path::command("git")
+    let status = crate::test_dir::test_env::command("git", root)
         .args(["status", "--porcelain"])
         .current_dir(root)
         .output()

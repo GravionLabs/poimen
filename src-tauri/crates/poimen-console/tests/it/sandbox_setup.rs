@@ -23,7 +23,7 @@ impl Fetch for Release {
 fn setup_says_what_it_installed_and_then_what_is_there() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("srt"), PINNED_VERSION).unwrap();
-    let tar = poimen_core::gui_path::command(Path::new("tar"))
+    let tar = crate::test_env::command(Path::new("tar"), dir.path())
         .arg("-C")
         .arg(dir.path())
         .args(["-czf", "-", "srt"])

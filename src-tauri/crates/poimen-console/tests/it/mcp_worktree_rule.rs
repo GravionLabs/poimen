@@ -15,7 +15,7 @@ use poimen_client::protocol::{
     TerminalCreate, WorktreeStartMode,
 };
 use poimen_console::mcp::{self, Env};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 /// The safety net of a wait for an event.
@@ -40,7 +40,7 @@ struct Fixture {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let ok = poimen_core::gui_path::command("git")
+    let ok = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -75,7 +75,7 @@ fn fixture(name: &str, agents: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     guard.serve(Server::bind(config.clone()).unwrap());
     let client = Client::new(&config.socket);

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::protocol::{ClientInfo, ClientKind, Event};
 use poimen_client::{Client, EventStream};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 fn start(name: &str) -> (Client, ServerDir) {
     let dir = ServerDir::new(&format!("poimen-clients-{name}-"));
@@ -20,7 +20,7 @@ fn start(name: &str) -> (Client, ServerDir) {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

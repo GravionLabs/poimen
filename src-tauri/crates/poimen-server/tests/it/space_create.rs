@@ -15,7 +15,7 @@ use poimen_client::protocol::{
     TrustAnswer, TrustRequired,
 };
 use poimen_core::settings;
-use poimen_server::{Config, PtyHost};
+use poimen_server::Config;
 use serde_json::Value;
 
 /// Writes a marker file in the shell's directory; the same line works in sh, zsh, bash,
@@ -80,7 +80,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: Some(self.home()),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&self.dir),
         };
         let server = ServerDir::bind_after_restart(&config);
         let (tx, down) = mpsc::channel();

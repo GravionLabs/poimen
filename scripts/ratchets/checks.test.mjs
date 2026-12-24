@@ -23,6 +23,7 @@ import {
   testServerStarts,
   gitCalls,
   tuiJoins,
+  testCommands,
   vendorDifferences,
 } from "./checks.mjs";
 
@@ -250,6 +251,27 @@ test("a bare join in a TUI test fails, join_within and other joins pass", () => 
   assert.deepEqual(withFiles(probe, tuiJoins), map({ [tui]: 1 }));
 });
 
+test("a direct process spawn in test code fails, in production code and in test_env it passes", () => {
+  const file = "src-tauri/src/a.rs";
+  const call = 'std::process::Command::new("git");';
+  const probe = {
+    [file]: `fn a() { ${call} }\n#[cfg(test)]\nmod tests { fn b() { ${call} } }\n`,
+    "src-tauri/src/b.rs": `#[cfg(test)]\nfn helper() {}\nfn a() { ${call} }\n`,
+    "src-tauri/crates/poimen-core/tests/it/c.rs": 'fn a() { gui_path::command("git"); }\n',
+    "src-tauri/test-support/d.rs": 'fn a() { CommandBuilder::new("sh"); }\n',
+    "src-tauri/test-support/test_env.rs": `fn a() { ${call} }\n`,
+    "src-tauri/crates/poimen-core/tests/it/e.rs": 'fn a() { test_env::command("git", d); }\n',
+  };
+  assert.deepEqual(
+    withFiles(probe, testCommands),
+    map({
+      [file]: 1,
+      "src-tauri/crates/poimen-core/tests/it/c.rs": 1,
+      "src-tauri/test-support/d.rs": 1,
+    }),
+  );
+});
+
 test("a git call beside git_command fails, in test code it passes", () => {
   const file = "src-tauri/src/a.rs";
   const call = 'gui_path::command("git").arg("status");';
@@ -357,6 +379,9 @@ const VIOLATIONS = {
     "src-tauri/crates/poimen-console/tests/it/tui.rs": "use TestBackend;\nfn t() { h.join(); }\n",
   },
   "git-calls": { "src-tauri/src/git.rs": 'fn a() { gui_path::command("git"); }\n' },
+  "test-command": {
+    "src-tauri/crates/poimen-core/tests/it/spawn.rs": 'fn t() { Command::new("git"); }\n',
+  },
   "test-server-start": {
     "src-tauri/crates/poimen-server/tests/s.rs": "fn t() { spawn_server(); }\n",
   },

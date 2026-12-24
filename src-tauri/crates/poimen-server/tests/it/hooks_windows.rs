@@ -8,11 +8,11 @@
 use crate::server_dir::ServerDir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::Value;
 
 const SERVER: &str = env!("CARGO_BIN_EXE_poimen-server");
@@ -21,11 +21,10 @@ const SHELLS: [&str; 2] = ["powershell.exe", "pwsh.exe"];
 /// `integration install <kind>` into a file of the test; the user's agent config is not touched.
 fn install(dir: &ServerDir, kind: &str) -> Value {
     let file = dir.join(format!("{kind}.json"));
-    let out = Command::new(SERVER)
+    let out = crate::test_env::command(SERVER, &**dir)
         .args(["integration", "install", kind, "--settings"])
         .arg(&file)
         .env("USERPROFILE", dir.join("profile"))
-        .env_remove("POIMEN_HOOK_EXE")
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -53,7 +52,7 @@ impl Terminal {
             state_file,
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         })
         .unwrap();
         dir.serve(server);
@@ -80,7 +79,7 @@ impl Terminal {
     /// Runs the installed `command` in `shell` with `payload` on stdin and expects `status`: the
     /// hook returns after the server answered.
     fn hook(&self, shell: &str, command: &str, payload: &str, status: AgentStatus) {
-        let mut child = Command::new(shell)
+        let mut child = crate::test_env::command(shell, &self.dir)
             .args(["-NoProfile", "-NonInteractive", "-Command", command])
             .env("POIMEN_SOCKET", &self.socket)
             .env("POIMEN_TERMINAL_ID", &self.id)

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::protocol::ErrorCode;
 use poimen_client::{Client, ClientError, protocol::TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 /// Lets other threads run for a moment (a timed receive on a channel nobody sends to).
 fn pause(time: Duration) {
@@ -27,7 +27,7 @@ fn a_running_terminal_is_sampled_and_an_unknown_one_is_not_found() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -78,7 +78,7 @@ fn config(dir: &ServerDir, socket: &str) -> Config {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(dir),
     }
 }
 

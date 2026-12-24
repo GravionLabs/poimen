@@ -14,7 +14,7 @@ use crossterm::event::{Event as InputEvent, KeyCode, KeyEvent, KeyModifiers};
 use poimen_client::Client;
 use poimen_console::session::Error;
 use poimen_console::tui::{self, Options, Outcome};
-use poimen_server::{Config as ServerConfig, PtyHost, Server};
+use poimen_server::{Config as ServerConfig, Server};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -40,7 +40,7 @@ fn fixture(name: &str, config: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(server_config.clone()).unwrap();
     guard.serve(server);

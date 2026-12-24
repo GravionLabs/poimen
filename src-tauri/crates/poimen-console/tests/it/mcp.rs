@@ -13,7 +13,7 @@ use std::thread;
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::mcp;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
@@ -42,7 +42,7 @@ fn fixture(name: &str) -> Fixture {
             .with_file_name("history"),
         scrollback: 1000,
         home: Some(dir.join("home")),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -269,7 +269,7 @@ fn errors_are_tool_errors() {
 }
 
 fn git(dir: &std::path::Path, args: &[&str]) {
-    let ok = poimen_core::gui_path::command("git")
+    let ok = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(args)

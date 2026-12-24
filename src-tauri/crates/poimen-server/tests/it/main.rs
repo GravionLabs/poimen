@@ -3,6 +3,8 @@
 
 #[path = "../../../../test-support/server_dir.rs"]
 mod server_dir;
+#[path = "../../../../test-support/test_env.rs"]
+mod test_env;
 
 mod adopt;
 mod agent;
@@ -23,6 +25,7 @@ mod hibernate;
 mod history;
 mod hooks;
 mod hooks_windows;
+mod isolation;
 mod lifecycle;
 mod limits;
 mod locale;

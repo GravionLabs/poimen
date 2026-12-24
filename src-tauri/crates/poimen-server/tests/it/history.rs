@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::protocol::{Event, TerminalCreate};
 use poimen_server::history::{Record, read};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 #[test]
 fn the_output_of_a_terminal_lands_in_its_history_log() {
@@ -22,7 +22,7 @@ fn the_output_of_a_terminal_lands_in_its_history_log() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -87,7 +87,7 @@ fn setup(name: &str, home_config: Option<&str>) -> (Config, ServerDir) {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     (config, dir)
 }

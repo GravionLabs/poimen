@@ -20,7 +20,7 @@ use poimen_console::tui::config::Config;
 use poimen_console::tui::sidebar::{Model, RowKind};
 use poimen_console::tui::{self, Options, Outcome};
 use poimen_core::settings::SidebarRows;
-use poimen_server::{Config as ServerConfig, PtyHost, Server};
+use poimen_server::{Config as ServerConfig, Server};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -45,7 +45,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -853,7 +853,7 @@ fn an_empty_notification_list_says_so_and_escape_closes_it() {
 }
 
 fn git(dir: &std::path::Path, args: &[&str]) {
-    let out = poimen_core::gui_path::command("git")
+    let out = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(args)

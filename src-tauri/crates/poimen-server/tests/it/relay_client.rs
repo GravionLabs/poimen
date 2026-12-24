@@ -20,7 +20,7 @@ use poimen_link::{
 use poimen_protocol::{ClientInfo, ClientKind, DevicePairOffer, Event};
 use poimen_relay::wire::DEVICE_PATH;
 use poimen_relay::{Config as RelayConfig, Log};
-use poimen_server::{Config, DeviceLink, PtyHost, Server};
+use poimen_server::{Config, DeviceLink, Server};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, watch};
@@ -165,7 +165,7 @@ fn start(name: &str, relay: &Relay) -> Running {
         history_dir: state_file.with_file_name("history"),
         scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let devices = server.devices();

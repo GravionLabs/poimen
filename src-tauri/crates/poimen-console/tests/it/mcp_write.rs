@@ -14,7 +14,7 @@ use poimen_client::protocol::{
     AgentStatus, ClientInfo, ClientKind, Event, EventsSubscribe, TerminalCreate, TerminalStatus,
 };
 use poimen_console::mcp::Env;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 #[path = "mcp_write/group.rs"]
@@ -61,7 +61,7 @@ fn fixture(name: &str) -> Fixture {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -494,7 +494,7 @@ fn repo_with_topic(f: &Fixture) -> PathBuf {
     let repo = f.dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     let git = |args: &[&str]| {
-        let ok = poimen_core::gui_path::command("git")
+        let ok = crate::test_env::command("git", &repo)
             .arg("-C")
             .arg(&repo)
             .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -603,7 +603,7 @@ fn a_declined_worktree_start_creates_no_worktree_and_bad_arguments_are_refused()
     assert_eq!(r["isError"], true, "{r}");
     answered.join().unwrap();
     assert_eq!(f.client.list_spaces().unwrap().len(), 3);
-    let listed = poimen_core::gui_path::command("git")
+    let listed = crate::test_env::command("git", &repo)
         .arg("-C")
         .arg(&repo)
         .args(["worktree", "list"])

@@ -11,7 +11,7 @@ use crate::server_dir::ServerDir;
 use poimen_client::Client;
 use poimen_client::protocol::{Terminal, TerminalCreate};
 use poimen_console::mcp::{self, Env};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 /// Reports itself idle (OSC 7501) and stays.
@@ -31,7 +31,7 @@ struct Fixture {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = poimen_core::gui_path::command("git")
+    let out = crate::test_env::command("git", dir)
         .current_dir(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
         .args(["-c", "commit.gpgsign=false"])
@@ -67,7 +67,7 @@ fn fixture() -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     server.set_program(run.display().to_string());

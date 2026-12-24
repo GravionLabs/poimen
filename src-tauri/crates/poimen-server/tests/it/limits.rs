@@ -18,7 +18,7 @@ use poimen_client::protocol::{ClientInfo, ClientKind, Event, LimitsSnapshot, Ter
 use poimen_core::usage::{Login, Window};
 use poimen_server::limits::LimitSource;
 use poimen_server::report::{Plan, plan};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 /// Answers a fixed use per directory and counts the logins it was asked for.
 struct Stub {
@@ -57,7 +57,7 @@ fn the_readings_of_every_account_are_answered_and_a_change_is_announced() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let stub = Arc::new(Stub {
@@ -167,7 +167,7 @@ fn paused_server(source: Arc<Window5h>) -> Paused {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     server.set_limit_source(source);
@@ -331,7 +331,7 @@ fn the_default_logins_of_claude_and_copilot_are_read_apart() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let source = Arc::new(PerHarness(Mutex::new(Ok(vec![Window {
@@ -393,7 +393,7 @@ fn a_report_updates_an_account_until_the_endpoint_is_read_again() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     server.set_limit_source(Arc::new(Window5h {

@@ -266,7 +266,7 @@ fn the_mark_of_a_hook_that_was_killed_goes() {
     let h = Hold::new("hold-killed");
     h.used(".claude", 95.0);
     // The binary as Claude Code runs it.
-    let mut hook = Command::new(HOOK)
+    let mut hook = crate::test_env::command(HOOK, &h.env.dir)
         .args(["hook", "claude-hold"])
         .env("POIMEN_SOCKET", h.env.config("run").socket)
         .env("POIMEN_STATE_DIR", h.env.dir.join("state"))

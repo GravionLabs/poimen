@@ -8,7 +8,6 @@
 use crate::server_dir::ServerDir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,7 +17,7 @@ use poimen_client::protocol::{
     ErrorCode, Event, EventsSubscribe, RunCommand, RunCommandKind, TerminalCreate,
 };
 use poimen_client::{Client, ClientError};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::Value;
 
 struct Env {
@@ -52,7 +51,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_events_dir(Some(shared.clone()));
@@ -102,7 +101,10 @@ impl Env {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let git = Command::new("git").args(args).current_dir(dir).status();
+    let git = crate::test_env::command("git", dir)
+        .args(args)
+        .current_dir(dir)
+        .status();
     assert!(git.unwrap().success());
 }
 

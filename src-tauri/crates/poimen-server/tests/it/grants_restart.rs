@@ -506,7 +506,7 @@ fn a_revoke_after_the_shutdown_wrote_the_file_is_refused_not_lost() {
 /// `api` as a repository with a linked worktree `api-wt`, and a space on the worktree.
 fn worktree_space(client: &Client, env: &Env) -> String {
     let git = |dir: &Path, args: &[&str]| {
-        let ok = poimen_core::gui_path::command("git")
+        let ok = crate::test_env::command("git", dir)
             .arg("-C")
             .arg(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@t"])

@@ -12,7 +12,7 @@ use poimen_client::protocol::{
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::transcripts::{project_dir_name, projects_root};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::json;
 
 const SESSION: &str = "abc-123";
@@ -42,7 +42,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: with_home.then(|| dir.join("home")),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         dir.serve(server);

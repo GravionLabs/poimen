@@ -4,7 +4,7 @@ use crate::server_dir::ServerDir;
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentInfo, TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::json;
 
 struct Env {
@@ -26,7 +26,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         dir.serve(Server::bind(config.clone()).expect("bind"));
         let client = Client::new(&config.socket);

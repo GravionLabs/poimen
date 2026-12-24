@@ -5,7 +5,7 @@
 use crate::server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -51,7 +51,7 @@ impl Terminal {
             ring_bytes: 1 << 20,
             exit_linger_ms: 30_000,
         };
-        let mut process = Command::new(env!("CARGO_BIN_EXE_poimen-pty-host"))
+        let mut process = crate::test_env::command(env!("CARGO_BIN_EXE_poimen-pty-host"), &dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -139,7 +139,7 @@ fn connect(endpoint: &Path) -> Conn {
 
 fn alive(pid: u32) -> bool {
     if cfg!(windows) {
-        let out = Command::new("tasklist")
+        let out = crate::test_env::probe("tasklist")
             .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
             .output()
             .unwrap();
@@ -151,7 +151,7 @@ fn alive(pid: u32) -> bool {
             Some(s) => !s
                 .rsplit_once(')')
                 .is_some_and(|(_, r)| r.trim_start().starts_with('Z')),
-            None => Command::new("kill")
+            None => crate::test_env::probe("kill")
                 .args(["-0", &pid.to_string()])
                 .stderr(Stdio::null())
                 .status()
@@ -219,7 +219,11 @@ mod unix {
 
     #[test]
     fn a_process_in_another_session_is_left_alone() {
-        if Command::new("setsid").arg("--version").output().is_err() {
+        if crate::test_env::probe("setsid")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
             eprintln!("skipped: no setsid");
             return;
         }
@@ -237,7 +241,9 @@ mod unix {
         assert_eq!(t.exit_tree(), Some(TreeEnd::Ended));
         let survived = alive(daemon);
         // End it ourselves before asserting.
-        let _ = Command::new("kill").arg(daemon.to_string()).status();
+        let _ = crate::test_env::probe("kill")
+            .arg(daemon.to_string())
+            .status();
         assert!(survived, "the process in its own session was signalled");
     }
 }

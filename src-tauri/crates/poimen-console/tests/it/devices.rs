@@ -14,7 +14,7 @@ use poimen_console::cli::DevicesCommand;
 use poimen_console::commands::Failure;
 use poimen_console::devices;
 use poimen_link::{PairingOffer, StaticKey, pair_as_device};
-use poimen_server::{Config, DeviceLink, PtyHost, Server};
+use poimen_server::{Config, DeviceLink, Server};
 
 struct Fixture {
     dir: ServerDir,
@@ -31,7 +31,7 @@ fn fixture(name: &str) -> Fixture {
         state_file,
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let link = server.devices();

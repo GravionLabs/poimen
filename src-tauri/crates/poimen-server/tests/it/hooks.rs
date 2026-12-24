@@ -15,13 +15,13 @@ mod spend;
 use crate::server_dir::ServerDir;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentInfo, AgentStatus, TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 const HOOK: &str = env!("CARGO_BIN_EXE_poimen-server");
 
@@ -47,7 +47,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&self.dir),
         }
     }
 
@@ -81,11 +81,10 @@ impl Env {
         payload: &str,
         open_for: Duration,
     ) -> (std::process::ExitStatus, String, Duration) {
-        let mut cmd = Command::new(HOOK);
+        let mut cmd = crate::test_env::command(HOOK, &self.dir);
         cmd.args(args)
             .env("POIMEN_SOCKET", socket)
             .env("POIMEN_STATE_DIR", self.dir.join("state"))
-            .env_remove("POIMEN_TERMINAL_ID")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

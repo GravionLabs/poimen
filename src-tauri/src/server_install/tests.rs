@@ -1,7 +1,6 @@
 //! Tests of `server_install.rs`: ssh and the download are faked, nothing runs on a machine.
 
 use super::*;
-use poimen_core::gui_path;
 use std::sync::Mutex;
 
 fn machine() -> MachineConfig {
@@ -494,7 +493,7 @@ fn the_commands_install_with_and_without_a_console_in_the_archive() {
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         let sh = |step: usize| {
-            let out = gui_path::command(std::path::Path::new("sh"))
+            let out = crate::test_env::command(std::path::Path::new("sh"), home.path())
                 .args(["-c", &plan.steps[step].command])
                 .env("HOME", home.path())
                 .output()

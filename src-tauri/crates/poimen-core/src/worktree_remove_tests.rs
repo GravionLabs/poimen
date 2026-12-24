@@ -50,7 +50,7 @@ impl Case {
         // A copy, so git finds the same commits there.
         let evil = self.root.join("wt/evil");
         let common = self.root.join("main/.git");
-        let copied = crate::gui_path::command("cp")
+        let copied = crate::test_env::command("cp", &self.root)
             .arg("-R")
             .args([&common, &evil])
             .status();

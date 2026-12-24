@@ -6,7 +6,7 @@ use crate::server_dir::ServerDir;
 
 use poimen_client::protocol::{AttachMode, ErrorCode, Event, MemoryKind, decode_bytes};
 use poimen_client::{Client, ClientError, protocol::TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 #[test]
 fn a_terminal_lists_its_child_tree_and_an_unknown_one_is_not_found() {
@@ -18,7 +18,7 @@ fn a_terminal_lists_its_child_tree_and_an_unknown_one_is_not_found() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

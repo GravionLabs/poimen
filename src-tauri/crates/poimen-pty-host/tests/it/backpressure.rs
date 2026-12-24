@@ -10,7 +10,7 @@ use crate::server_dir::ServerDir;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -54,7 +54,7 @@ fn start(name: &str, script: &str) -> Host {
         ring_bytes: 1024 * 1024,
         exit_linger_ms: 10_000,
     };
-    let mut process = Command::new(env!("CARGO_BIN_EXE_poimen-pty-host"))
+    let mut process = crate::test_env::command(env!("CARGO_BIN_EXE_poimen-pty-host"), &dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -146,7 +146,7 @@ impl Client {
 }
 
 fn alive(pid: u32) -> bool {
-    Command::new("kill")
+    crate::test_env::probe("kill")
         .args(["-0", &pid.to_string()])
         .stderr(Stdio::null())
         .status()

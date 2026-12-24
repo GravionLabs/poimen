@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::mcp::Env;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
@@ -35,7 +35,7 @@ fn fixture(name: &str) -> Fixture {
     let dir = ServerDir::new(&format!("poimen-mcpr-{name}-"));
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
-    let ok = poimen_core::gui_path::command("git")
+    let ok = crate::test_env::command("git", &repo)
         .arg("-C")
         .arg(&repo)
         .args(["init", "-q"])
@@ -54,7 +54,7 @@ fn fixture(name: &str) -> Fixture {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -376,7 +376,7 @@ fn shell_terminal(f: &Fixture) -> String {
 }
 
 fn git(f: &Fixture, args: &[&str]) {
-    let out = poimen_core::gui_path::command("git")
+    let out = crate::test_env::command("git", &f.repo)
         .arg("-C")
         .arg(&f.repo)
         .args(args)

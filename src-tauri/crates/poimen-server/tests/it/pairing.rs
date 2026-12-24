@@ -14,7 +14,7 @@ use poimen_link::{
 use poimen_protocol::{
     DeviceListResult, DevicePairConfirmResult, DevicePairOffer, ErrorCode, Event,
 };
-use poimen_server::{Config, DeviceLink, PtyHost, Server};
+use poimen_server::{Config, DeviceLink, Server};
 use serde_json::json;
 
 struct Running {
@@ -32,7 +32,7 @@ fn start(name: &str) -> Running {
         history_dir: state_file.with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let devices = server.devices();

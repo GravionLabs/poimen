@@ -638,7 +638,7 @@ fn a_shutdown_without_keep_terminals_still_ends_them_and_leaves_no_list() {
 #[test]
 fn a_real_shell_keeps_running_across_a_server_restart() {
     let env = Env::new("real");
-    let host = || PtyHost::launch(poimen_pty_host::spawn_in_thread);
+    let host = || crate::server_dir::pty_host(&env.dir);
     let (a, a_down) = start(&env.dir, &env.config(1, host()));
     let space = a.create_space("work", &env.work()).unwrap().id;
     let id = a

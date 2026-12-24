@@ -24,7 +24,7 @@ fn fake_server(dir: &Path) -> std::path::PathBuf {
 }
 
 fn poimen(dir: &Path, args: &[&str], socket: Option<&Path>) -> std::process::Output {
-    let mut cmd = poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"));
+    let mut cmd = crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), dir);
     cmd.args(args)
         .env_clear()
         .env(

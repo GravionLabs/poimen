@@ -16,7 +16,7 @@ use poimen_client::protocol::{
     AgentStatus, ClientInfo, ClientKind, Event, EventsSubscribe, Terminal, TerminalCreate,
 };
 use poimen_console::mcp::Env;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 /// The harness reports the state named on each line it reads; `idle` at the start.
@@ -42,7 +42,7 @@ struct Fixture {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = poimen_core::gui_path::command("git")
+    let out = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -80,7 +80,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     write_config(&home, "");
     let server = Server::bind(config.clone()).unwrap();

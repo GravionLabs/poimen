@@ -9,13 +9,12 @@
 
 use crate::server_dir::ServerDir;
 use std::path::PathBuf;
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 const CHILD: &str = "POIMEN_LOCALE_TEST_CHILD";
 const TEST: &str = "locale::a_terminal_without_a_server_locale_reports_utf8";
@@ -24,7 +23,8 @@ const TEST: &str = "locale::a_terminal_without_a_server_locale_reports_utf8";
 fn a_terminal_without_a_server_locale_reports_utf8() {
     if std::env::var_os(CHILD).is_none() {
         // Parent: run this test again with no locale in the environment.
-        let status = Command::new(std::env::current_exe().unwrap())
+        let home = tempfile::tempdir().unwrap();
+        let status = crate::test_env::command(std::env::current_exe().unwrap(), home.path())
             .args(["--exact", TEST, "--test-threads=1"])
             .env(CHILD, "1")
             .env_remove("LC_ALL")
@@ -53,7 +53,7 @@ fn a_terminal_without_a_server_locale_reports_utf8() {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

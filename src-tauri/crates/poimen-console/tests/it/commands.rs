@@ -10,7 +10,7 @@ use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::cli::{self, Command, Request};
 use poimen_console::commands::{self, Failure};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::Value;
 
 struct Fixture {
@@ -31,7 +31,7 @@ fn fixture(name: &str) -> Fixture {
             .with_file_name("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);
@@ -249,10 +249,10 @@ fn an_unreachable_server_is_an_error_naming_it() {
 }
 
 fn skills(args: &[&str]) -> std::process::Output {
-    poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+    let home = tempfile::tempdir().unwrap();
+    crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), home.path())
         .arg("skills")
         .args(args)
-        .env_remove("POIMEN_SOCKET")
         .output()
         .unwrap()
 }
@@ -324,11 +324,10 @@ fn skills_unknown_topic_or_reference_exits_2_with_the_list() {
 
 /// `poimen skills <args>` with `home` as the home directory and no config file (#1345).
 fn skills_in(home: &std::path::Path, args: &[&str]) -> std::process::Output {
-    poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+    crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), home)
         .arg("skills")
         .args(args)
         .env("HOME", home)
-        .env_remove("POIMEN_SOCKET")
         .output()
         .unwrap()
 }
@@ -458,10 +457,9 @@ fn machines_reads_a_commented_config_file() {
     let config = poimen_core::settings::config_path(home.path());
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, "{\n  // mine\n  \"theme\": /* t */ \"dark\"\n}\n").unwrap();
-    let o = poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+    let o = crate::test_env::command(env!("CARGO_BIN_EXE_poimen"), home.path())
         .args(["machines", "--json"])
         .env("HOME", home.path())
-        .env_remove("POIMEN_SOCKET")
         .output()
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));

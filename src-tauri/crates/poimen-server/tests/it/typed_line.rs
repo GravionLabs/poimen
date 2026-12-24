@@ -3,7 +3,6 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
-use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -12,7 +11,7 @@ use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
 use poimen_core::tasks::{Cmd, CommandSpec, TaskVars, expand_command};
 use poimen_core::typed_line::Shell;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -43,7 +42,7 @@ fn a_value_with_keys_or_quotes_types_no_command_of_its_own() {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let client = Client::new(&config.socket);
     dir.serve(Server::bind(config).unwrap());
@@ -70,7 +69,7 @@ fn a_value_with_keys_or_quotes_types_no_command_of_its_own() {
         let ran_so_far = |name: &str| {
             let pipe = file(name);
             assert!(
-                Command::new("mkfifo")
+                crate::test_env::command("mkfifo", &dir)
                     .arg(&pipe)
                     .status()
                     .unwrap()

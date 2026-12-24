@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AttachMode, Event, TerminalCreate, decode_bytes};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 /// Set in the terminal: this test binary then runs as the child that listens.
 const LISTEN: &str = "POIMEN_TEST_LISTEN";
@@ -32,9 +32,9 @@ fn listening_child() {
         // The agent: its own port is `AGENT=`, the child it starts listens as `PORT=`.
         print!("AGENT={port};\r\n");
         std::io::stdout().flush().unwrap();
-        let mut child = std::process::Command::new(real)
+        let mut child = crate::test_env::command(real, std::env::var_os("HOME").unwrap())
             .args([LISTENING_CHILD, "--exact", "--nocapture"])
-            .env_remove(SPAWN)
+            .env(LISTEN, "1")
             .spawn()
             .unwrap();
         child.wait().unwrap();
@@ -57,7 +57,7 @@ fn start() -> (ServerDir, Client, Spawn) {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

@@ -11,7 +11,7 @@ use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
 use poimen_console::mcp;
 use poimen_core::multi_task::{TASK_FILE, TaskRecord, TaskRepo};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
@@ -56,7 +56,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(dir.join("home")),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

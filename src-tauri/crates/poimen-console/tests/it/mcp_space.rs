@@ -5,7 +5,6 @@
 use crate::server_dir::ServerDir;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,7 +12,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::protocol::{ClientInfo, ClientKind, Event, EventsSubscribe, TerminalCreate};
 use poimen_console::mcp::{self, Env};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
@@ -24,7 +23,7 @@ struct Fixture {
 
 fn git(dir: &Path, args: &[&str]) {
     #[allow(clippy::disallowed_methods)] // a test fixture, no window to hide
-    let ok = Command::new("git")
+    let ok = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(args)
@@ -52,7 +51,7 @@ fn fixture(name: &str) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(dir.join("home")),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     dir.serve(server);

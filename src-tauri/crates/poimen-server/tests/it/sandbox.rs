@@ -44,7 +44,7 @@ fn dirs() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let (home, repo) = (base.path().join("home"), base.path().join("repo"));
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&repo).unwrap();
-    let init = gui_path::command("git")
+    let init = crate::test_env::command("git", &home)
         .args(["init", "-q"])
         .current_dir(&repo)
         .status();
@@ -67,7 +67,7 @@ fn run(
     repo: &Path,
     env: &[(&str, &Path)],
 ) -> (String, String) {
-    let out = gui_path::command(&wrapped.argv[0])
+    let out = crate::test_env::command(&wrapped.argv[0], home)
         .args(&wrapped.argv[1..])
         .envs(engine_env)
         .envs(env.iter().copied())
@@ -91,7 +91,8 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     let runtime = runtime.unwrap_or_else(|| match cfg!(target_os = "linux") {
         true => "/dev/shm".into(),
-        false => std::env::temp_dir(),
+        // Not `TMPDIR`, which may be too long for a socket path.
+        false => "/tmp".into(),
     });
     let run_dir = tempfile::tempdir_in(runtime).unwrap();
     let serve = |path: PathBuf, says: &'static [u8]| {
@@ -158,7 +159,7 @@ fn a_linked_worktree_commits_and_keeps_its_configuration() {
     let base = base.path().canonicalize().unwrap();
     let git = |args: &[&str]| {
         let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-        let out = gui_path::command("git")
+        let out = crate::test_env::command("git", &home)
             .args(id)
             .args(["-c", "commit.gpgsign=false"])
             .args(args)
@@ -239,7 +240,7 @@ fn tls_host(dir: &Path, cert: &Path, key: &Path) -> (TlsHost, u16) {
         .local_addr()
         .unwrap()
         .port();
-    let mut child = gui_path::command("openssl")
+    let mut child = crate::test_env::command("openssl", dir)
         .args(["s_server", "-www", "-accept", &port.to_string()])
         .arg("-cert")
         .arg(cert)
@@ -262,7 +263,7 @@ fn tls_host(dir: &Path, cert: &Path, key: &Path) -> (TlsHost, u16) {
 /// A certificate and its key (PEM) for `secret.localhost` and `other.localhost`.
 fn certificate(dir: &Path) -> (PathBuf, PathBuf) {
     let (cert, key) = (dir.join("cert.pem"), dir.join("key.pem"));
-    let made = gui_path::command("openssl")
+    let made = crate::test_env::command("openssl", dir)
         .args([
             "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
         ])
@@ -394,7 +395,7 @@ fn fake_op(dir: &Path, name: &str) -> PathBuf {
 fn echo_host(dir: &Path, cert: &Path, key: &Path) -> (u16, mpsc::Receiver<String>) {
     let der = |args: &[&str], from: &Path, name: &str| {
         let out = dir.join(name);
-        let made = gui_path::command("openssl")
+        let made = crate::test_env::command("openssl", dir)
             .args(args)
             .arg("-in")
             .arg(from)
@@ -551,7 +552,7 @@ fn sandbox_run(
             .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
     )
     .unwrap();
-    let mut server = gui_path::command(env!("CARGO_BIN_EXE_poimen-server"));
+    let mut server = crate::test_env::command(env!("CARGO_BIN_EXE_poimen-server"), home);
     if let Some(distro) = distro {
         server.env("WSL_DISTRO_NAME", distro);
     }
@@ -564,9 +565,6 @@ fn sandbox_run(
         .env("POIMEN_STATE_DIR", base.join("state"))
         .env("POIMEN_SOCKET", base.join("run/poimen.sock"))
         .env("AGENT_EVENTS_DIR", base.join("events"))
-        // Never this machine's server or an outer sandbox.
-        .env_remove(poimen_protocol::ENV_TERMINAL_ID)
-        .env_remove(poimen_core::sandbox_profile::ENV_SANDBOXED)
         .output()
         .unwrap();
     Output {
@@ -698,7 +696,7 @@ fn the_git_directories_of_a_checkout_stay_in_place_and_as_they_were() {
     let (base, home, repo) = dirs();
     let git = |args: &[&str]| {
         let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-        let git = gui_path::command("git")
+        let git = crate::test_env::command("git", &home)
             .args(id)
             .args(["-c", "commit.gpgsign=false"])
             .args(args)

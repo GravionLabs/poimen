@@ -14,7 +14,7 @@ use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::mcp::{self, Env};
 use poimen_core::usage::{Login, Window};
 use poimen_server::limits::LimitSource;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
 const LATER: &str = "2099-06-15T12:00:00Z";
@@ -73,7 +73,7 @@ fn fixture(name: &str, limits: Value) -> Fixture {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     let usage = Arc::new(Usage(Mutex::new(Err("not set".into()))));

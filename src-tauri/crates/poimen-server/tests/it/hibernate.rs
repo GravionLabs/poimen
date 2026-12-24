@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, AttachMode, Terminal, TerminalCreate};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, Server};
 
 const LONG: Duration = Duration::from_secs(10);
 const MINUTE_MS: u64 = 60_000;
@@ -62,7 +62,7 @@ impl Env {
                 .with_file_name("history"),
             scrollback: 1000,
             home: Some(home),
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_resume_timeout(resume);
@@ -237,7 +237,7 @@ fn a_controller_keeps_the_agent_awake() {
 }
 
 fn report(env: &Env, id: &str, state: &str) {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_poimen-server"))
+    let out = crate::test_env::command(env!("CARGO_BIN_EXE_poimen-server"), &env.dir)
         .args([
             "report", "agent", "--state", state, "--source", "test", "--agent", "claude",
         ])
@@ -310,7 +310,7 @@ fn hibernated_survives_a_server_restart() {
             .with_file_name("history"),
         scrollback: 1000,
         home: Some(env.dir.join("home")),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::server_dir::pty_host(&env.dir),
     };
     let server = ServerDir::bind_after_restart(&config);
     env.dir.serve(server);
@@ -651,7 +651,7 @@ fn a_repeated_done_keeps_the_idle_time() {
 /// A `Stop` hook report, as the agent sends it after a turn.
 fn stop_hook(env: &Env, id: &str) {
     use std::io::Write;
-    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_poimen-server"))
+    let mut child = crate::test_env::command(env!("CARGO_BIN_EXE_poimen-server"), &env.dir)
         .args(["hook", "claude"])
         .env("POIMEN_TERMINAL_ID", id)
         .env("POIMEN_SOCKET", env.dir.join("run").join("server.sock"))
