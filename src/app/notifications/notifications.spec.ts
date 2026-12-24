@@ -15,7 +15,7 @@ describe("Notifications", () => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  const setup = (watch?: Pick<PrWatch, "fixChecks">) => {
+  const setup = (watch?: Partial<Pick<PrWatch, "fixChecks" | "resolveConflicts">>) => {
     TestBed.resetTestingModule();
     if (watch) TestBed.overrideProvider(PrWatch, { useValue: watch });
     TestBed.overrideComponent(Notifications, {
@@ -117,6 +117,42 @@ describe("Notifications", () => {
     buttons[0].click();
     expect(fixChecks).toHaveBeenCalledWith(expect.objectContaining({ passed: false, number: 12 }));
     expect(center.entries()[0].read).toBe(true);
+  });
+
+  it("a conflict entry offers to resolve the conflicts (#2512)", async () => {
+    let done = () => {};
+    const resolveConflicts = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+    const { fixture, center, el } = setup({ resolveConflicts });
+    center.recordConflicts(
+      [
+        {
+          number: 12,
+          title: "T",
+          url: "u",
+          sha: "a",
+          label: "space",
+          paneId: "t1",
+          dir: "/a",
+          branch: "feat/a",
+          base: "main",
+          crossRepo: false,
+        },
+      ],
+      1,
+    );
+    await fixture.whenStable();
+    const button = el.querySelector<HTMLButtonElement>(".fix button");
+    expect(button?.textContent?.trim()).toBe("Resolve conflicts");
+    button?.click();
+    expect(resolveConflicts).toHaveBeenCalledWith(expect.objectContaining({ number: 12 }));
+    expect(center.entries()[0].read).toBe(true);
+    // A second click while the start runs starts no second agent.
+    await fixture.whenStable();
+    expect(button?.disabled).toBe(true);
+    button?.click();
+    expect(resolveConflicts).toHaveBeenCalledTimes(1);
+    done();
+    await vi.waitFor(() => expect(button?.disabled).toBe(false));
   });
 
   it("lists the active write grants and revokes one", async () => {

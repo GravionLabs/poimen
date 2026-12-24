@@ -11,9 +11,15 @@ Read before you touch pull request actions, merge, checks, the failed check log 
 ## Checks
 
 - A check result seen for the first time (app start, a new commit) is not news; each head commit is reported once.
-- The watcher only polls while a watched pull request has a pending check, every 30 s, which matches the client cache.
+- The watcher polls every 30 s while a watched pull request has a pending check, which matches the client cache.
 - The failed check log is read only for an Actions run of the repository itself, with digit-only ids, because the URL comes from GitHub data.
   Only the end of a long log is kept.
+
+## Conflicts
+
+- A conflict comes from a move of the base, so an open watched pull request is read again every 5 minutes; that read costs GitHub quota.
+- GitHub computes `mergeable` lazily and answers `UNKNOWN` meanwhile, so `UNKNOWN` neither reports nor forgets.
+- The user is only told (an entry, no sound); poimen never resolves or pushes on its own.
 
 ## Sidebar chip
 

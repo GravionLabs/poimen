@@ -193,6 +193,8 @@ pub fn parse_pull(repo: &AzureRepo, node: &Value) -> Option<BranchPull> {
             .to_owned(),
         base_ref: base.strip_prefix("refs/heads/").unwrap_or(base).to_owned(),
         is_cross_repository: node.get("forkSource").is_some_and(|f| !f.is_null()),
+        // Not read from Azure DevOps, so the watch never reports a conflict there.
+        mergeable: None,
     })
 }
 
