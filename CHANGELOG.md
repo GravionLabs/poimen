@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.86.1] — 2026-12-24
+
+### Bug Fixes
+- **release**: The nfpm download is tested in the Linux jobs only (#2499) (#2500)
+
+
 ## [0.86.0] — 2026-12-24
 
 ### Bug Fixes
@@ -18,6 +24,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - **guide**: Describe the features the guide does not name yet (#2481) (#2486)
 - **site**: Name the further features on the home page and in the README (#2482) (#2484)
+- Update CHANGELOG.md for v0.86.0 [skip ci]
 
 
 ### Features
