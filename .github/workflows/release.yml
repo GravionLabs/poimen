@@ -593,9 +593,12 @@ jobs:
 
       - name: Test the packaging script
         shell: bash
-        run: |
-          bash scripts/package-cli.test.sh
-          bash scripts/fetch-nfpm.test.sh
+        run: bash scripts/package-cli.test.sh
+
+      # Only the Linux packages are built with nfpm.
+      - name: Test the nfpm download
+        if: contains(matrix.target, 'linux')
+        run: bash scripts/fetch-nfpm.test.sh
 
       - name: Build the CLI
         shell: bash
