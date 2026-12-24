@@ -405,7 +405,7 @@ mod tests {
         let wt = tmp.join("wt");
         std::fs::create_dir_all(&main).unwrap();
         let git = |dir: &std::path::Path, args: &[&str]| {
-            let ok = crate::gui_path::command("git")
+            let ok = crate::test_env::command("git", dir)
                 .arg("-C")
                 .arg(dir)
                 .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -441,7 +441,7 @@ mod tests {
         };
         let (main, wt, other) = (tmp.join("main"), tmp.join("wt"), tmp.join("other"));
         let git = |dir: &std::path::Path, args: &[&str]| {
-            let ok = crate::gui_path::command("git")
+            let ok = crate::test_env::command("git", dir)
                 .arg("-C")
                 .arg(dir)
                 .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -594,7 +594,7 @@ mod tests {
         use std::path::{Path, PathBuf};
 
         fn run(dir: &Path, args: &[&str]) {
-            let out = crate::gui_path::command("git")
+            let out = crate::test_env::command("git", dir)
                 .arg("-C")
                 .arg(dir)
                 .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])

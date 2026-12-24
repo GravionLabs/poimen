@@ -73,7 +73,7 @@ impl Fixture {
         let stage = self.dir.path().join("release");
         std::fs::create_dir_all(&stage).unwrap();
         std::fs::write(stage.join(name), content).unwrap();
-        let tar = gui_path::command(Path::new("tar"))
+        let tar = crate::test_env::command(Path::new("tar"), &stage)
             .arg("-C")
             .arg(&stage)
             .args(["-czf", "-", name])
@@ -383,7 +383,7 @@ fn an_srt_that_hangs_on_version_is_killed() {
     // Written by a process of its own: a test that starts a process while this one holds the
     // script open for writing hands it to its child, and the start here fails with ETXTBSY.
     let program = f.dir.path().join("bin").join("srt");
-    let written = gui_path::command(Path::new("/bin/sh"))
+    let written = crate::test_env::command(Path::new("/bin/sh"), f.dir.path())
         .args(["-c", r#"printf '%s\n' "$1" > "$0" && chmod 755 "$0""#])
         .arg(&program)
         .arg("#!/bin/sh\nexec tail -f /dev/null")

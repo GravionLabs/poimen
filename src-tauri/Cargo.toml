@@ -31,7 +31,9 @@ repository = "https://github.com/GravionLabs/poimen"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "poimen_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Only the desktop binary links it: the phone app is its own crate (`mobile/src-tauri`), so the
+# `staticlib` and `cdylib` of the Tauri mobile template would only cost build time.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -65,6 +67,14 @@ unsafe_code = "forbid"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Debug and test builds: backtraces keep file and line in the repository's crates, dependencies
+# carry no debuginfo; a full set makes `target/` large and linking slow.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -3,7 +3,7 @@
 Read before you change `poimen-protocol`, `poimen-pty-host` or what a server update must keep.
 
 ADR 0009 promises that a server update keeps the terminals, and the app may talk to a server one release behind.
-CI job `previous-release` checks both against the latest stable tag with `poimen-server/tests/previous_release.rs`.
+CI job `previous-release` checks both against the latest stable tag with `poimen-server/tests/it/previous_release.rs`.
 A local `cargo test` skips these tests; to run them, build a worktree of the tag and set the `POIMEN_PREVIOUS_*` variables of the job.
 
 - A break is allowed only as a `PROTOCOL_VERSION` step that the app handles as `Incompatible` (the user restarts the server after a confirmation); say so in the pull request.

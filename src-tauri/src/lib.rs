@@ -87,6 +87,9 @@ mod terminal_colors;
 mod terminal_resources;
 #[cfg(test)]
 mod test_dir;
+#[cfg(test)]
+#[path = "../test-support/test_env.rs"]
+mod test_env;
 mod updater;
 mod watches;
 mod worktree;

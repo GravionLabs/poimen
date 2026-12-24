@@ -1486,7 +1486,7 @@ mod tests {
 
     /// A socket path in a fresh directory; keep the guard, it removes the directory on drop.
     fn temp_socket(name: &str) -> (TestDir, PathBuf) {
-        let dir = TestDir::new(&format!("poimen-backend-test-{name}-"));
+        let dir = TestDir::for_socket(name);
         let socket = dir.join("s.sock");
         (dir, socket)
     }

@@ -452,7 +452,7 @@ mod tests {
     }
 
     fn git(dir: &Path, args: &[&str]) {
-        let out = poimen_core::gui_path::command("git")
+        let out = crate::test_env::command("git", dir)
             .arg("-C")
             .arg(dir)
             .args(args)

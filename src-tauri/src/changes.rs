@@ -403,7 +403,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn run(dir: &Path, args: &[&str]) {
-        let out = crate::gui_path::command("git")
+        let out = crate::test_env::command("git", dir)
             .arg("-C")
             .arg(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])

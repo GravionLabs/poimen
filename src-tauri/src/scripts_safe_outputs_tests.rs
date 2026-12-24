@@ -238,7 +238,7 @@ fn branch_names_are_safe_and_never_an_existing_name() {
 }
 
 fn git_ok(dir: &Path, args: &[&str]) -> String {
-    let out = crate::gui_path::command("git")
+    let out = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(args)
@@ -289,7 +289,7 @@ fn diff_of(work: &Path, new: &[&str]) -> String {
     let mut diff = git_ok(work, &["diff", "--no-color", "--binary", "HEAD", "--"]);
     diff.push('\n');
     for file in new {
-        let out = crate::gui_path::command("git")
+        let out = crate::test_env::command("git", work)
             .arg("-C")
             .arg(work)
             .args([

@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_dir::server_dir::ServerDir;
-use crate::{Config, PtyHost, Server};
+use crate::{Config, Server};
 
 /// The streams of a server without paired devices, and the directory that ends the server.
 fn streams(name: &str) -> (Streams, ServerDir) {
@@ -11,7 +11,7 @@ fn streams(name: &str) -> (Streams, ServerDir) {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::test_dir::server_dir::pty_host(&dir),
     })
     .unwrap();
     let link = server.devices();

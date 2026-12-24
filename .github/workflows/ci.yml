@@ -156,6 +156,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
+      PACKAGES: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host poimen-relay poimen-link"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The sandbox test of poimen-server (ADR 0044) runs a real `srt` of the pinned version.
@@ -175,12 +176,24 @@ jobs:
           cp scripts/srt/*.mjs "$entry/"
           POIMEN_REQUIRE_SANDBOX=1 node --test "$entry/entry.test.mjs"
       # cargo fmt --check covers the whole workspace (the app crate too); clippy -D warnings and test (--locked) run
-      # for the server crates only, with the toolchain of rust-toolchain.toml.
+      # for the server crates only, with the toolchain of rust-toolchain.toml; the tests run with cargo-nextest.
       - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
           cache-save: ${{ github.event_name != 'pull_request' }}
-          packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host poimen-relay poimen-link"
+          packages: ${{ env.PACKAGES }}
+          run-tests: "false"
+      # The runner of the tests (src-tauri/.config/nextest.toml): a process per test.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: nextest@0.9.154
+      - name: Test
+        working-directory: src-tauri
+        run: |
+          scope=()
+          for p in $PACKAGES; do scope+=(-p "$p"); done
+          cargo nextest run --locked "${scope[@]}"
+          cargo test --doc --locked "${scope[@]}"
 
   # Advisories, licenses and sources of the Rust crates (src-tauri/deny.toml, #1021).
   cargo-deny:
@@ -210,6 +223,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
+      PACKAGES: "poimen-app poimen-mobile"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The Tauri macros read the built frontend (frontendDist in tauri.conf.json).
@@ -226,9 +240,21 @@ jobs:
           working-directory: src-tauri
           cache-save: ${{ github.event_name != 'pull_request' }}
           # poimen-mobile is no default member of the workspace (src-tauri/Cargo.toml), so it is named here.
-          packages: "poimen-app poimen-mobile"
+          packages: ${{ env.PACKAGES }}
           run-fmt: "false"
+          run-tests: "false"
           tauri-linux-deps: "true"
+      # The runner of the tests (src-tauri/.config/nextest.toml): a process per test.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: nextest@0.9.154
+      - name: Test
+        working-directory: src-tauri
+        run: |
+          scope=()
+          for p in $PACKAGES; do scope+=(-p "$p"); done
+          cargo nextest run --locked "${scope[@]}"
+          cargo test --doc --locked "${scope[@]}"
 
   # The poimen backend on Windows: the server crates are tested on windows-latest (named pipes, ConPTY, cmd.exe),
   # the app crate is linted for the Windows target (its tests have Unix-only parts and run in `rust`).
@@ -242,6 +268,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
+      PACKAGES: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host poimen-link"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The Tauri macros read the built frontend (frontendDist in tauri.conf.json).
@@ -257,8 +284,21 @@ jobs:
         with:
           working-directory: src-tauri
           cache-save: ${{ github.event_name != 'pull_request' }}
-          packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host poimen-link"
+          packages: ${{ env.PACKAGES }}
           run-fmt: "false"
+          run-tests: "false"
+      # The runner of the tests (src-tauri/.config/nextest.toml): a process per test.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: nextest@0.9.154
+      - name: Test
+        shell: bash
+        working-directory: src-tauri
+        run: |
+          scope=()
+          for p in $PACKAGES; do scope+=(-p "$p"); done
+          cargo nextest run --locked "${scope[@]}"
+          cargo test --doc --locked "${scope[@]}"
       - name: App crate (clippy)
         shell: bash
         working-directory: src-tauri
@@ -266,7 +306,7 @@ jobs:
 
   # The last stable release against this tree, both ways (#969, ADR 0009): the server of this tree adopts a
   # poimen-pty-host built from the latest stable tag, and the client of this tree pings and attaches to that tag's
-  # poimen-server (src-tauri/crates/poimen-server/tests/previous_release.rs). Runs when the protocol, the host, the
+  # poimen-server (src-tauri/crates/poimen-server/tests/it/previous_release.rs). Runs when the protocol, the host, the
   # server or the client changed.
   previous-release:
     needs: changes
@@ -294,9 +334,13 @@ jobs:
             echo "POIMEN_PREVIOUS_RELEASE_DIR=$RUNNER_TEMP/previous/src-tauri/target/debug"
             echo "POIMEN_REQUIRE_PREVIOUS=1"
           } >> "$GITHUB_ENV"
+      # The runner of the tests (src-tauri/.config/nextest.toml): a process per test.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: nextest@0.9.154
       - name: This tree against it
         working-directory: src-tauri
-        run: cargo test --locked -p poimen-server --test previous_release
+        run: cargo nextest run --locked -p poimen-server --test it -E 'test(/^previous_release::/)'
 
   # The one check to require: green when ratchets, frontend, rust-server, cargo-deny, rust, windows and previous-release passed or were skipped because their
   # area did not change; red when any of them (or `changes`) failed or was cancelled.

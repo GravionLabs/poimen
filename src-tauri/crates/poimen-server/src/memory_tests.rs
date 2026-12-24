@@ -12,7 +12,7 @@ use poimen_protocol::{Event, TerminalCreate};
 
 use super::{Readers, Table, parse};
 use crate::test_dir::server_dir::ServerDir;
-use crate::{Config, PtyHost, Server, Shared, lock, ports};
+use crate::{Config, Server, Shared, lock, ports};
 
 /// The safety net of every wait.
 const END: Duration = Duration::from_secs(20);
@@ -34,7 +34,7 @@ fn start(name: &str, readers: Option<Arc<dyn Readers>>) -> Env {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: None,
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::test_dir::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
     if let Some(readers) = readers {

@@ -13,7 +13,7 @@ fn every_source_of_a_profile_is_named_and_workflows_default_to_worktree() {
     let repo = dir.path().join("repo");
     let own = dir.path().join("own");
     std::fs::create_dir_all(&repo).unwrap();
-    let init = poimen_core::gui_path::command("git")
+    let init = crate::test_env::command("git", &home)
         .args(["init", "-q"])
         .current_dir(&repo)
         .status()

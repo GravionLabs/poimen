@@ -3,7 +3,7 @@
 What a useful test is.
 Read before you add or review a test.
 Notes follow the rule in `AGENTS.md`, Areas.
-The mechanics (Vitest, `cargo test`, read-only live tests) are in the `ng-test`, `ts-test` and `rs-test` skills and in `AGENTS.md`.
+The mechanics (Vitest, `cargo nextest`, read-only live tests) are in the `ng-test`, `ts-test` and `rs-test` skills and in `AGENTS.md`.
 
 Every change ships with tests, and every test earns its place with three rules.
 
@@ -34,24 +34,9 @@ Every change ships with tests, and every test earns its place with three rules.
 
 An exception is not a loophole: a constant that is a wire value or a user-visible contract (a protocol version, a shortcut default) is tested as a contract, with the literal written out, and the test says why it is frozen.
 
-## Test directories
+## Test directories and processes
 
-A test that needs a directory under `temp_dir()` creates it with `tempfile::TempDir` (a dev-dependency) and keeps the guard in a variable for as long as it uses the path: the directory is removed when the guard drops, also when the test panics.
-A helper returns the guard with the path (`(TempDir, PathBuf)`) or a small wrapper (`TestDir` in `src-tauri/crates/poimen-core/src/test_dir.rs` and `src-tauri/src/test_dir.rs`).
-Do not take the guard as a temporary (`Tracker::new(&helper())` followed by more calls): the directory is gone at the end of the statement.
-
-An integration test with a server or a PTY host uses `ServerDir` (`src-tauri/test-support/server_dir.rs`, included with `#[path]`): `dir.serve(server)` serves it, or `dir.watch(&socket)` registers a server the test starts itself.
-On drop the guard shuts every such server down with its terminals, waits until it is done, kills the PTY hosts a server left running and then removes the directory.
-A `TempDir` alone is not enough there: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back (#1479).
-`ServerDir::new_in` takes another base (`/tmp`) where the socket path must be short.
-A server test that creates spaces from the user config (schedules, for one) gives it a layout: the built-in layout starts the real `claude` of the machine, which also leaves directories behind.
-
-A directory made by hand (`temp_dir().join(..)` and `create_dir_all`) stays when nothing removes it, and a removal at the end of the test does not run when an assertion fails.
-On Linux `/tmp` is often a tmpfs with a fixed number of inodes: it ran out at about a million leftover files and the desktop stopped (icons gone, apps frozen).
-The `test-temp-dirs` ratchet (`pnpm ratchets`) fails for a path of the test's own (`temp_dir().join(..)`), in integration tests and in unit tests, whatever else the file has.
-It also fails for a Rust test file that creates files under `temp_dir()` and has no `TempDir`, `TestDir`, `ServerDir`, `tempdir(` or `remove_dir_all`.
-In a unit test it reads from the first `#[cfg(test)]` that is not a `use` or a `mod x;`, so production code is not flagged.
-Its baseline (`scripts/ratchets/baselines/test-temp-dirs.json`) lists the files of `poimen-server`, `poimen-console` and `poimen-client` that are not converted yet (#1594); it only shrinks.
+Read `tests/environment.md` before you write a test that creates files or a socket, or that starts a server, a PTY host or a process.
 
 ## Review checklist
 

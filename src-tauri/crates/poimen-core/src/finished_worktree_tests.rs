@@ -393,7 +393,9 @@ fn a_git_that_hangs_is_an_error_and_not_an_answer() {
     let f = Fixture::new();
     mark(&f.wt, "w1").unwrap();
     let pipe = f.repo.with_file_name("pipe");
-    let made = crate::gui_path::command("mkfifo").arg(&pipe).status();
+    let made = crate::test_env::command("mkfifo", &f.repo)
+        .arg(&pipe)
+        .status();
     assert!(made.unwrap().success());
     // Every git in the repository now waits for a config nobody writes.
     run(&f.repo, &["config", "include.path", pipe.to_str().unwrap()]);

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use poimen_protocol::{ClientKind, Event};
 
-use crate::{Config, PtyHost, Server, Shared, lock, now_millis};
+use crate::{Config, Server, Shared, lock, now_millis};
 
 /// The safety net of every wait below.
 const LONG: Duration = Duration::from_secs(10);
@@ -24,7 +24,7 @@ fn server(dir: &std::path::Path) -> Server {
         history_dir: dir.join("state").join("history"),
         scrollback: 1000,
         home: Some(home),
-        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        pty_host: crate::test_dir::server_dir::pty_host(dir),
     })
     .unwrap();
     // Not the runs of the machine the test runs on.

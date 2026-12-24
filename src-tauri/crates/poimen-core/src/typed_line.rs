@@ -158,7 +158,7 @@ mod tests {
                 let line = format!(
                     "function f {{ $args.Count; ($args[0].ToCharArray() | % {{ [int]$_ }}) -join ' ' }}; f {word}"
                 );
-                let run = crate::gui_path::command(shell)
+                let run = crate::test_env::probe(shell)
                     .args(["-NoProfile", "-Command", &line])
                     .output();
                 let Ok(out) = run else { continue };
@@ -197,7 +197,7 @@ mod tests {
             // A POSIX shell reads a file: Git Bash changes backslashes and quotes in its arguments.
             let posix = !shell.starts_with('p');
             let run = |script: &str| {
-                let mut cmd = crate::gui_path::command(shell);
+                let mut cmd = crate::test_env::command(shell, dir.path());
                 if posix {
                     std::fs::write(dir.path().join("line"), script).unwrap();
                     cmd.args(&args[..args.len() - 1]).arg("line");

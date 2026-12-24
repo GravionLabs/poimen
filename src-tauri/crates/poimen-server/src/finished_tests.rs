@@ -74,7 +74,7 @@ mod slow_git {
     use super::super::Record;
     use crate::test_dir::server_dir::ServerDir;
     use crate::test_dir::within_deadline;
-    use crate::{Config, PtyHost, Server, Shared, lock, now_millis};
+    use crate::{Config, Server, Shared, lock, now_millis};
 
     struct Env {
         client: Client,
@@ -85,7 +85,7 @@ mod slow_git {
     }
 
     fn run(program: &str, dir: &Path, args: &[&str]) {
-        let status = poimen_core::gui_path::command(program)
+        let status = crate::test_dir::test_env::command(program, dir)
             .args(args)
             .current_dir(dir)
             .status()
@@ -108,7 +108,7 @@ mod slow_git {
             history_dir: dir.join("state").join("history"),
             scrollback: 1000,
             home: None,
-            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+            pty_host: crate::test_dir::server_dir::pty_host(&dir),
         };
         let server = Server::bind(config.clone()).unwrap();
         let shared = Arc::clone(&server.shared);

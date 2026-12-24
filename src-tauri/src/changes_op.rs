@@ -137,7 +137,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn git_raw(dir: &Path, args: &[&str]) -> std::process::Output {
-        crate::gui_path::command("git")
+        crate::test_env::command("git", dir)
             .arg("-C")
             .arg(dir)
             .args(args)

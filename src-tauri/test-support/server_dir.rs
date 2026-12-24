@@ -1,5 +1,6 @@
 //! [`ServerDir`]: the directory of a test that runs a server or PTY hosts, shared by the integration
-//! tests of `poimen-server`, `poimen-console` and `poimen-pty-host` (include it with `#[path]`).
+//! tests of `poimen-server`, `poimen-console` and `poimen-pty-host` (include it with `#[path]`, with
+//! `test_env.rs` as its sibling `test_env`).
 //!
 //! A server that still runs writes `server.json` and `server.log` and so brings a removed directory
 //! back. The guard therefore ends the servers and their terminals first, waits for that, and only
@@ -16,8 +17,10 @@ use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::transport::{self, Conn, Entry};
-use poimen_protocol::host::{ClientMessage, HostMessage, parse_host_line, to_line};
-use poimen_server::{Config, Server, StartError};
+use poimen_protocol::host::{ClientMessage, HostMessage, HostStart, parse_host_line, to_line};
+use poimen_server::{Config, PtyHost, Server, StartError};
+
+use super::test_env;
 
 /// The safety net of every wait below.
 const END: Duration = Duration::from_secs(20);
@@ -32,9 +35,15 @@ pub struct ServerDir {
 }
 
 impl ServerDir {
-    /// A new directory `<prefix><random>` in the system temp directory.
+    /// A new directory `<prefix><random>` for sockets: in `/tmp` on Unix, because a socket path has
+    /// a limit of about 100 bytes (`sun_path`) and `TMPDIR` may be long; else in the temp directory.
     pub fn new(prefix: &str) -> Self {
-        Self::new_in(&std::env::temp_dir(), prefix)
+        let base = if cfg!(unix) {
+            PathBuf::from("/tmp")
+        } else {
+            std::env::temp_dir()
+        };
+        Self::new_in(&base, prefix)
     }
 
     /// As [`ServerDir::new`], in `base`.
@@ -89,6 +98,22 @@ impl ServerDir {
             sockets.push(socket.to_path_buf());
         }
     }
+}
+
+/// The PTY host of a test, in this process. Its terminals get `home`, the test's directory, as
+/// their home directory and, of the variables this process inherited, only empty ones: the host
+/// adds to the environment of the process and cannot remove from it.
+pub fn pty_host(home: &Path) -> PtyHost {
+    let home = home.display().to_string();
+    PtyHost::launch(move |start: &HostStart| {
+        let mut start = start.clone();
+        let env = &mut start.spawn.env;
+        for name in test_env::inherited() {
+            env.entry(name.to_string_lossy().into_owned()).or_default();
+        }
+        env.entry("HOME".into()).or_insert_with(|| home.clone());
+        poimen_pty_host::spawn_in_thread(&start)
+    })
 }
 
 impl Deref for ServerDir {
