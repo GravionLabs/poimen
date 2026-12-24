@@ -188,7 +188,7 @@ fn a_device_may_answer_a_question_of_the_agent() {
     let env = Env::start("answer");
     let (terminal, question) = blocked_on(&env, "question", &["Red", "Green"]);
     // Past the device's rights; the shell does not show the dialog, so the answer goes no
-    // further (`tests/agent_answer.rs` draws one).
+    // further (`tests/it/agent_answer.rs` draws one).
     assert_eq!(
         answer(&env, &terminal, &question, "Green").unwrap(),
         not_on_screen()

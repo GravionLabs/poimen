@@ -63,7 +63,7 @@ ctrlc = "3.5"
 tempfile = "3"
 # The in-process host of the tests (`PtyHost::Launch`): the real host, same protocol.
 poimen-pty-host = { path = "../poimen-pty-host" }
-# The mocked clock of the reconnect test; the device end and the relay of `tests/relay_client.rs`.
+# The mocked clock of the reconnect test; the device end and the relay of `tests/it/relay_client.rs`.
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "macros", "time", "sync", "io-util", "test-util"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
 

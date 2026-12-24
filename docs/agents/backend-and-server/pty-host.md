@@ -22,7 +22,7 @@ Read before you touch `poimen-pty-host`, the server's side of the host connectio
   Where a copy is staged (Windows, AppImage), old versions are removed only when no process runs from them, so a running host never loses its binary.
   macOS and the Linux packages run the installed file.
 - ConPTY is created in pass-through mode by the vendored `src-tauri/vendor/portable-pty` (see its `POIMEN.md`).
-  A test in `poimen-pty-host/tests/host.rs` checks this in the CI `windows` job.
+  A test in `poimen-pty-host/tests/it/host.rs` checks this in the CI `windows` job.
 
 ## Decisions
 

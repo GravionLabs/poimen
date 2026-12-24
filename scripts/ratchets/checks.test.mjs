@@ -240,8 +240,8 @@ function withFiles(files, run) {
 }
 
 test("a bare join in a TUI test fails, join_within and other joins pass", () => {
-  const tui = "src-tauri/crates/poimen-console/tests/tui_x.rs";
-  const other = "src-tauri/crates/poimen-console/tests/mcp.rs";
+  const tui = "src-tauri/crates/poimen-console/tests/it/tui_x.rs";
+  const other = "src-tauri/crates/poimen-console/tests/it/mcp.rs";
   const probe = {
     [tui]:
       'use ratatui::backend::TestBackend;\nfn t() { r.handle.join().unwrap(); dir.join("a"); }',
@@ -354,7 +354,7 @@ const VIOLATIONS = {
     "src/app/b.ts": 'invoke("unanswered");\n',
   },
   "tui-join": {
-    "src-tauri/crates/poimen-console/tests/tui.rs": "use TestBackend;\nfn t() { h.join(); }\n",
+    "src-tauri/crates/poimen-console/tests/it/tui.rs": "use TestBackend;\nfn t() { h.join(); }\n",
   },
   "git-calls": { "src-tauri/src/git.rs": 'fn a() { gui_path::command("git"); }\n' },
   "test-server-start": {

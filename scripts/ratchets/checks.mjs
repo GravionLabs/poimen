@@ -258,7 +258,7 @@ export function demoAnswers(root, files = tracked(root)) {
 
 // Only the TUI tests: a TUI that does not end must fail with its screen text instead of hanging CI. Joining a
 // writer or server thread elsewhere is fine.
-const CONSOLE_TEST = /^src-tauri\/crates\/poimen-console\/tests\/[^/]+\.rs$/;
+const CONSOLE_TEST = /^src-tauri\/crates\/poimen-console\/tests\/(?:it\/)?[^/]+\.rs$/;
 const BARE_JOIN = /\.join\(\)/g;
 
 export function tuiJoins(root, files = tracked(root)) {

@@ -266,7 +266,7 @@ jobs:
 
   # The last stable release against this tree, both ways (#969, ADR 0009): the server of this tree adopts a
   # poimen-pty-host built from the latest stable tag, and the client of this tree pings and attaches to that tag's
-  # poimen-server (src-tauri/crates/poimen-server/tests/previous_release.rs). Runs when the protocol, the host, the
+  # poimen-server (src-tauri/crates/poimen-server/tests/it/previous_release.rs). Runs when the protocol, the host, the
   # server or the client changed.
   previous-release:
     needs: changes
@@ -296,7 +296,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: This tree against it
         working-directory: src-tauri
-        run: cargo test --locked -p poimen-server --test previous_release
+        run: cargo test --locked -p poimen-server --test it previous_release::
 
   # The one check to require: green when ratchets, frontend, rust-server, cargo-deny, rust, windows and previous-release passed or were skipped because their
   # area did not change; red when any of them (or `changes`) failed or was cancelled.

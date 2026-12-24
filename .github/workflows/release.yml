@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           # Workspace, every poimen* entry of Cargo.lock, package.json and tauri.conf.json; refuses a version that is not x.y.z.
           node scripts/release-set-version.mjs "$VERSION"
-          # The protocol of this release, for the previous-release test (poimen-server/tests/previous_release.rs).
+          # The protocol of this release, for the previous-release test (poimen-server/tests/it/previous_release.rs).
           protocol="$(sed -n -E 's/^pub const PROTOCOL_VERSION: u32 = ([0-9]+);$/\1/p' src-tauri/crates/poimen-protocol/src/lib.rs)"
           [[ "$protocol" =~ ^[0-9]+$ ]] || { echo "no PROTOCOL_VERSION found" >&2; exit 1; }
           table=src-tauri/crates/poimen-server/tests/fixtures/release-protocols.json
