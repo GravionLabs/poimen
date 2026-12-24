@@ -12,7 +12,7 @@ This is separate from the updater key (see [updater.md](updater.md)).
 
 ## Secrets
 
-Repository secrets (Settings, Secrets and variables, Actions):
+Secrets of the environment `signing` (Settings, Environments), see [Environments](#environments):
 
 | Secret | Content |
 | --- | --- |
@@ -30,6 +30,20 @@ Notarization, one of:
 Only `release.yml` reads these secrets, and it runs on a push to `main` and on a manual dispatch, never for a
 pull request.
 
+### Environments
+
+`scripts/setup-environments.sh` creates both. They admit only `main` (stable releases) and `release/next` (the rc and
+the release PR), so a run on any other branch gets no key:
+
+| Environment | Secrets | Used by |
+| --- | --- | --- |
+| `signing` | `APPLE_*`, `TAURI_SIGNING_*` | the jobs of `release.yml` that sign; the run waits until the reviewer approves it once |
+| `ci-app` | `CI_APP_ID`, `CI_APP_PRIVATE_KEY` | `release.yml` (version commits, issues, Homebrew), `release-branch.yml`, `renovate.yml` |
+
+- Set these secrets only with `--env`, never for the repository: every branch can read a repository secret.
+- `PROJECT_TOKEN` (scope `project` only) stays a repository secret, because `issues.yml` runs for every branch.
+- A beta of another branch is built without the keys: unsigned, with a warning.
+
 ### One certificate and one API key for the team
 
 The Developer ID Application certificate belongs to the team, not to an app: the same `.p12` and the same App Store
@@ -41,13 +55,13 @@ owner's password manager; the private key of the certificate and the `.p8` canno
 - Certificate (valid for five years, or after a leak): generate a new private key and CSR (`openssl`, RSA 2048),
   create a new Developer ID Application certificate at developer.apple.com (Account Holder only), combine the `.cer`
   and the key into a password-protected `.p12`, then set `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` and, when
-  the name changed, `APPLE_SIGNING_IDENTITY` in every repository that signs. Revoke the old certificate only after a
+  the name changed, `APPLE_SIGNING_IDENTITY` in every repository that signs (here with `--env signing`). Revoke the old certificate only after a
   leak: Gatekeeper can then reject the apps already signed with it.
 - API key: create a new team key at App Store Connect (Users and Access, Integrations, Team Keys, role Developer),
   set `APPLE_API_KEY`, `APPLE_API_KEY_CONTENT` and `APPLE_API_ISSUER` (unchanged for the same team), then revoke the
   old key.
-- Set a secret from a file without showing it: `base64 -i cert.p12 | gh secret set APPLE_CERTIFICATE` and
-  `gh secret set APPLE_API_KEY_CONTENT < AuthKey_<id>.p8`.
+- Set a secret from a file without showing it: `base64 -i cert.p12 | gh secret set APPLE_CERTIFICATE --env signing` and
+  `gh secret set APPLE_API_KEY_CONTENT --env signing < AuthKey_<id>.p8`.
 - Check with an rc (`gh workflow run release.yml --ref release/next`): the job log says
   `macOS bundle will be signed and notarized (api-key)` and the verify step passes.
 

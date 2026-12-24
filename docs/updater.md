@@ -64,7 +64,7 @@ signing of the macOS bundle (see [releasing.md](releasing.md)).
 
 - The public key is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`; the endpoint is
   `https://github.com/GravionLabs/poimen/releases/latest/download/latest.json`.
-- The private key and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
+- The private key and its password are the secrets `TAURI_SIGNING_PRIVATE_KEY` and
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. `release.yml` passes them to `GravionLabs/ci/tauri/installers`,
   which hands them to `tauri-action`; it signs the update packages and uploads `latest.json` with
   the installers.
