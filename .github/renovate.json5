@@ -72,6 +72,12 @@
       rangeStrategy: "pin",
     },
     {
+      // Angular 22 (@angular/compiler-cli, @angular/build) has the peer range `typescript >=6.0 <6.1`. Raise it with
+      // the Angular release that allows more.
+      matchPackageNames: ["typescript"],
+      allowedVersions: "<6.1.0",
+    },
+    {
       // Majors come in their own grouped pull request (`all major dependencies`), labelled, and a person decides.
       matchUpdateTypes: ["major"],
       addLabels: ["major"],
