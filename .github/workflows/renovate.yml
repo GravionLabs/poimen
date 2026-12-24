@@ -31,6 +31,7 @@ jobs:
     name: Run Renovate
     if: github.repository == 'GravionLabs/poimen'
     runs-on: ubuntu-24.04
+    environment: ci-app # admits only main and release/next (docs/releasing.md)
     timeout-minutes: 30
     steps:
       # The app token, scoped to this repository and to what Renovate needs: Contents, Pull requests and Workflows write

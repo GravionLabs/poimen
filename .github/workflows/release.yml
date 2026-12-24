@@ -27,9 +27,11 @@
 # The release job (stable only) writes the released version into package.json, src-tauri/Cargo.toml ([workspace.package], inherited by the app and the poimen-* crates; and Cargo.lock) and
 # src-tauri/tauri.conf.json before the changelog commit, so a build of the tag reports the released version.
 #
-# GH_PAT: classic PAT with scope `repo` of a repository admin. The `main` ruleset requires a pull request and the
-# `ci` check; admins (RepositoryRole 5) are bypass actors, so the changelog commit is pushed with GH_PAT. The
-# GITHUB_TOKEN cannot bypass the ruleset.
+# Secrets come from two environments that admit only `main` and `release/next` (docs/releasing.md, "Environments"):
+#   signing: APPLE_* and TAURI_SIGNING_*. A beta of another branch names no environment, so it is unsigned.
+#   ci-app: CI_APP_ID and CI_APP_PRIVATE_KEY of the GitHub App GravionLabs CI. The rulesets of `main` and `release/**`
+#   require a pull request and the `ci` check; the app is a bypass actor, so the version and changelog commits are
+#   pushed with its token. The GITHUB_TOKEN cannot bypass a ruleset.
 name: Release
 
 on:
@@ -60,16 +62,27 @@ jobs:
     needs: test
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
+    environment: ci-app
     outputs:
       version: ${{ steps.version.outputs.semver }}
       release-id: ${{ steps.release-id.outputs.id }}
     permissions:
       contents: write # changelog commit, tag, GitHub Release
     steps:
+      - name: Create CI app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # required by GitVersion
-          token: ${{ secrets.GH_PAT }} # pushes the version commit past the main ruleset
+          token: ${{ steps.app-token.outputs.token }} # pushes the version commit past the main ruleset
 
       - name: Determine version
         id: version
@@ -103,6 +116,19 @@ jobs:
       # before it would leave git-cliff's --unreleased notes empty) and creates the release as a draft. `publish: false`
       # keeps it one, also when a re-run completes the draft of an earlier run; the publish job makes it public and
       # close-delivered then closes the issues and milestones.
+      # A token of its own: one is valid for an hour, and gh-release may wait out a rate limit.
+      - name: Create CI app token for the release
+        id: release-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Create GitHub Release
         uses: GravionLabs/ci/versioning/gh-release@v1
         with:
@@ -113,7 +139,7 @@ jobs:
           publish: "false"
           close-issues: "false"
           close-milestones: "false"
-          token: ${{ secrets.GH_PAT }}
+          token: ${{ steps.release-token.outputs.token }}
 
       # The installers are uploaded to this release (tauri-action releaseId).
       - name: Find the release id
@@ -140,14 +166,25 @@ jobs:
     timeout-minutes: 10
     needs: release
     runs-on: ubuntu-latest
+    environment: ci-app
     permissions:
-      contents: read # the push uses GH_PAT
+      contents: read # the push uses the app token
     steps:
+      - name: Create CI app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main # with the version and changelog commits of the release job
           fetch-depth: 0
-          token: ${{ secrets.GH_PAT }} # pushes past the release ruleset
+          token: ${{ steps.app-token.outputs.token }} # pushes past the release ruleset
 
       - name: Commit the version on release/next
         env:
@@ -244,6 +281,7 @@ jobs:
     # release runs on the push, prerelease on a dispatch; the one that runs must have succeeded.
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
     runs-on: ${{ matrix.os }}
+    environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
       contents: write # upload the assets to the release
     env:
@@ -479,6 +517,7 @@ jobs:
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
     runs-on: macos-latest
+    environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
       contents: write # upload the assets to the release
     defaults:
@@ -662,6 +701,7 @@ jobs:
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
     runs-on: ${{ matrix.os }}
+    environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
       contents: write # upload the assets to the release
     defaults:
@@ -808,36 +848,47 @@ jobs:
     needs: [release, publish]
     if: ${{ !cancelled() && needs.release.outputs.version != '' && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: read # close-release-issues reads the release PR
+    environment: ci-app
+    permissions: {} # both steps use the app token, whose changes start the workflows of the issues
     steps:
+      - name: Create CI app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read # close-release-issues reads the release PR
+
       - name: Close issues delivered by the release
         continue-on-error: true
         uses: GravionLabs/ci/versioning/close-release-issues@v1
         with:
           version: ${{ needs.release.outputs.version }}
-          token: ${{ secrets.GH_PAT }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Close the milestones shipped with the release
         continue-on-error: true
         uses: GravionLabs/ci/versioning/close-milestones@v1
         with:
           version: ${{ needs.release.outputs.version }}
-          token: ${{ secrets.GH_PAT }}
+          token: ${{ steps.app-token.outputs.token }}
 
   # Homebrew (#1025): after a published stable release, Casks/poimen.rb of GravionLabs/homebrew-tap gets the version
   # and the SHA-256 of the arm64 .dmg (scripts/homebrew-cask.sh), pushed to the tap's main with a token of the
   # GravionLabs CI app (CI_APP_ID, CI_APP_PRIVATE_KEY; the app is installed on the tap). A beta dispatch is the dry run:
-  # it renders the cask from its own .dmg artifact with the numeric part of its version, fetches the token and shows
-  # the diff against the tap without pushing. An rc gets no cask.
+  # it renders the cask from its own .dmg artifact with the numeric part of its version and shows the diff against the
+  # public tap without pushing; it gets no app token. An rc gets no cask.
   homebrew:
     name: Homebrew cask
     timeout-minutes: 10
     needs: [release, prerelease, installers, publish]
     if: ${{ !cancelled() && ((needs.release.outputs.version != '' && needs.publish.result == 'success') || (needs.prerelease.outputs.channel == 'beta' && needs.installers.result == 'success')) }}
     runs-on: ubuntu-24.04
+    environment: ${{ needs.release.outputs.version != '' && 'ci-app' || '' }}
     permissions:
       contents: read # the release's SHA256SUMS and the beta artifact
     env:
@@ -881,6 +932,7 @@ jobs:
 
       - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         id: app
+        if: ${{ env.STABLE != '' }}
         with:
           app-id: ${{ secrets.CI_APP_ID }}
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
@@ -891,7 +943,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: GravionLabs/homebrew-tap
-          token: ${{ steps.app.outputs.token }}
+          token: ${{ steps.app.outputs.token || github.token }}
           path: tap
           persist-credentials: false
 

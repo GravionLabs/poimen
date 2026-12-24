@@ -2,8 +2,8 @@
 # adds new issues and pull requests to the GravionLabs project (https://github.com/users/GravionLabs/projects/17),
 # applies the issue title conventions (level prefix from the epic, feature, pbi and bug labels) and keeps the project
 # field Needs current.
-# GH_PAT is a classic PAT with the scopes `project` and `repo`; the GITHUB_TOKEN cannot write to a user-owned project.
-# PROJECT_TOKEN (optional, classic PAT with scope `project`) is used by the needs job; it falls back to GH_PAT.
+# PROJECT_TOKEN is a classic PAT with the scope `project` only; the GITHUB_TOKEN cannot write to a user-owned project.
+# It stays a repository secret: this workflow runs for pull requests of every branch, so no environment can hold it.
 # pull_request, not pull_request_target: GitHub blocks pull_request_target in public repositories by default (2026-12-02).
 # Fork and Dependabot PRs get no secret there; add-to-project and needs skip them with a warning.
 name: Issues
@@ -26,5 +26,4 @@ jobs:
       needs: true
     # only the secrets issues.yml needs, not secrets: inherit (least privilege)
     secrets:
-      GH_PAT: ${{ secrets.GH_PAT }}
       PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
