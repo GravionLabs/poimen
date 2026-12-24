@@ -259,6 +259,7 @@ fn offline_reaches_the_harness_api_only() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn macos_allows_the_one_socket_instead_of_all() {
     let d = Dirs::new();
