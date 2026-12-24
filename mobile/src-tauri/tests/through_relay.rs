@@ -23,7 +23,7 @@ use poimen_mobile_lib::machines::PairedMachine;
 use poimen_mobile_lib::pairing::{await_confirmation, pair};
 use poimen_protocol::{DevicePairOffer, Event};
 use poimen_relay::{Config as RelayConfig, Log};
-use poimen_server::{Config, DeviceLink, PtyHost, Server};
+use poimen_server::{Config, DeviceLink, Server};
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
