@@ -313,7 +313,7 @@ fn sockets_that_start_or_type_into_programs_outside_are_hidden() {
     let d = Dirs::new();
     let mut engine = d.engine("linux");
     let path = std::env::var("PATH").unwrap();
-    let tmux = d.path("tmux");
+    let tmux = d.root.join("tmux").display().to_string();
     std::fs::create_dir_all(&tmux).unwrap();
     engine.var = Box::new(move |name| match name {
         "PATH" => Some(path.clone()),
