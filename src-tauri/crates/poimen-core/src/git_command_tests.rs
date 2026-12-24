@@ -11,7 +11,7 @@ struct Case {
 }
 
 fn plain(dir: &Path, args: &[&str]) {
-    let out = crate::gui_path::command("git")
+    let out = crate::test_env::command("git", dir)
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
@@ -96,7 +96,7 @@ impl Case {
 
     /// The plant works: git of the user would run it.
     fn assert_plant_works(&self, dir: &str) {
-        let _ = crate::gui_path::command("git")
+        let _ = crate::test_env::command("git", &self.root)
             .arg("-C")
             .arg(self.root.join(dir))
             .arg("status")
@@ -225,7 +225,7 @@ fn hooks_run_only_where_no_agent_writes() {
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
     let script = format!("#!/bin/sh\ntouch '{}'\n", c.root.join("ran").display());
     std::fs::write(&hook, script).unwrap();
-    crate::gui_path::command("chmod")
+    crate::test_env::command("chmod", &c.root)
         .arg("755")
         .arg(&hook)
         .status()
@@ -329,7 +329,7 @@ fn gh_gets_the_same_rules() {
     .unwrap();
     c.assert_plant_works("wt");
     // Stands for `gh`, which calls git in its directory.
-    let mut cmd = crate::gui_path::command("sh");
+    let mut cmd = crate::test_env::command("sh", &c.root);
     cmd.args(["-c", "git status --porcelain"]);
     sandbox_roots::with_dir(&c.settings(), || in_repository(&mut cmd, c.root.join("wt"))).unwrap();
     assert!(cmd.output().unwrap().status.success());

@@ -6,8 +6,6 @@ use std::io;
 use std::path::Path;
 use std::sync::Mutex;
 
-use poimen_core::gui_path;
-
 use poimen_core::release_download::sha256_hex;
 
 use super::*;
@@ -204,7 +202,7 @@ fn the_commands_install_atomically_and_keep_only_the_pinned_version() {
     )
     .unwrap();
     std::fs::set_permissions(source.join("srt"), PermissionsExt::from_mode(0o644)).unwrap();
-    let archive = gui_path::command(Path::new("tar"))
+    let archive = crate::test_env::command(Path::new("tar"), &source)
         .arg("-C")
         .arg(&source)
         .args(["-czf", "-", "srt"])
@@ -214,7 +212,7 @@ fn the_commands_install_atomically_and_keep_only_the_pinned_version() {
 
     let root_text = root.to_str().unwrap();
     for step in steps(root_text, &format!("{root_text}/.install-1-1")) {
-        let mut child = gui_path::command(Path::new("sh"))
+        let mut child = crate::test_env::command(Path::new("sh"), &root)
             .args(["-c", &step.command])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())

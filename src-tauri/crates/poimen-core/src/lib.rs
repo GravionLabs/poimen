@@ -101,3 +101,6 @@ pub mod wsl;
 
 #[cfg(test)]
 mod test_dir;
+#[cfg(test)]
+#[path = "../../../test-support/test_env.rs"]
+mod test_env;

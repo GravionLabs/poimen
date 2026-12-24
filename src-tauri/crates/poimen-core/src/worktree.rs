@@ -677,7 +677,7 @@ pub(crate) mod tests {
     use crate::test_dir::TestDir;
 
     pub(crate) fn run(dir: &Path, args: &[&str]) -> String {
-        let out = crate::gui_path::command("git")
+        let out = crate::test_env::command("git", dir)
             .arg("-C")
             .arg(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])

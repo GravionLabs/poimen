@@ -3,15 +3,15 @@
 # Run it once after the workflows have reported their checks on a pull request, so the required contexts exist:
 #   ci                     gate job of .github/workflows/ci.yml (frontend and Rust checks)
 #   pr-checks / PR checks  aggregate job of .github/workflows/pr-checks.yml (readiness, title, ADR, spec)
-# Repository admins (RepositoryRole 5) bypass both rulesets; the release workflow pushes the changelog commit to main
-# with GH_PAT of an admin. Needs gh with admin rights on the repository. An existing ruleset of the same name is
+# Repository admins (RepositoryRole 5) and the GitHub App GravionLabs CI (5566034) bypass both rulesets; the release
+# workflow pushes the version and changelog commits with a token of the app. Needs gh with admin rights on the repository. An existing ruleset of the same name is
 # updated instead of duplicated.
 set -euo pipefail
 
 repo="${1:-GravionLabs/poimen}"
 
 checks='[{"context":"ci"},{"context":"pr-checks / PR checks"}]'
-bypass='[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]'
+bypass='[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"},{"actor_id":5566034,"actor_type":"Integration","bypass_mode":"always"}]'
 
 main_ruleset=$(cat <<EOF
 {

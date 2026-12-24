@@ -356,7 +356,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn git(dir: &Path, args: &[&str]) -> String {
-        let out = crate::gui_path::command("git")
+        let out = crate::test_env::command("git", dir)
             .arg("-C")
             .arg(dir)
             .args(args)

@@ -1,4 +1,4 @@
-//! The list of requests; the refusals with a server are in `tests/sandbox_access.rs`.
+//! The list of requests; the refusals with a server are in `tests/it/sandbox_access.rs`.
 
 use super::*;
 

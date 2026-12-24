@@ -29,6 +29,10 @@ pub struct BranchPull {
     pub base_ref: String,
     /// The head branch lives in a fork, where poimen cannot push.
     pub is_cross_repository: bool,
+    /// `MERGEABLE`, `CONFLICTING` or `UNKNOWN` as GitHub answers; absent where the host gives
+    /// none (Azure DevOps).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mergeable: Option<String>,
 }
 
 /// Branches that never get a lookup: the trunk and release branches.
@@ -55,7 +59,7 @@ pub fn build_query(count: usize) -> String {
 fn lookup(alias: &str, branch: usize, states: &str) -> String {
     format!(
         " {alias}: pullRequests(headRefName: $b{branch}, states: [{states}], first: 1, \
-orderBy: {{field: UPDATED_AT, direction: DESC}}) {{ nodes {{ number title url state isDraft headRefOid baseRefName isCrossRepository \
+orderBy: {{field: UPDATED_AT, direction: DESC}}) {{ nodes {{ number title url state isDraft headRefOid baseRefName isCrossRepository mergeable \
 commits(last: 1) {{ nodes {{ commit {{ statusCheckRollup {{ state contexts(first: 1) {{ \
 checkRunCountsByState {{ state count }} statusContextCountsByState {{ state count }} }} }} }} }} }} }} }}"
     )
@@ -88,6 +92,7 @@ fn parse_node(node: &Value) -> Option<BranchPull> {
         head_sha: node["headRefOid"].as_str().unwrap_or_default().to_owned(),
         base_ref: node["baseRefName"].as_str().unwrap_or_default().to_owned(),
         is_cross_repository: node["isCrossRepository"].as_bool().unwrap_or(false),
+        mergeable: node["mergeable"].as_str().map(str::to_owned),
     })
 }
 
@@ -260,7 +265,7 @@ mod tests {
     #[test]
     fn the_query_asks_for_the_head_commit() {
         let query = build_query(1);
-        assert!(query.contains("headRefOid baseRefName isCrossRepository"));
+        assert!(query.contains("headRefOid baseRefName isCrossRepository mergeable"));
     }
 
     #[test]
@@ -309,6 +314,30 @@ mod tests {
         assert_eq!((old.number, old.state.as_str()), (7, "merged"));
         assert_eq!(old.checks.state, "none");
         assert!(!found.contains_key("feat/none"));
+    }
+
+    #[test]
+    fn the_answer_carries_the_mergeable_state_when_there_is_one() {
+        let node = |extra: Value| {
+            let mut node = json!({"number": 1, "url": "u", "state": "OPEN"});
+            node.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            parse_node(&node).unwrap()
+        };
+        for state in ["MERGEABLE", "CONFLICTING", "UNKNOWN"] {
+            let pull = node(json!({ "mergeable": state }));
+            assert_eq!(pull.mergeable.as_deref(), Some(state));
+            assert_eq!(serde_json::to_value(&pull).unwrap()["mergeable"], state);
+        }
+        let none = node(json!({ "mergeable": null }));
+        assert_eq!(none.mergeable, None);
+        assert!(
+            serde_json::to_value(&none)
+                .unwrap()
+                .get("mergeable")
+                .is_none()
+        );
     }
 
     #[test]

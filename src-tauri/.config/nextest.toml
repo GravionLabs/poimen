@@ -1,0 +1,17 @@
+# cargo-nextest, the runner of the Rust tests: each test in a process of its own (docs/agents/tests.md).
+# Doctests are not run by it: `cargo test --doc`.
+
+[profile.default]
+# A test that hangs is ended after four periods; no retries, so a flaky test fails the run.
+slow-timeout = { period = "30s", terminate-after = 4 }
+fail-fast = false
+retries = 0
+
+[test-groups]
+# Tests that start a server or a terminal: they hold pseudo terminals (a limited resource of the
+# system) and wait on processes, so only a fixed number of them runs at once.
+server = { max-threads = 8 }
+
+[[profile.default.overrides]]
+filter = "package(poimen-server) | package(poimen-console) | package(poimen-pty-host) | package(poimen-mobile)"
+test-group = "server"

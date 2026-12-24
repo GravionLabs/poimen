@@ -135,7 +135,7 @@ fn gh(answers: &[&str]) -> Gh {
 fn checkout(url: &str) -> crate::test_dir::TestDir {
     let dir = crate::test_dir::TestDir::new("poimen-pr-");
     let git = |args: &[&str]| {
-        let out = crate::gui_path::command("git")
+        let out = crate::test_env::command("git", &*dir)
             .arg("-C")
             .arg(&*dir)
             .args(args)
@@ -284,7 +284,7 @@ fn the_proposed_base_of_a_branch_from_main_is_main() {
     use crate::azure_pulls::tests::fake;
     let dir = checkout("https://github.com/o/n.git");
     let git = |args: &[&str]| {
-        let out = crate::gui_path::command("git")
+        let out = crate::test_env::command("git", &*dir)
             .arg("-C")
             .arg(&*dir)
             .args(args)

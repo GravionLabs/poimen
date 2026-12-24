@@ -41,12 +41,12 @@ Needs the Rust toolchain (`rustup`, the version comes from `rust-toolchain.toml`
 | Frontend format (oxfmt) | `pnpm format:check` |
 | Frontend tests | `pnpm test` |
 | Frontend build | `pnpm build` |
-| Rust tests | `cd src-tauri && cargo test` |
+| Rust tests | `cd src-tauri && cargo nextest run && cargo test --doc` (`cargo install cargo-nextest --locked`) |
 | Lint | `cd src-tauri && cargo clippy --all-targets -- -D warnings` |
 
 The full list of verify commands, the ratchets and `pnpm check:changed` are in [AGENTS.md](AGENTS.md), "Verification".
 
-CI (`.github/workflows/ci.yml`, built on GravionLabs/ci) runs the frontend checks and `cargo fmt`, `clippy` and `test` of `src-tauri` on every pull request, and on `windows-latest` the tests of the server crates and `clippy` of the app crate; its gate job `ci` and the `pr-checks / PR checks` job are the required checks.
+CI (`.github/workflows/ci.yml`, built on GravionLabs/ci) runs the frontend checks and `cargo fmt`, `clippy` and the tests of `src-tauri` on every pull request, and on `windows-latest` the tests of the server crates and `clippy` of the app crate; its gate job `ci` and the `pr-checks / PR checks` job are the required checks.
 
 ### Editors
 
@@ -124,7 +124,7 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
   A release with only fixes is a patch, one with a `feat:` a minor.
 - While the version is 0.x, use **no** `!` and no `BREAKING CHANGE:` until 1.0 is intended: either one jumps the version to 1.0.0.
 - On the push to `main`, `.github/workflows/release.yml` runs the CI checks, determines the version, commits `CHANGELOG.md` (git-cliff, `cliff.toml`) to `main`, tags `v<version>` and creates the GitHub Release as a draft; once the installers are attached it publishes the release and then closes the delivered issues and shipped milestones.
-  The changelog commit is pushed with the `GH_PAT` secret (a repository admin, bypass actor of the `main` ruleset).
+  The changelog commit is pushed with a token of the GitHub App GravionLabs CI (bypass actor of the `main` ruleset).
 - `release.yml` writes the released version into `package.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and `src-tauri/tauri.conf.json` and commits it (`chore(release): set version <v> [skip ci]`) before the changelog commit, so the tag points at manifests carrying the released version.
   Between releases they hold the previous release's version.
 - The status bar shows `frontend poimen <version>` (the Tauri app version from `tauri.conf.json`) and `backend poimen <version>` (poimen-server; `backend poimen ?` when unreachable or too old; warning colour and tooltip when the protocol differs from the supported one).

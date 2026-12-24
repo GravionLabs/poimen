@@ -9,6 +9,9 @@ use std::path::Path;
 /// [`ServerDir`](server_dir::ServerDir), for the unit tests that run a server.
 #[path = "../../../test-support/server_dir.rs"]
 pub(crate) mod server_dir;
+/// The environment of the processes those tests start.
+#[path = "../../../test-support/test_env.rs"]
+pub(crate) mod test_env;
 
 /// Runs work that could hang on a thread of its own, so the test fails instead of never ending.
 pub(crate) fn within_deadline<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {

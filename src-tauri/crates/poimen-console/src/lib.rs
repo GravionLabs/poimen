@@ -19,5 +19,8 @@ pub mod session_run;
 pub mod skills;
 pub mod skills_install;
 pub mod space_tab;
+#[cfg(test)]
+#[path = "../../../test-support/test_env.rs"]
+mod test_env;
 pub mod tty;
 pub mod tui;

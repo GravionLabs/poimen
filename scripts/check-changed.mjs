@@ -162,9 +162,15 @@ export function plan(selection, { files = [], rules, all = false, base = root } 
       cwd,
     });
     ran.push({
-      name: `cargo test (${selection.crates.join(", ")})`,
+      name: `cargo nextest run (${selection.crates.join(", ")})`,
       cmd: "cargo",
-      args: ["test", ...pkgs, "--locked"],
+      args: ["nextest", "run", ...pkgs, "--locked"],
+      cwd,
+    });
+    ran.push({
+      name: `cargo test --doc (${selection.crates.join(", ")})`,
+      cmd: "cargo",
+      args: ["test", "--doc", ...pkgs, "--locked"],
       cwd,
     });
   } else {

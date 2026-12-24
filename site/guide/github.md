@@ -24,7 +24,9 @@ The page also lists the active pull requests of the repositories whose `origin` 
 
 ## Checks that finish
 
-For the open pull request of each branch that is checked out in a space, poimen watches the checks while some are pending, never faster than the 30 second cache. When they finish, the notification center gets one entry with the pull request and the space: all passed, or failed with a *Fix checks* button that starts the agent action of that name. Each result is reported once per head commit, the `sounds` setting applies as for done and blocked, and nothing is requested without `gh` or without a pending check.
+For the open pull request of each branch that is checked out in a space, poimen watches the checks while some are pending, never faster than the 30 second cache. When they finish, the notification center gets one entry with the pull request and the space: all passed, or failed with a *Fix checks* button that starts the agent action of that name. Each result is reported once per head commit, the `sounds` setting applies as for done and blocked, and nothing is requested for them without `gh` or without a pending check.
+
+poimen also tells you when such a pull request starts to conflict with its base. It reads an open one again every 5 minutes (never without `gh` or without a pull request), and the notification center gets one entry per pull request and head commit with a *Resolve conflicts* button that starts the agent action of that name; where the action is not offered, as for a pull request from a fork, poimen says why. Nothing is resolved or pushed on its own. A conflict that is already there when poimen first looks gives no entry, and Azure DevOps pull requests give none.
 
 ## Issues
 

@@ -1,27 +1,60 @@
-# Pushes to a release branch, handled by the reusable workflow release-branch.yml of GravionLabs/ci: keeps the release PR
-# release/next -> main open and current, labels the issues merged into the branch `merged`, sets the project Status
-# `In release` and syncs the project field Needs. project-url is project 17 of GravionLabs.
-# CI_APP_ID, CI_APP_PRIVATE_KEY: the GitHub App GravionLabs CI; the release PR is created with its installation token,
-# so its required checks run (a PR created with the GITHUB_TOKEN triggers none).
-# PROJECT_TOKEN (optional): classic PAT with scope `project`; falls back to GH_PAT.
+# Pushes to release/next: keeps the release PR release/next -> main open and current, closes the issues merged into the
+# branch and syncs the project field Needs. project-url is project 17 of GravionLabs.
+# The steps are those of the reusable workflow release-branch.yml of GravionLabs/ci. They are here because the secrets
+# of an environment reach only a job that names it, and a job that calls a reusable workflow cannot.
+# CI_APP_ID, CI_APP_PRIVATE_KEY (environment ci-app, docs/releasing.md): the GitHub App GravionLabs CI; the release PR is
+# created with its installation token, so its required checks run (a PR created with the GITHUB_TOKEN triggers none).
+# PROJECT_TOKEN: classic PAT with the scope `project` only.
 name: Release branch
 
 on:
   push:
-    branches: ["release/**"]
+    branches: [release/next]
 
 permissions: {}
 
+concurrency:
+  group: release-branch
+  cancel-in-progress: false
+
 jobs:
   release-branch:
+    name: Release branch
+    runs-on: ubuntu-latest
+    environment: ci-app
+    timeout-minutes: 30
     permissions:
       contents: read
       issues: write
-      pull-requests: write
-    uses: GravionLabs/ci/.github/workflows/release-branch.yml@v1
-    with:
-      project-url: https://github.com/users/GravionLabs/projects/17
-    secrets:
-      CI_APP_ID: ${{ secrets.CI_APP_ID }}
-      CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
-      PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN || secrets.GH_PAT }}
+      pull-requests: read
+    steps:
+      - name: Create CI app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Release PR
+        uses: GravionLabs/ci/versioning/release-pr@v1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Close merged issues
+        id: close
+        uses: GravionLabs/ci/versioning/close-merged-issues@v1
+        with:
+          token: ${{ github.token }}
+
+      - name: Sync Needs of the closed issues
+        if: ${{ steps.close.outputs.closed != '' }}
+        uses: GravionLabs/ci/project/needs@v1
+        with:
+          project-url: https://github.com/users/GravionLabs/projects/17
+          token: ${{ secrets.PROJECT_TOKEN }}
+          issues: ${{ steps.close.outputs.closed }}

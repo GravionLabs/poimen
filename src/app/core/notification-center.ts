@@ -24,6 +24,8 @@ export interface NotificationEntry {
   skips?: { key: string; reason?: string; alertId: number; count: number; earlier: number };
   /** Set for the result of the checks of a pull request (#995); a failed one offers `fix-checks`. */
   checks?: CheckResult;
+  /** Set for a pull request that started to conflict with its base; offers `resolve-conflicts`. */
+  conflict?: PullRef;
   /** Set for a waiting preview of a triggered run (#2200): a click opens it. */
   safeOutputs?: { run: string; dir: string };
   /** Set for news of a cloud run: what a click opens in the browser. */
@@ -42,9 +44,8 @@ export interface CloudNews {
   number: number | null;
 }
 
-/** The checks of the pull request of a space finished (#995). */
-export interface CheckResult {
-  passed: boolean;
+/** The pull request of a space as an entry about it keeps it. */
+export interface PullRef {
   number: number;
   title: string;
   url: string;
@@ -59,6 +60,11 @@ export interface CheckResult {
   branch: string;
   base: string;
   crossRepo: boolean;
+}
+
+/** The checks of the pull request of a space finished (#995). */
+export interface CheckResult extends PullRef {
+  passed: boolean;
 }
 
 /** An attention of a run that asks for the user (needs you, warning or danger). */
@@ -163,6 +169,22 @@ export class NotificationCenter {
       time: now,
       read: false,
       checks: r,
+    }));
+    this.entries.update((list) => prependCapped(list, added));
+  }
+
+  /** Records the pull requests that started to conflict with their base, one entry each. */
+  recordConflicts(pulls: readonly PullRef[], now: number): void {
+    if (pulls.length === 0) return;
+    const added = pulls.map((p): NotificationEntry => ({
+      id: this.nextId++,
+      paneId: p.paneId,
+      label: p.label,
+      status: "blocked",
+      message: `#${p.number} conflicts with ${p.base || "its base"}: ${p.title}`,
+      time: now,
+      read: false,
+      conflict: p,
     }));
     this.entries.update((list) => prependCapped(list, added));
   }

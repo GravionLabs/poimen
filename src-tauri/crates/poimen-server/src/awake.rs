@@ -216,12 +216,10 @@ mod tests {
     use super::*;
     use crate::runs::{Runs, Sources};
     use poimen_core::agent_events::RepoRef;
-    use std::process::Command;
     use std::time::SystemTime;
 
-    #[allow(clippy::disallowed_methods)]
     fn utc_now() -> String {
-        let out = Command::new("date")
+        let out = crate::test_dir::test_env::probe("date")
             .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
             .output()
             .unwrap();

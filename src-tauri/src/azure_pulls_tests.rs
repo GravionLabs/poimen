@@ -159,6 +159,7 @@ fn the_newest_active_pull_request_maps_to_the_neutral_shape_with_checks() {
     assert_eq!(pull.head_sha, "abc123");
     assert_eq!(pull.base_ref, "release/next");
     assert!(!pull.is_cross_repository);
+    assert_eq!(pull.mergeable, None);
     assert_eq!(
         (
             pull.checks.state.as_str(),

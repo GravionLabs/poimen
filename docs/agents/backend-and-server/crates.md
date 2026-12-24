@@ -2,7 +2,7 @@
 
 Read before you move code between the crates or add a path that two installations could share.
 
-- `default-members` cover all crates, so a plain `cargo test` in `src-tauri` runs everything.
+- `default-members` cover all crates, so a plain `cargo nextest run` in `src-tauri` runs everything.
 - `poimen-core` is free of Tauri, so the app, the server and the console can share it.
   What needs a `Backend` stays in thin modules of the app crate that re-export core; Tauri commands stay there too.
 - The build-time channel (`POIMEN_CHANNEL`: `stable`, or `rc` for pre-releases) names every path that two installations could share (`Channel::named`).
