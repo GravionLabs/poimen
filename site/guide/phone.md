@@ -66,6 +66,7 @@ The relay keeps nothing on disk and has no state to back up; a restart only make
 | `--tls-cert <path>`, `--tls-key <path>` | none | The PEM certificate chain and key; both or neither. Without them a proxy must terminate TLS. |
 | `--max-frame-bytes <n>` | `1048576` | The largest payload of one frame. |
 | `--max-connections-per-ip <n>` | `32` | The most open connections from one address. Behind a proxy all clients share the proxy's address, so raise it there. |
+| `--max-connections <n>` | `512` | The most open connections in all. Keep it below the limit of open files (`ulimit -n`). |
 | `--heartbeat-secs <n>` | `20` | Seconds between pings. |
 | `--idle-timeout-secs <n>` | `60` | A connection silent this long is closed. |
 

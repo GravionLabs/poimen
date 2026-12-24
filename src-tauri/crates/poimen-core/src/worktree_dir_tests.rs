@@ -271,3 +271,81 @@ fn a_sibling_pull_request_worktree_on_another_branch_is_still_returned() {
         (sibling, "mine", false)
     );
 }
+
+/// A sandboxed agent that may write `<tmp>/app`, the main checkout.
+#[cfg(unix)]
+mod shared {
+    use super::super::*;
+    use crate::branch_worktree::{for_branch, for_ref};
+    use crate::sandbox_roots::{Roots, record, with_dir};
+    use crate::test_dir::TestDir;
+    use crate::worktree::tests::run;
+    use std::os::unix::fs::symlink;
+
+    fn case() -> (TestDir, PathBuf, PathBuf) {
+        let dir = TestDir::new("poimen-worktree-place-");
+        let root = dir.canonicalize().unwrap();
+        let app = root.join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(root.join("elsewhere")).unwrap();
+        run(&app, &["init", "-q", "-b", "main"]);
+        run(&app, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let roots = Roots {
+            common: vec![app.join(".git")],
+            write: vec![app.clone()],
+        };
+        record(&root.join("settings"), &app, roots, Vec::new()).unwrap();
+        (dir, root, app)
+    }
+
+    #[test]
+    fn a_worktree_is_not_made_through_a_link_an_agent_could_have_put_there() {
+        let (_dir, root, app) = case();
+        let repo = app.to_str().unwrap();
+        symlink(root.join("elsewhere"), app.join(".worktrees")).unwrap();
+        with_dir(&root.join("settings"), || {
+            let branch = for_branch(repo, "x", Some("main"), ".worktrees").map(drop);
+            let detached = for_ref(repo, "main", ".worktrees").map(drop);
+            // The user's own link leads into the checkout, where the agent's link leads out.
+            symlink(app.join(".worktrees"), root.join("trees")).unwrap();
+            let through = for_branch(repo, "x", Some("main"), "../trees").map(drop);
+            for made in [branch, detached, through] {
+                assert!(made.unwrap_err().contains("is a link a sandboxed agent"));
+            }
+        });
+        assert_eq!(
+            std::fs::read_dir(root.join("elsewhere")).unwrap().count(),
+            0
+        );
+        assert_eq!(run(&app, &["branch", "--format=%(refname:short)"]), "main");
+    }
+
+    #[test]
+    fn a_link_only_the_user_could_make_and_a_plain_directory_are_used() {
+        let (_dir, root, app) = case();
+        let repo = app.to_str().unwrap();
+        symlink(root.join("elsewhere"), root.join("trees")).unwrap();
+        with_dir(&root.join("settings"), || {
+            for_branch(repo, "x", Some("main"), "../trees").unwrap();
+            for_branch(repo, "y", Some("main"), ".worktrees").unwrap();
+        });
+        assert!(root.join("elsewhere/x/.git").exists());
+        assert!(app.join(".worktrees/y/.git").exists());
+    }
+
+    #[test]
+    fn the_exclude_file_is_not_written_through_a_link() {
+        let (_dir, root, app) = case();
+        let theirs = root.join("elsewhere/profile");
+        std::fs::write(&theirs, "mine\n").unwrap();
+        let exclude = app.join(".git/info/exclude");
+        let _ = std::fs::remove_file(&exclude);
+        std::fs::create_dir_all(exclude.parent().unwrap()).unwrap();
+        symlink(&theirs, &exclude).unwrap();
+        with_dir(&root.join("settings"), || {
+            let made = for_branch(app.to_str().unwrap(), "x", Some("main"), "made-here");
+            assert!(made.unwrap_err().contains("is a link a sandboxed agent"));
+        });
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "mine\n");
+    }
+}

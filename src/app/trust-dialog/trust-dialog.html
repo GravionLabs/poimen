@@ -8,14 +8,20 @@
     (cancelled)="answer('cancel')"
   >
     <p class="hint">
-      <code>{{ pending.request.root }}</code> wants to run these commands. Only trust a repository
-      you know. The trust ends when the file changes.
+      <code>{{ visible(pending.request.root) }}</code> wants to run these commands. Only trust a
+      repository you know. The trust ends when the file changes.
     </p>
+    @if (hidden(pending.request)) {
+      <hx-message severity="warn" size="small" data-testid="hidden-characters"
+        >Contains characters you would not see, such as ones that reverse the text. They are shown
+        as <code>\u&#123;…&#125;</code>.</hx-message
+      >
+    }
     <ul class="commands" aria-label="Commands of the project file">
       @for (c of pending.request.commands; track $index) {
         <li>
-          <span class="what">{{ c.what }}</span>
-          <code>{{ c.command }}</code>
+          <span class="what">{{ visible(c.what) }}</span>
+          <code>{{ visible(c.command) }}</code>
         </li>
       }
     </ul>
@@ -58,24 +64,31 @@
   >
     <p class="hint" data-testid="script-hint">
       @if (script.trusted) {
-        The script <strong>{{ script.name }}</strong> is trusted for manual runs only. Its schedule
-        needs your consent.
+        The script <strong>{{ visible(script.name) }}</strong> is trusted for manual runs only. Its
+        schedule needs your consent.
       } @else if (script.changed) {
-        The script <strong>{{ script.name }}</strong> changed since you trusted it.
+        The script <strong>{{ visible(script.name) }}</strong> changed since you trusted it.
       } @else {
-        The script <strong>{{ script.name }}</strong> of this repository has not been trusted.
+        The script <strong>{{ visible(script.name) }}</strong> of this repository has not been
+        trusted.
       }
       It starts an agent with the prompt below. Only trust a repository you know. The trust ends
       when the file changes.
     </p>
     <p class="hint">
-      <code>{{ script.path }}</code>
+      <code>{{ visible(script.path) }}</code>
     </p>
+    @if (hidden(script)) {
+      <hx-message severity="warn" size="small" data-testid="hidden-characters"
+        >Contains characters you would not see, such as ones that reverse the text. They are shown
+        as <code>\u&#123;…&#125;</code>.</hx-message
+      >
+    }
     @if (script.schedule; as schedule) {
       <section class="schedule" data-testid="script-schedule" aria-label="Schedule">
         <ul class="triggers" aria-label="Triggers">
           @for (t of schedule.triggers; track $index) {
-            <li data-testid="trigger">{{ trigger(t) }}</li>
+            <li data-testid="trigger">{{ visible(trigger(t)) }}</li>
           }
         </ul>
         <p class="hint" data-testid="schedule-statement">
@@ -100,21 +113,21 @@
         <dl class="tools">
           <dt>Tools of a scheduled run</dt>
           <dd data-testid="schedule-tools">
-            {{ schedule.tools.join(", ") || "none" }}
+            {{ visible(schedule.tools.join(", ")) || "none" }}
           </dd>
           <dt>Dropped</dt>
           <dd data-testid="schedule-dropped">
-            {{ schedule.dropped.join(", ") || "none" }}
+            {{ visible(schedule.dropped.join(", ")) || "none" }}
           </dd>
         </dl>
         @if (schedule.refused) {
           <p class="hint" data-testid="schedule-refused">
-            It will not run on its schedule: {{ schedule.refused }}.
+            It will not run on its schedule: {{ visible(schedule.refused) }}.
           </p>
         }
       </section>
     }
-    <pre class="script-text" data-testid="script-text">{{ script.text }}</pre>
+    <pre class="script-text" data-testid="script-text">{{ visible(script.text) }}</pre>
     <div class="dialog-buttons">
       <button
         type="button"

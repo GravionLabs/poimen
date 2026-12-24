@@ -313,11 +313,15 @@ describe("multi-repo task cleanup (#1440)", () => {
     expect(repoStateText(state({ teardown: "untrusted" }))).toBe(
       "merged (PR #11); teardown not trusted, skipped",
     );
+    expect(repoStateText(state({ teardown: "sandboxed" }))).toBe(
+      "merged (PR #11); teardown skipped, a sandboxed agent could change its files",
+    );
     expect(repoStateText(state({ blocked: "it is locked" }))).toBe("stays: it is locked");
     expect(repoStateText(state({ gone: true }))).toBe("worktree already gone");
   });
 
   it("asks only for the confirmations the state needs", () => {
+    expect(neededConfirmations(plan([state({ teardown: "sandboxed" })])).skipTeardown).toBe(true);
     expect(neededConfirmations(plan([state(), state({ repo: "web" })]))).toEqual({
       unmerged: false,
       unpushed: false,

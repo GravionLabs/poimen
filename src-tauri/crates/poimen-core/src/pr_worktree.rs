@@ -4,6 +4,7 @@ use crate::tasks::TaskVars;
 use crate::worktree::{
     Worktree, canonical, git, git_ok, listed_path, main_worktree, parse_worktrees,
 };
+use crate::worktree_dir::add_worktree;
 use std::path::Path;
 
 /// Creates or reuses a worktree with the head of pull request `nr` checked out, also for forks.
@@ -94,6 +95,7 @@ pub fn pr_worktree(
         };
     }
 
+    crate::worktree_dir::place_of(path)?;
     target.exclude(&root)?;
     let local = format!("refs/heads/{branch}");
     if git_ok(&root, &["show-ref", "--verify", "--quiet", &local]) {
@@ -101,17 +103,13 @@ pub fn pr_worktree(
         if git_ok(&root, &["merge-base", "--is-ancestor", &local, &head]) {
             git(&root, &["update-ref", &local, &head])?;
         }
-        git(&root, &["worktree", "add", &path_str, &branch])?;
+        add_worktree(&root, path, &[&path_str, &branch])?;
     } else if own.is_some() {
         let remote = format!("origin/{branch}");
-        git(
-            &root,
-            &[
-                "worktree", "add", "--track", "-b", &branch, &path_str, &remote,
-            ],
-        )?;
+        let args = ["--track", "-b", &branch, &path_str, &remote];
+        add_worktree(&root, path, &args)?;
     } else {
-        git(&root, &["worktree", "add", "-b", &branch, &path_str, &head])?;
+        add_worktree(&root, path, &["-b", &branch, &path_str, &head])?;
     }
     Ok(Worktree {
         path: path_str,

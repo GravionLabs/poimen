@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::project::{OUTPUT_CAP, ProcessRunner, RunResult, has_pwsh, setup_of, shell_argv};
 use crate::trust::{Gate, Sources, gate};
 use crate::worktree::{git, git_ok, main_worktree, parse_worktrees};
+use crate::worktree_dir::add_worktree;
 
 /// The task record in the task folder; the space store of `poimen-server` holds the same list
 /// once a space is created on the folder (ADR 0029) and is authoritative when both exist.
@@ -332,21 +333,11 @@ fn add_repo(
     let local = format!("refs/heads/{branch}");
     let exists = git_ok(&root, &["show-ref", "--verify", "--quiet", &local]);
     if exists {
-        git(&root, &["worktree", "add", &path_str, branch])?;
+        add_worktree(&root, path, &[&path_str, branch])?;
     } else {
         // The new branch does not track its base.
-        git(
-            &root,
-            &[
-                "worktree",
-                "add",
-                "--no-track",
-                "-b",
-                branch,
-                &path_str,
-                &base,
-            ],
-        )?;
+        let args = ["--no-track", "-b", branch, &path_str, &base];
+        add_worktree(&root, path, &args)?;
     }
     made.push(Made {
         root: root.clone(),

@@ -389,3 +389,32 @@ async fn connections_over_the_limit_of_one_address_are_refused() {
     let refused = client_async(format!("ws://{}{DEVICE_PATH}", relay.addr), tcp).await;
     assert!(refused.is_err());
 }
+
+#[tokio::test]
+async fn connections_over_the_limit_in_all_are_refused() {
+    let mut config = Config::new(TOKEN);
+    config.max_connections = 2;
+    let relay = relay_with(config).await;
+    let (mut mach, id) = machine(&relay, &key(10)).await;
+    let (mut dev, stream) = open_stream(&relay, &mut mach, &id, "s").await;
+    let tcp = TcpStream::connect(&relay.addr).await.unwrap();
+    let refused = client_async(format!("ws://{}{DEVICE_PATH}", relay.addr), tcp).await;
+    assert!(refused.is_err());
+
+    // One that ended makes room again.
+    dev.close(None).await.unwrap();
+    assert_eq!(
+        next_json(&mut mach).await,
+        json!({"type": "close", "stream": stream})
+    );
+    let again = async {
+        loop {
+            let tcp = TcpStream::connect(&relay.addr).await.unwrap();
+            let url = format!("ws://{}{DEVICE_PATH}", relay.addr);
+            if client_async(url, tcp).await.is_ok() {
+                return;
+            }
+        }
+    };
+    timeout(LIMIT, again).await.expect("a free slot");
+}

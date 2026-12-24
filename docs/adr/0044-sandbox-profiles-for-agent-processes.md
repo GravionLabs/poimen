@@ -1,6 +1,6 @@
 # ADR 0044: Sandbox profiles for agent processes
 
-- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages; amended for #2165: the proxy of the sandbox-runtime library inside poimen's own `srt` entry replaces `srt proxy` (owner decision 2026-12-18); amended for #2373: the proxy terminates TLS for the hosts of the secrets the user names, nothing else (owner decision 2026-12-20)
+- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages; amended for #2165: the proxy of the sandbox-runtime library inside poimen's own `srt` entry replaces `srt proxy` (owner decision 2026-12-18); amended for #2373: the proxy terminates TLS for the hosts of the secrets the user names, nothing else (owner decision 2026-12-20); amended 2026-12-23: a sandboxed process has its own restricted way to poimen-server (owner decision 2026-12-23)
 - Date: 2026-12-18
 - Issues: #2159, #2160, #2162, #2203, #2373
 - Supersedes: [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) in part: "There is no sandbox" under Trust, and "a sandbox is the job of plugins" under Alternatives
@@ -30,7 +30,7 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
   The version is pinned and updated by Renovate like other dependencies.
 - macOS: Seatbelt. Linux: bubblewrap, `socat` and `ripgrep` (all three needed; `poimen doctor` checks them).
 - Linux runs with `allowAllUnixSockets: true`: seccomp cannot filter sockets by path, and poimen needs its own socket inside.
-  Single sockets (Docker, ssh-agent) are hidden with `denyRead`.
+  Sockets that start or steer programs outside (Docker, Podman, ssh-agent, the session bus, systemd, tmux, X11) and the directory of poimen's own sockets are hidden with `denyRead`.
   This also skips the seccomp layer, which fails under Ubuntu's AppArmor user namespace restriction; bubblewrap itself is covered by Ubuntu's `bwrap-userns-restrict` profile, so no system change is needed.
 - Network goes through the sandbox-runtime library's own proxy, inside poimen's `srt` binary: its entry (`scripts/srt/entry.mjs`) is the command line of `srt` with a callback the library asks about every host no rule allows.
   The callback allows the user's hosts (`worktree` only, read anew for each request), refuses the rest and reports each refused host to the `poimen-server` process that started it (the server, or `sandbox-run` in a terminal), which writes it as a run event (`sandbox.denied`, profile `sandbox@1`), shown in the Runs view.
@@ -45,6 +45,19 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
   Filesystem denials stay plain errors in the terminal on Linux; on macOS `srt` has a violation log, whether poimen can read it from the compiled binary is checked on the macOS run.
 
 - `srt` sits behind one narrow interface in poimen-server ("start this argv with profile X, report denials"); profiles, settings and the UI know nothing of `srt`, so the engine can be replaced (Landlock, Seatbelt, containers) without touching them.
+
+### The way to poimen-server
+
+- Each sandboxed start gets a socket of its own, opened by poimen-server for `sandbox-run` or for a run it starts itself, and closed at its end.
+  The server's socket and those of the terminals are out of reach.
+  The server knows a request from this socket as one of that sandbox; no value in the request says so.
+- The server holds one closed list of requests for it, as for a device (ADR 0037): reading, reports for the own terminal, questions to the user, the safe outputs of its own run; every other method, also a new one, is refused.
+  Answers to questions, settings, trust, schedules, scripts, layouts and the marks of the sandbox are not on it.
+- What a sandboxed process starts runs under the profile of its starter or a stricter one, with its harness, in its own worktree or in a worktree poimen made for it in the same repository.
+  The server starts the sandbox itself; command and variables act inside only.
+- A sandboxed process types into, prompts and closes only terminals started this way, also not with the user's confirmation: text from inside would act outside.
+  It can therefore not steer an agent the user started, and an agent of another harness is started by the user.
+- The rules hold in the server, not in `poimen mcp`, which runs inside the sandbox.
 
 ### Profiles
 
@@ -97,4 +110,6 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 - **`srt` in every package and server archive**: works offline from the start, but adds about 50 MB compressed to each package and needs JIT entitlements inside the signed macOS app.
 - **Only the harnesses' own sandboxes** (Claude Code sandboxed Bash, Copilot CLI `/sandbox`): differ per harness, do not cover MCP servers and hooks the same way, and poimen cannot report what they block.
 - **Containers or VMs for every agent**: strongest isolation, but images, startup time and setup per repository; kept for unattended runs after 1.0.
+- **The server's own socket inside, with the rules in `poimen mcp`**: any process inside can speak the protocol itself.
+- **A question to the user for a write outside**: one click would let text from the sandbox act with all rights; the boundary would depend on reading each prompt.
 - **Seccomp with path-based socket rules on Linux**: not possible; seccomp sees no paths.

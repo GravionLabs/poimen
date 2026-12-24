@@ -28,6 +28,7 @@ use poimen_client::transport::Conn;
 use poimen_link::{MAX_PLAINTEXT, Session, StaticKey, is_offer_id, receive_session};
 use poimen_relay::wire::StreamId;
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::{DeviceLink, now_millis};
 
@@ -37,8 +38,16 @@ const PAIRING_SESSION: &str = "pair:";
 const PAIRING_READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// Requests of one device waiting for `serve_requests`; more closes the stream as too fast.
 const TO_SERVER_QUEUE: usize = 64;
-/// The most device streams one relay connection holds at a time.
-const MAX_STREAMS: usize = 64;
+/// The most sessions of paired devices one relay connection holds at a time.
+const MAX_SESSIONS: usize = 64;
+/// The most streams waiting for the device's first message. Whoever knows the machine id can open
+/// them, so they take no room from the sessions, and a further one ends the oldest: a phone sends
+/// its message at once, a stream that only holds the place does not.
+const MAX_HANDSHAKES: usize = 16;
+/// How long a stream waits for the device's first message.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// The most pairing handshakes at a time; only an open offer's id starts one.
+const MAX_PAIRINGS: usize = 8;
 
 /// Serial numbers of streams, so a message of a closed stream never reaches a later one that the
 /// relay gave the same id.
@@ -66,8 +75,8 @@ pub(super) enum Out {
 }
 
 enum State {
-    /// Waiting for the device's first message.
-    Handshake,
+    /// Waiting for the device's first message, until `until`.
+    Handshake { until: Instant },
     Open {
         session: Session,
         to_server: SyncSender<Vec<u8>>,
@@ -128,13 +137,15 @@ impl Streams {
     /// The relay opened a stream for a device; `session` is the id the device chose.
     pub(super) fn open(&mut self, stream: StreamId, session: &str) -> Vec<Out> {
         self.entries.remove(&stream);
-        if self.entries.len() >= MAX_STREAMS {
-            self.log("refused a device stream: too many open");
-            return vec![Out::Close(stream)];
-        }
+        let mut outs = Vec::new();
         let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
         let state = match session.strip_prefix(PAIRING_SESSION) {
-            None => State::Handshake,
+            None => {
+                outs = self.make_room();
+                State::Handshake {
+                    until: Instant::now() + HANDSHAKE_TIMEOUT,
+                }
+            }
             Some(offer_id) => match self.start_pairing(stream, serial, offer_id) {
                 Ok(state) => state,
                 Err(reason) => {
@@ -144,7 +155,49 @@ impl Streams {
             },
         };
         self.entries.insert(stream, Entry { serial, state });
-        Vec::new()
+        outs
+    }
+
+    fn count(&self, state: impl Fn(&State) -> bool) -> usize {
+        self.entries.values().filter(|e| state(&e.state)).count()
+    }
+
+    /// The waiting stream that ends first, and when.
+    fn oldest_handshake(&self) -> Option<(StreamId, Instant)> {
+        let waiting = self.entries.iter().filter_map(|(id, e)| match e.state {
+            State::Handshake { until } => Some((e.serial, *id, until)),
+            _ => None,
+        });
+        waiting.min().map(|(_, id, until)| (id, until))
+    }
+
+    /// Ends the oldest waiting stream when there are too many for another.
+    fn make_room(&mut self) -> Vec<Out> {
+        if self.count(|s| matches!(s, State::Handshake { .. })) < MAX_HANDSHAKES {
+            return Vec::new();
+        }
+        let Some((oldest, _)) = self.oldest_handshake() else {
+            return Vec::new();
+        };
+        self.log("closed a device stream: too many wait for a first message");
+        self.close(oldest)
+    }
+
+    /// When [`Streams::expire`] has something to do.
+    pub(super) fn deadline(&self) -> Option<Instant> {
+        self.oldest_handshake().map(|(_, until)| until)
+    }
+
+    /// Closes the streams whose device sent nothing in time.
+    pub(super) fn expire(&mut self) -> Vec<Out> {
+        let mut outs = Vec::new();
+        while let Some((stream, until)) = self.oldest_handshake()
+            && until <= Instant::now()
+        {
+            self.log("closed a device stream: no first message in time");
+            outs.extend(self.close(stream));
+        }
+        outs
     }
 
     /// Starts the pairing handshake of an open offer on a thread; the payloads of the stream go
@@ -165,6 +218,9 @@ impl Streams {
             .offer_is_open(offer_id, now_millis())
         {
             return Err("no open offer has that id");
+        }
+        if self.count(|s| matches!(s, State::Pairing { .. })) >= MAX_PAIRINGS {
+            return Err("too many at a time");
         }
         let (server_end, relay_end) = Conn::pair();
         let _ = server_end.set_read_timeout(Some(PAIRING_READ_TIMEOUT));
@@ -196,7 +252,7 @@ impl Streams {
             return Vec::new();
         };
         match &mut entry.state {
-            State::Handshake => {
+            State::Handshake { .. } => {
                 let serial = entry.serial;
                 match self.accept(stream, serial, payload) {
                     Ok(answer) => vec![Out::Frame(stream, answer)],
@@ -248,7 +304,7 @@ impl Streams {
             State::Open { session, .. } => session,
             // A pairing message goes out as the handshake wrote it.
             State::Pairing { .. } => return vec![Out::Frame(stream, bytes)],
-            State::Handshake => return self.close(stream),
+            State::Handshake { .. } => return self.close(stream),
         };
         match session.seal(&bytes) {
             Ok(messages) => messages
@@ -272,6 +328,9 @@ impl Streams {
         let device_id = devices
             .device_of_key(&offer.device_key())
             .ok_or("its key is not paired")?;
+        if self.count(|s| matches!(s, State::Open { .. })) >= MAX_SESSIONS {
+            return Err("too many sessions".into());
+        }
         let (session, answer) = offer.accept().map_err(|e| e.to_string())?;
         let (server_end, relay_end) = Conn::pair();
         let closer = server_end.clone();
@@ -334,3 +393,7 @@ fn spawn_reader(conn: Conn, data: mpsc::Sender<Up>, stream: StreamId, serial: u6
         let _ = data.blocking_send(Up::Ended { stream, serial });
     });
 }
+
+#[cfg(test)]
+#[path = "stream_tests.rs"]
+mod tests;

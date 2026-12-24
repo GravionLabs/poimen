@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use poimen_core::snapshot::{self, Snapshot};
-use poimen_core::worktree;
+use poimen_core::{branch_worktree, worktree};
 use poimen_protocol::{
     self as proto, ErrorCode, SpaceClose, WorktreeCleanup, WorktreeCleanupResult, WorktreeCreate,
     WorktreeCreateResult,
@@ -22,6 +22,27 @@ pub(crate) fn worktree_create(shared: &Arc<Shared>, p: WorktreeCreate) -> ApiRes
             ErrorCode::InvalidParams,
             format!("{} is not a directory", p.repo_dir),
         ));
+    }
+    if p.branch.is_some() || p.git_ref.is_some() {
+        let home = shared.home.as_deref();
+        let dir = poimen_core::tasks::for_dir(home, &p.repo_dir)
+            .modes
+            .worktree_dir;
+        let made = match (&p.branch, &p.git_ref) {
+            (Some(branch), _) => branch_worktree::for_branch(&p.repo_dir, branch, None, &dir)
+                .map(|wt| (wt.path, wt.branch, wt.created)),
+            (None, git_ref) => {
+                let git_ref = git_ref.as_deref().unwrap_or_default();
+                branch_worktree::for_ref(&p.repo_dir, git_ref, &dir)
+                    .map(|wt| (wt.path, String::new(), true))
+            }
+        };
+        let (path, branch, created) = made.map_err(|e| (ErrorCode::Internal, e))?;
+        return Ok(json!(WorktreeCreateResult {
+            path,
+            branch,
+            created,
+        }));
     }
     let issue = worktree::Issue {
         nr: p.issue.nr,

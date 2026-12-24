@@ -20,6 +20,7 @@ mod lead;
 mod limit_gate;
 pub(crate) mod limits;
 mod prompt;
+mod ready;
 mod report;
 mod run_files;
 mod run_writer;

@@ -3,6 +3,7 @@
 
 pub use poimen_core::detect::{DetectedEntry, detect_all};
 pub use poimen_core::project::*;
+use poimen_core::typed_line::Shell;
 
 /// Opens a tab named `name` in a space, in `cwd`, and types `command` into it.
 pub fn start_tab(
@@ -54,7 +55,7 @@ pub fn run_detected(
     let Some(entry) = found else {
         return Ok(false);
     };
-    let line = poimen_core::detect::command_line(&entry.argv);
+    let line = Shell::local().line(&entry.argv);
     start_tab(backend, space_id, dir, &entry.name, &line)?;
     Ok(true)
 }

@@ -114,7 +114,7 @@ fn the_command_line_quotes_each_argument_for_the_shell() {
     let line = |kind| line(&runner(), &request, None, kind);
     assert_eq!(
         line(ShellKind::Posix).unwrap(),
-        r"my-loop run 'Bob'\''s; ls' --keep 'going on'"
+        r#"my-loop run 'Bob'"'"'s; ls' --keep 'going on'"#
     );
     assert_eq!(
         line(ShellKind::PowerShell).unwrap(),

@@ -33,14 +33,21 @@ fn stage_in(top: &str, paths: &[String], stage: bool) -> Result<(), String> {
     }
     for p in paths {
         check_path(p)?;
+        // `update-index` says nothing about a path that is neither there nor in the index.
+        let gone = std::fs::symlink_metadata(Path::new(top).join(p)).is_err();
+        if stage && gone && !tracked_in(top, p)?.1 {
+            return Err(format!("{p} is no file of the repository"));
+        }
     }
-    // Literal pathspecs: `*.txt`, `:(top)x` or `:!x` name files, never patterns.
+    // Files, never patterns (`*.txt`, `:(top)x`, `:!x`). Not `git add`: it looks into a changed
+    // submodule, which runs what the submodule's own configuration names.
     let mut args: Vec<&str> = if stage {
-        vec!["--literal-pathspecs", "add", "-A", "--"]
+        vec!["update-index", "--add", "--remove", "--replace", "--"]
     } else {
         vec!["--literal-pathspecs", "restore", "--staged", "--"]
     };
-    args.extend(paths.iter().map(String::as_str));
+    // A nested repository is listed with a `/` at its end.
+    args.extend(paths.iter().map(|p| p.trim_end_matches('/')));
     run_bytes(top, &args).map(|_| ())
 }
 
@@ -157,8 +164,7 @@ pub(crate) fn run_git_env(
     what: &str,
     env: &[(&str, &str)],
 ) -> Result<String, String> {
-    let mut cmd = crate::gui_path::command("git");
-    cmd.args(["-C", top]).args(args);
+    let mut cmd = poimen_core::git_command::git(top, args)?;
     cmd.envs(env.iter().copied());
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     cmd.env("GIT_ASKPASS", "true");
@@ -414,6 +420,37 @@ mod tests {
     }
 
     const SECS: Duration = Duration::from_secs(30);
+
+    #[test]
+    fn stages_an_edit_a_deletion_a_directory_in_place_of_a_file_and_a_nested_repository() {
+        let f = Fixture::new();
+        std::fs::write(f.app.join("b.txt"), "b\n").unwrap();
+        std::fs::write(f.app.join("*.txt"), "star\n").unwrap();
+        git(&f.app, &["add", "."]);
+        git(&f.app, &["commit", "-m", "b"]);
+        std::fs::remove_file(f.app.join("a.txt")).unwrap();
+        std::fs::remove_file(f.app.join("b.txt")).unwrap();
+        std::fs::create_dir(f.app.join("b.txt")).unwrap();
+        std::fs::write(f.app.join("b.txt/c.txt"), "c\n").unwrap();
+        std::fs::write(f.app.join("*.txt"), "changed\n").unwrap();
+        git(&f.app, &["init", "-q", "lib"]);
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let commit = ["-c", "commit.gpgsign=false", "commit", "--allow-empty"];
+        git(
+            &f.app.join("lib"),
+            &[&id[..], &commit, &["-m", "l"]].concat(),
+        );
+        stage_in(f.top(), &v(&["*.txt"]), true).unwrap();
+        assert_eq!(git(&f.app, &["diff", "--cached", "--name-only"]), "*.txt");
+        stage_in(f.top(), &v(&["a.txt", "b.txt/c.txt", "lib/"]), true).unwrap();
+        assert_eq!(
+            git(
+                &f.app,
+                &["diff", "--cached", "--name-status", "--no-renames"]
+            ),
+            "M\t*.txt\nD\ta.txt\nD\tb.txt\nA\tb.txt/c.txt\nA\tlib"
+        );
+    }
 
     #[test]
     fn discards_tracked_staged_new_and_untracked_files() {

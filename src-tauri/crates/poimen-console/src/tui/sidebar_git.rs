@@ -331,10 +331,10 @@ fn gh_pr_text(dir: &str, branch: &str) -> Option<String> {
             "pr", "list", "--head", branch, "--state", "all", "--limit", "5",
         ])
         .args(["--json", "number,state,statusCheckRollup"])
-        .current_dir(dir)
         .env("PATH", &path)
         .env("GH_PROMPT_DISABLED", "1")
         .env("NO_COLOR", "1");
+    poimen_core::git_command::in_repository(&mut command, dir).ok()?;
     // A clone of a GitHub Enterprise Server repository asks its own host.
     if let Some(repo) = poimen_core::github::repo_of(std::path::Path::new(dir))
         && !poimen_core::github::is_github_com(&repo.host)

@@ -105,8 +105,10 @@ impl Relay {
                 bound
                     .send(listener.local_addr().unwrap().to_string())
                     .unwrap();
-                let serve =
-                    poimen_relay::serve(listener, RelayConfig::new(TOKEN), Log::to(relay_log));
+                let mut config = RelayConfig::new(TOKEN);
+                // Every client of a test comes from one address.
+                config.max_connections_per_ip = 200;
+                let serve = poimen_relay::serve(listener, config, Log::to(relay_log));
                 tokio::select! {
                     _ = serve => {}
                     _ = stopped => {}
@@ -353,6 +355,32 @@ async fn an_unpaired_key_is_closed_without_an_answer() {
     let stranger = StaticKey::generate().unwrap();
     let refused = connect_phone(&relay, &machine, &stranger, &server).await;
     assert_eq!(refused.err(), Some("no session answer: None".to_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn streams_that_stay_silent_do_not_lock_a_paired_device_out() {
+    let relay = Relay::start("127.0.0.1:0");
+    let running = start("silent", &relay);
+    let key = pair(&running);
+    relay.log.wait_for(&logged_id(&running), 1).await;
+    let machine = running.devices.relay_machine_id().unwrap();
+    let mut silent = Vec::new();
+    for _ in 0..80 {
+        let tcp = TcpStream::connect(&relay.addr).await.unwrap();
+        let url = format!("ws://{}{DEVICE_PATH}", relay.addr);
+        let (mut ws, _) = client_async(url, tcp).await.unwrap();
+        let connect = json!({ "type": "connect", "machine": machine, "session": "s" });
+        ws.send(Message::Text(connect.to_string().into()))
+            .await
+            .unwrap();
+        next(&mut ws).await;
+        silent.push(ws);
+    }
+    let server = running.devices.server_public_key().unwrap();
+    let mut phone = connect_phone(&relay, &machine, &key, &server)
+        .await
+        .unwrap();
+    assert!(phone.ask("ping").await.unwrap()["error"].is_null());
 }
 
 #[tokio::test(flavor = "multi_thread")]

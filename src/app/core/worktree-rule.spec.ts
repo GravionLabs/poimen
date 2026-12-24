@@ -37,9 +37,9 @@ describe("WorktreeRuleAsks", () => {
   it("sends the limit with a yes only", async () => {
     const { rules, invoke } = setup();
     rules.handle({ kind: "agent.worktree_rule_requested", data } as never);
-    await rules.answer(true, 6);
+    await rules.answer("w1", true, 6);
     rules.handle({ kind: "agent.worktree_rule_requested", data } as never);
-    await rules.answer(false, 6);
+    await rules.answer("w1", false, 6);
     expect(invoke.mock.calls).toEqual([
       ["agent_worktree_rule_answer", { id: "w1", allow: true, limit: 6 }],
       ["agent_worktree_rule_answer", { id: "w1", allow: false, limit: undefined }],
@@ -50,7 +50,7 @@ describe("WorktreeRuleAsks", () => {
   it("shows why an answer failed and drops the settled question", async () => {
     const { rules } = setup(vi.fn().mockRejectedValue("not found"));
     rules.handle({ kind: "agent.worktree_rule_requested", data } as never);
-    await rules.answer(true, 4);
+    await rules.answer("w1", true, 4);
     expect(rules.error()).toBe("not found");
     expect(rules.current()).toBeNull();
   });

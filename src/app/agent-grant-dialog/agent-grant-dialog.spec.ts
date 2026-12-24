@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AgentGrants, type GrantRequest } from "../core/agent-grants";
+import { settle } from "../core/shown-request.fixtures";
+import { TauriBridge } from "../core/tauri";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 import { AgentGrantDialog } from "./agent-grant-dialog";
 
@@ -26,6 +28,7 @@ function setup(request: GrantRequest | null) {
   });
   const fixture = TestBed.createComponent(AgentGrantDialog);
   fixture.detectChanges();
+  settle();
   return { grants, fixture, root: fixture.nativeElement as HTMLElement };
 }
 
@@ -50,6 +53,8 @@ describe("AgentGrantDialog", () => {
     });
   });
 
+  afterEach(() => vi.restoreAllMocks());
+
   it("shows nothing without a request", () => {
     expect(setup(null).root.querySelector(".dialog")).toBeNull();
   });
@@ -69,7 +74,7 @@ describe("AgentGrantDialog", () => {
   it("allows the whole plan as asked", () => {
     const { root, grants } = setup(request);
     root.querySelector<HTMLButtonElement>(".allow")!.click();
-    expect(grants.answer).toHaveBeenCalledWith(true, undefined, undefined, undefined);
+    expect(grants.answer).toHaveBeenCalledWith("g1", true, undefined, undefined, undefined);
   });
 
   it("shows the worktree line only when the lead asked for it", () => {
@@ -84,12 +89,12 @@ describe("AgentGrantDialog", () => {
   it("allows worktrees as asked, and unchecking them sends worktrees: false", () => {
     const { root, grants, fixture } = setup({ ...request, worktrees: true });
     root.querySelector<HTMLButtonElement>(".allow")!.click();
-    expect(grants.answer).toHaveBeenLastCalledWith(true, undefined, undefined, undefined);
+    expect(grants.answer).toHaveBeenLastCalledWith("g1", true, undefined, undefined, undefined);
     root.querySelector<HTMLInputElement>(".worktrees input")!.click();
     fixture.detectChanges();
     expect(root.querySelector<HTMLInputElement>(".worktrees input")!.checked).toBe(false);
     root.querySelector<HTMLButtonElement>(".allow")!.click();
-    expect(grants.answer).toHaveBeenLastCalledWith(true, undefined, undefined, false);
+    expect(grants.answer).toHaveBeenLastCalledWith("g1", true, undefined, undefined, false);
   });
 
   it("narrows: a space left out and a lower limit, never a higher one", () => {
@@ -100,12 +105,12 @@ describe("AgentGrantDialog", () => {
     limit.dispatchEvent(new Event("input"));
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>(".allow")!.click();
-    expect(grants.answer).toHaveBeenLastCalledWith(true, ["s1"], 2, undefined);
+    expect(grants.answer).toHaveBeenLastCalledWith("g1", true, ["s1"], 2, undefined);
     limit.value = "9";
     limit.dispatchEvent(new Event("input"));
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>(".allow")!.click();
-    expect(grants.answer).toHaveBeenLastCalledWith(true, ["s1"], undefined, undefined);
+    expect(grants.answer).toHaveBeenLastCalledWith("g1", true, ["s1"], undefined, undefined);
   });
 
   it("cannot allow with no space left", () => {
@@ -121,7 +126,7 @@ describe("AgentGrantDialog", () => {
   it("denies on the Deny button, the backdrop and Escape", () => {
     const { root, grants } = setup(request);
     root.querySelector<HTMLButtonElement>(".deny")!.click();
-    expect(grants.answer).toHaveBeenLastCalledWith(false);
+    expect(grants.answer).toHaveBeenLastCalledWith("g1", false);
     root.querySelector<HTMLElement>("dialog")!.click();
     expect(grants.answer).toHaveBeenCalledTimes(2);
   });
@@ -132,11 +137,61 @@ describe("AgentGrantDialog", () => {
     await fixture.whenStable();
     expectFocusInside(root);
     press("Enter", { key: "Enter" });
-    expect(grants.answer).not.toHaveBeenCalledWith(true, expect.anything(), expect.anything());
+    expect(grants.answer).not.toHaveBeenCalled();
     press("Escape");
-    expect(grants.answer).toHaveBeenLastCalledWith(false);
+    expect(grants.answer).toHaveBeenLastCalledWith("g1", false);
     grants.current.set(null);
     fixture.detectChanges();
     expect(document.activeElement).toBe(opener);
+  });
+
+  const wire = { lead_name: "lead", spaces: [{ id: "s1", name: "api" }], tools: ["prompt_agent"] };
+
+  it("answers at most the request that was on screen: double click, click after a timeout", async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: TauriBridge, useValue: { invoke, listen: vi.fn() } }],
+    });
+    TestBed.overrideComponent(AgentGrantDialog, {
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        template: readFileSync("src/app/agent-grant-dialog/agent-grant-dialog.html", "utf8"),
+      },
+    });
+    const asks = TestBed.inject(AgentGrants);
+    const ask = (id: string) =>
+      asks.handle({ kind: "agent.grant_requested", data: { ...wire, id } } as never);
+    for (const id of ["a", "b", "c"]) ask(id);
+    const fixture = TestBed.createComponent(AgentGrantDialog);
+    fixture.detectChanges();
+    const allow = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(".allow")!.click();
+    const answered = () =>
+      invoke.mock.calls.filter(([c]) => c === "agent_grant_answer").map(([, args]) => args.id);
+
+    settle();
+    allow();
+    await Promise.resolve();
+    allow();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(asks.current()?.id).toBe("b");
+    allow();
+    expect(new Set(answered())).toEqual(new Set(["a"]));
+
+    // "b" times out: the click hits the old screen, then the new one too early.
+    settle();
+    asks.handle({ kind: "agent.grant_resolved", data: { id: "b" } } as never);
+    allow();
+    fixture.detectChanges();
+    allow();
+    expect(answered()).not.toContain("b");
+    expect(answered()).not.toContain("c");
+
+    settle();
+    allow();
+    expect(answered().at(-1)).toBe("c");
   });
 });

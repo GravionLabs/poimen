@@ -42,6 +42,9 @@ pub struct TerminalCreate {
     /// server ignores it and removes nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker_worktree: Option<WorkerWorktree>,
+    /// Read only from a sandboxed caller, whose terminals always run in a sandbox (ADR 0044).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<crate::sandbox::SandboxWish>,
 }
 
 /// The task worktree a worker runs in (`TerminalCreate.worker_worktree`).

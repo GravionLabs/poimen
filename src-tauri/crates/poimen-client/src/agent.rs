@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{Duration, Instant};
 
+use poimen_core::typed_line::{Shell, typed};
 use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, TerminalStatus};
 
 pub use session::{
@@ -109,6 +110,15 @@ pub enum ShellKind {
 }
 
 impl ShellKind {
+    /// How a line for it is quoted; `None` for cmd.exe.
+    fn typed(self) -> Option<Shell> {
+        match self {
+            ShellKind::Posix => Some(Shell::Posix),
+            ShellKind::PowerShell => Some(Shell::PowerShell),
+            ShellKind::Cmd => None,
+        }
+    }
+
     /// The kind of the program at `path` (either path separator, `.exe` ignored, any case). Any
     /// program that is not PowerShell or cmd is taken as POSIX.
     pub fn of(path: &str) -> Self {
@@ -131,21 +141,10 @@ impl ShellKind {
 /// program gets the call operator `&`. Empty arguments are dropped. `None` for cmd.exe, which has
 /// no such quoting.
 pub fn command_line(program: &str, args: &[String], kind: ShellKind) -> Option<String> {
-    if kind == ShellKind::Cmd {
-        return None;
-    }
-    let line = std::iter::once(program)
-        .chain(args.iter().map(String::as_str))
-        .map(str::trim)
-        .filter(|w| !w.is_empty())
-        .map(|w| quote(w, kind))
-        .collect::<Vec<_>>()
-        .join(" ");
-    Some(if kind == ShellKind::PowerShell && line.starts_with('\'') {
-        format!("& {line}")
-    } else {
-        line
-    })
+    let shell = kind.typed()?;
+    let words = std::iter::once(program).chain(args.iter().map(String::as_str));
+    let words: Vec<&str> = words.map(str::trim).filter(|w| !w.is_empty()).collect();
+    Some(shell.line(&words))
 }
 
 /// Like [`command_line`], with `env` set for that command only (an account's directory, #1351):
@@ -185,7 +184,7 @@ pub fn command_line_under(
         ShellKind::PowerShell => {
             let set: Vec<String> = env
                 .iter()
-                .map(|(k, v)| format!("$env:{k}='{}'", v.replace('\'', "''")))
+                .map(|(k, v)| format!("$env:{k}={}", Shell::PowerShell.quoted(v)))
                 .collect();
             let unset: Vec<String> = env.keys().map(|k| format!("Remove-Item Env:{k}")).collect();
             format!("{}; {line}; {}", set.join("; "), unset.join("; "))
@@ -193,7 +192,7 @@ pub fn command_line_under(
         _ => {
             let set: Vec<String> = env
                 .iter()
-                .map(|(k, v)| format!("{k}='{}'", v.replace('\'', r"'\''")))
+                .map(|(k, v)| format!("{k}={}", Shell::Posix.quoted(v)))
                 .collect();
             format!("{} {line}", set.join(" "))
         }
@@ -214,38 +213,6 @@ pub fn never_reports(program: &str) -> bool {
         && poimen_core::harness::default_harnesses()
             .iter()
             .any(|h| h.command.first().is_some_and(|c| c == name))
-}
-
-fn quote(word: &str, kind: ShellKind) -> String {
-    // PowerShell reads `,` as the array operator, a leading `@` as splatting and a bare `%` as
-    // ForEach-Object, so its bare set is narrower than POSIX's.
-    let plain = |c: char| {
-        c.is_ascii_alphanumeric()
-            || match kind {
-                ShellKind::PowerShell => r"_+=:./\-".contains(c),
-                _ => "_@%+=:,./-".contains(c),
-            }
-    };
-    // PowerShell splits a bare `-v1.0` into `-v1` and `.0`.
-    let split = kind == ShellKind::PowerShell && word.starts_with('-') && word.contains('.');
-    if word.chars().all(plain) && !split {
-        word.to_owned()
-    } else if kind == ShellKind::PowerShell {
-        // PowerShell also ends a string at a typographic single quote.
-        let quotes = ['\'', '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'];
-        let doubled = |c: char| std::iter::repeat_n(c, if quotes.contains(&c) { 2 } else { 1 });
-        format!("'{}'", word.chars().flat_map(doubled).collect::<String>())
-    } else {
-        // fish reads `\'` and `\\` inside single quotes, so a backslash goes outside them too.
-        let mut quoted = String::with_capacity(word.len() + 2);
-        for c in word.chars() {
-            match c {
-                '\'' | '\\' => quoted.extend(["'\\", c.encode_utf8(&mut [0; 4]), "'"]),
-                _ => quoted.push(c),
-            }
-        }
-        format!("'{quoted}'")
-    }
 }
 
 impl Client {
@@ -357,7 +324,7 @@ impl Client {
             .map_or(ShellKind::Posix, ShellKind::of);
         let line = command_line_under(env, under, program, args, kind)
             .ok_or(AgentError::UnsupportedShell)?;
-        self.input(terminal_id, &format!("{line}\r"))?;
+        self.input(terminal_id, &typed(&line))?;
         let deadline = Instant::now() + timeout;
         loop {
             let terminal = self.find_terminal(terminal_id)?;
@@ -416,7 +383,7 @@ impl Client {
             .map_or(ShellKind::Posix, ShellKind::of);
         let line = command_line_under(env, under, program, args, kind)
             .ok_or(AgentError::UnsupportedShell)?;
-        self.input(terminal_id, &format!("{line}\r"))?;
+        self.input(terminal_id, &typed(&line))?;
         Ok(())
     }
 
@@ -508,7 +475,7 @@ mod tests {
         let args = words(&["--resume", "s 1"]);
         assert_eq!(
             command_line_with_env(&env, "claude", &args, ShellKind::Posix).unwrap(),
-            r"CLAUDE_CONFIG_DIR='/h/it'\''s dir' claude --resume 's 1'"
+            r#"CLAUDE_CONFIG_DIR='/h/it'"'"'s dir' claude --resume 's 1'"#
         );
         assert_eq!(
             command_line_with_env(&env, "claude", &args, ShellKind::PowerShell).unwrap(),
@@ -557,11 +524,11 @@ mod tests {
     fn posix_quotes_an_apostrophe_with_the_escape_sequence() {
         assert_eq!(
             line(ShellKind::Posix, &["fix it's \"bug\" $(x)\nnow"]).unwrap(),
-            "claude 'fix it'\\''s \"bug\" $(x)\nnow'"
+            "claude 'fix it'\"'\"'s \"bug\" $(x)\nnow'"
         );
         assert_eq!(
             line(ShellKind::Posix, &["don't stop"]).unwrap(),
-            "claude 'don'\\''t stop'"
+            "claude 'don'\"'\"'t stop'"
         );
     }
 
@@ -570,7 +537,7 @@ mod tests {
     fn posix_keeps_a_backslash_outside_the_quotes() {
         assert_eq!(
             line(ShellKind::Posix, &[r"a\'; ls"]).unwrap(),
-            r"claude 'a'\\''\''; ls'"
+            r#"claude 'a'\\''"'"'; ls'"#
         );
     }
 

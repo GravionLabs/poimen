@@ -273,6 +273,25 @@ export function tuiJoins(root, files = tracked(root)) {
   return map;
 }
 
+// A repository names programs in its configuration, and a sandboxed agent can write one: every git call of
+// production code goes through `poimen_core::git_command`, which decides what git may read there.
+const GIT_HOME = "src-tauri/crates/poimen-core/src/git_command.rs";
+const GIT_CALL = /\bcommand\(\s*(?:OsStr::new\(\s*)?"git(?:\.exe)?"/g;
+const RUST_TEST = /(?:^|\/)tests?\/|(?:_|\/)tests?(?:_[a-z_]+)?\.rs$/;
+
+export function gitCalls(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!/^src-tauri\/(?:crates|src)\/.*\.rs$/.test(file) || file === GIT_HOME) continue;
+    if (RUST_TEST.test(file)) continue;
+    const text = read(root, file);
+    const tests = text.search(TEST_SECTION);
+    const n = [...(tests === -1 ? text : text.slice(0, tests)).matchAll(GIT_CALL)].length;
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
 // What starts or stops the server of the machine: the app's real runner, the console's and the stdio bridge's
 // start. A server of the test's own (`ServerDir`, `serve()`) is not one of them.
 const SERVER_START = /\b(SystemRunner::new|spawn_server|ensure_for_console)\(/g;

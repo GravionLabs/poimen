@@ -4,7 +4,7 @@
     label="Allow agents to start agents on new worktrees without asking?"
     [alert]="true"
     [cancelDefault]="true"
-    (cancelled)="rules.answer(false)"
+    (cancelled)="deny(request)"
   >
     <ng-container dialogHeading>
       Allow agents to start agents on new worktrees without asking?
@@ -46,7 +46,7 @@
         variant="outlined"
         severity="secondary"
         class="deny"
-        (click)="rules.answer(false)"
+        (click)="deny(request)"
       >
         No, ask each time
       </button>

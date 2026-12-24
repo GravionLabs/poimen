@@ -2,6 +2,7 @@
 //! once the lock is released, and `setupPolicy: "wait"` (#992): the root pane's command is held
 //! until the setup reported `ok` through a marker file.
 
+use poimen_core::typed_line::{self, Shell};
 use poimen_protocol::SpaceCreated;
 
 use crate::pty;
@@ -16,7 +17,7 @@ pub(crate) fn type_commands(typing: Vec<Typing>, created: &mut SpaceCreated) {
         }
         if let Err(e) = typed
             .writer
-            .write(format!("{}\r", typed.command).as_bytes())
+            .write(typed_line::typed(&typed.command).as_bytes())
         {
             created.warnings.push(format!(
                 "pane \"{}\": the command was not typed: {e}",
@@ -53,13 +54,14 @@ pub(crate) enum Kind {
 /// Longest a held root command waits for the setup to end.
 const SETUP_WAIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
-/// Single-quotes `text` for a POSIX shell, or for PowerShell with `powershell`.
+/// Quotes `text` for a POSIX shell, or single-quotes it for PowerShell with `powershell`.
 fn quote(text: &str, powershell: bool) -> String {
-    if powershell {
-        format!("'{}'", text.replace('\'', "''"))
+    let shell = if powershell {
+        Shell::PowerShell
     } else {
-        format!("'{}'", text.replace('\'', "'\\''"))
-    }
+        Shell::Posix
+    };
+    shell.quoted(text)
 }
 
 /// `setup` typed so that it leaves `ok` or `fail` in `marker` when it ends.
@@ -104,11 +106,11 @@ fn type_after_setup(typed: Typing, marker: std::path::PathBuf) {
                 "echo {}",
                 quote(
                     &format!("poimen: {why}; not started: {}", typed.command),
-                    false
+                    cfg!(windows)
                 )
             )
         };
-        let _ = typed.writer.write(format!("{line}\r").as_bytes());
+        let _ = typed.writer.write(typed_line::typed(&line).as_bytes());
     });
 }
 

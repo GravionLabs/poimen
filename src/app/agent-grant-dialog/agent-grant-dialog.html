@@ -4,7 +4,7 @@
     label="A lead agent asks for a write grant"
     [alert]="true"
     [cancelDefault]="true"
-    (cancelled)="grants.answer(false)"
+    (cancelled)="deny(request)"
   >
     <ng-container dialogHeading>
       <strong>{{ request.leadName }}</strong> asks to run a plan without a question per write
@@ -81,7 +81,7 @@
         variant="outlined"
         severity="secondary"
         class="deny"
-        (click)="grants.answer(false)"
+        (click)="deny(request)"
       >
         Deny
       </button>

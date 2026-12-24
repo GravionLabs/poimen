@@ -1,4 +1,5 @@
 use super::*;
+use poimen_core::gui_path;
 use poimen_protocol::SafeOutputKind::{AddComment, AddLabels, CreateIssue, CreatePullRequest};
 use std::cell::RefCell;
 

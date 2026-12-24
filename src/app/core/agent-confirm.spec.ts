@@ -54,10 +54,10 @@ describe("agent confirmations", () => {
     confirm.handle({ ...asked, data: { ...asked.data, id: "confirm2" } } as never);
     expect(confirm.current()?.id).toBe("confirm1");
     expect(confirm.waiting()).toBe(2);
-    await confirm.answer(true);
+    await confirm.answer("confirm1", true);
     expect(invoke).toHaveBeenCalledWith("agent_confirm_answer", { id: "confirm1", approve: true });
     expect(confirm.current()?.id).toBe("confirm2");
-    await confirm.answer(false);
+    await confirm.answer("confirm2", false);
     expect(invoke).toHaveBeenLastCalledWith("agent_confirm_answer", {
       id: "confirm2",
       approve: false,
@@ -77,7 +77,7 @@ describe("agent confirmations", () => {
   it("keeps the error of an answer that came too late and still closes the question", async () => {
     const { confirm } = setup(vi.fn().mockRejectedValue("confirmation c1 not found"));
     confirm.handle(asked as never);
-    await confirm.answer(true);
+    await confirm.answer("confirm1", true);
     expect(confirm.error()).toContain("not found");
     expect(confirm.current()).toBeNull();
   });

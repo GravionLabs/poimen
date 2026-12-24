@@ -80,7 +80,7 @@ impl Shared {
         };
         drop(inner);
 
-        let connected = self.connect_host(terminal_id, &command, &cwd, size, &env);
+        let connected = self.connect_host(terminal_id, &command, &cwd, size, &env, None);
 
         let mut inner = lock(&self.inner);
         // Closed meanwhile: the new host is ended.
@@ -164,6 +164,7 @@ impl Shared {
         entry.info.host_version = None;
         entry.info.host_bundled_version = None;
         entry.host = None;
+        self.close_access(entry.access.take().as_ref());
         // A program's own `idle` or `done` stays; the rest of the status goes with the process.
         entry.hook_agent = None;
         entry.info.agent = entry

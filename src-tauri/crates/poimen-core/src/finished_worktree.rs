@@ -9,9 +9,11 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::project;
+use crate::sandbox_roots::{TEARDOWN_NOT_RUN, could_write};
 use crate::worktree::{
     canonical, git, git_ok, is_protected, listed_path, parse_worktrees, remove_worktree,
 };
+use crate::worktree_dir::place_of;
 
 /// The file in a worktree's own git directory that says poimen created it. Removing the worktree
 /// removes it, so another worktree later made at the same path does not carry it.
@@ -58,8 +60,7 @@ pub struct Marked {
 /// A quick local git command that is killed after [`READ_LIMIT`]. The outer error is a git that gave
 /// no answer, which says nothing about the worktree; the inner one is git's own refusal.
 fn read(dir: &Path, args: &[&str]) -> Result<Result<String, String>, String> {
-    let mut cmd = crate::gui_path::command("git");
-    cmd.arg("-C").arg(dir).args(args);
+    let cmd = crate::git_command::git(dir, args)?;
     let out = crate::bounded::full_output_within(cmd, READ_LIMIT).map_err(|e| match e.kind() {
         ErrorKind::TimedOut => format!("git {} did not answer in time", args.join(" ")),
         _ => format!("git could not be started: {e}"),
@@ -102,8 +103,8 @@ pub fn mark(path: &Path, id: &str) -> Result<Marked, String> {
     }
     let start = read(path, &["rev-parse", "HEAD"])??;
     let branch = head_branch(path)?;
-    std::fs::write(dir.join(MARKER), id)
-        .map_err(|e| format!("could not mark the worktree: {e}"))?;
+    let marker = place_of(&dir.join(MARKER))?;
+    std::fs::write(marker, id).map_err(|e| format!("could not mark the worktree: {e}"))?;
     Ok(Marked { branch, start })
 }
 
@@ -180,12 +181,8 @@ pub fn local_state(check: &Check<'_>) -> Result<(Removable, u64), String> {
     }
     let status = git(
         path,
-        &[
-            "status",
-            "--porcelain",
-            "--untracked-files=normal",
-            "--ignore-submodules=none",
-        ],
+        // Changes inside a submodule are not seen; git removes no worktree that has one.
+        &["status", "--porcelain", "--untracked-files=normal"],
     )?;
     if !status.is_empty() {
         return Err("it has uncommitted or untracked changes".into());
@@ -299,8 +296,9 @@ fn adds_nothing(git: &dyn Fn(&[&str]) -> Result<String, String>, base: &str, hea
 }
 
 /// The project's `teardown` for the worktree, as "Clean up merged tasks" runs it: only when the
-/// project file is trusted. A project whose task modes replace the removal with a `cleanup`
-/// command, and an untrusted teardown, keep the worktree.
+/// project file is trusted and no sandboxed agent could write the worktree. A project whose task
+/// modes replace the removal with a `cleanup` command, and a teardown that does not run, keep the
+/// worktree.
 pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), String> {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
@@ -316,6 +314,7 @@ pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), Str
         return Err("a task mode has its own cleanup command: use Clean up merged tasks".into());
     }
     match project::teardown_plan(&sources, &trusted) {
+        project::TeardownPlan::Run(_) if could_write(path) => Err(TEARDOWN_NOT_RUN.into()),
         project::TeardownPlan::Run(command) => {
             let result = project::run_teardown(&project::SystemRunner, &command, path)?;
             if result.success() {

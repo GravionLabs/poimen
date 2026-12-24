@@ -117,8 +117,10 @@ pub(crate) struct Spec<'a> {
     pub terminal_id: &'a str,
     /// The server's `server.log`, for the lines about this host.
     pub log: &'a Path,
-    /// The server's socket, for `POIMEN_SOCKET` of the child; the host endpoints live next to it.
+    /// The server's socket; the host endpoints live next to it.
     pub socket: &'a Path,
+    /// `POIMEN_SOCKET` of the child: the server's socket, or that of its sandbox.
+    pub child_socket: &'a Path,
     pub command: &'a [String],
     pub cwd: &'a str,
     pub cols: u16,

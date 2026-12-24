@@ -13,7 +13,15 @@ impl ConnectionContext {
     /// A connection on the local socket: every request the protocol has.
     pub(crate) const LOCAL: Self = Self { role: Role::Local };
 
-    /// `Err(not_allowed)` for a method this connection may not call (ADR 0037).
+    /// `Err(not_allowed)` for a request this connection may not make.
+    fn admit(&self, shared: &Shared, request: &Request) -> Result<(), (ErrorCode, String)> {
+        match &self.role {
+            Role::Sandbox { key } => sandbox::admit(shared, key, request),
+            _ => self.check(&request.method),
+        }
+    }
+
+    /// `Err(not_allowed)` for a method a device may not call (ADR 0037).
     pub(crate) fn check(&self, method: &str) -> Result<(), (ErrorCode, String)> {
         match &self.role {
             Role::Local => Ok(()),
@@ -22,6 +30,8 @@ impl ConnectionContext {
                 ErrorCode::NotAllowed,
                 format!("{method} is not allowed on a device connection"),
             )),
+            // By its parameters too, see `admit`.
+            Role::Sandbox { .. } => Ok(()),
         }
     }
 }
@@ -63,6 +73,30 @@ pub(crate) fn handle_connection(shared: &Arc<Shared>, stream: Conn, conn: &Conne
     }
 }
 
+/// The longest request on the local socket; the largest ones carry a pasted text or a chunk of a
+/// file.
+const MAX_LOCAL_LINE: u64 = 64 * 1024 * 1024;
+/// The longest request of a device or a sandbox, whose largest one is a prompt.
+const MAX_LIMITED_LINE: u64 = 1024 * 1024;
+
+/// The next line without its end, `None` at the end of the stream, `FileTooLarge` for one of more
+/// than `limit` bytes, of which no more than that is kept.
+fn request_line(reader: &mut impl BufRead, limit: u64) -> io::Result<Option<String>> {
+    let mut line = Vec::new();
+    // One more for the line end.
+    let read = io::Read::take(reader, limit + 1).read_until(b'\n', &mut line)?;
+    if read == 0 {
+        return Ok(None);
+    }
+    if line.last() == Some(&b'\n') {
+        line.pop();
+    } else if read as u64 > limit {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    let line = String::from_utf8(line).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+    Ok(Some(line))
+}
+
 fn serve_requests(
     shared: &Arc<Shared>,
     stream: Conn,
@@ -70,8 +104,27 @@ fn serve_requests(
     attachment: &mut Option<Attachment>,
 ) {
     let mut out = Out::Direct(stream.clone());
-    for line in BufReader::new(stream.clone()).lines() {
-        let Ok(line) = line else { return };
+    let mut reader = BufReader::new(stream.clone());
+    let limit = match conn.role {
+        Role::Local => MAX_LOCAL_LINE,
+        Role::Device { .. } | Role::Sandbox { .. } => MAX_LIMITED_LINE,
+    };
+    loop {
+        let line = match request_line(&mut reader, limit) {
+            Ok(Some(line)) => line,
+            Ok(None) => return,
+            Err(e) => {
+                // The rest of a line that is too long is not read: the connection ends.
+                if e.kind() == io::ErrorKind::FileTooLarge {
+                    let _ = out.send(&Response::err(
+                        None,
+                        ErrorCode::InvalidRequest,
+                        format!("a request is at most {limit} bytes"),
+                    ));
+                }
+                return;
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }
@@ -93,8 +146,8 @@ fn serve_requests(
             ));
             return;
         }
-        // Before every other branch: a device connection never reaches a method outside its list.
-        if let Err((code, message)) = conn.check(&request.method) {
+        // Before every other branch: a device or a sandbox never reaches a method outside its list.
+        if let Err((code, message)) = conn.admit(shared, &request) {
             if let Role::Device { device_id } = &conn.role {
                 shared.log(
                     "device",
@@ -123,11 +176,12 @@ fn serve_requests(
                 }
             };
             let device = matches!(conn.role, Role::Device { .. });
-            // A device is no app: it gets no run events, answers no confirmation and is not
-            // counted among the clients.
-            let declared = info.client.is_some() && !device;
+            // A device or a sandbox is no app: it answers no confirmation and is not counted among
+            // the clients; a device gets no run events either.
+            let app = conn.role == Role::Local;
+            let declared = info.client.is_some() && app;
             let kind = match info.client {
-                Some(c) if !device => c.kind,
+                Some(c) if app => c.kind,
                 _ => ClientKind::Unknown,
             };
             let (tx, rx) = mpsc::channel();
@@ -135,7 +189,7 @@ fn serve_requests(
                 kind,
                 declared,
                 info.run_events && !device,
-                info.confirms && !device,
+                info.confirms && app,
                 tx,
             );
             // The client sends nothing more; the end of its side of the connection removes
@@ -163,7 +217,7 @@ fn serve_requests(
                         }
                     }
                 }
-                Role::Local => None,
+                Role::Local | Role::Sandbox { .. } => None,
             };
             let ok = Response::ok(&request.id, json!({ "subscribed": true }));
             if out.send(&ok).is_err() {
@@ -172,6 +226,14 @@ fn serve_requests(
             // From here the connection only carries events.
             let mut writer = stream;
             for event in rx {
+                if let Role::Sandbox { key } = &conn.role {
+                    if !shared.has_access(key) {
+                        break;
+                    }
+                    if !sandbox::shows(&event) {
+                        continue;
+                    }
+                }
                 if device && (devices::revoked(shared, &conn.role) || !device_allow::shows(&event))
                 {
                     continue;
@@ -319,5 +381,23 @@ impl Server {
             }
         });
         Ok(device_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_read_up_to_the_limit_and_no_further() {
+        let mut input = &b"12345\n\n123456\nrest"[..];
+        assert_eq!(request_line(&mut input, 5).unwrap().unwrap(), "12345");
+        assert_eq!(request_line(&mut input, 5).unwrap().unwrap(), "");
+        let e = request_line(&mut input, 5).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::FileTooLarge);
+
+        let mut last = &b"12345"[..];
+        assert_eq!(request_line(&mut last, 5).unwrap().unwrap(), "12345");
+        assert_eq!(request_line(&mut last, 5).unwrap(), None);
     }
 }

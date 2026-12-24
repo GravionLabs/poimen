@@ -1,6 +1,7 @@
 //! The hosts a sandboxed process was refused (#2165). The sandbox engine appends them to a file
 //! outside the sandbox; [`DenialFeed`] reads it and writes a run of its own in the shared event
-//! directory (agent-events `jsonl-file`), with one `sandbox.denied` per host and port.
+//! directory (agent-events `jsonl-file`), with one `sandbox.denied` per host and port. The same run
+//! reports a file poimen removed from a repository after the process.
 //!
 //! A sandboxed process can write that directory, so the run file is created new (never through a
 //! link it put there) and stays open. It can also have any host refused as often as it likes, so
@@ -9,7 +10,7 @@
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -45,6 +46,9 @@ pub struct DenialSpec {
     /// The bytes of it already read.
     #[serde(default)]
     pub read: u64,
+    /// The files that are removed at the end when the process added them ([`super::Wrapped`]).
+    #[serde(default)]
+    pub added: Vec<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -121,12 +125,36 @@ impl DenialFeed {
         }
     }
 
-    /// The process ended: what is left is read, the run finishes and the file goes.
+    /// Reports `files`, which a sandboxed process had added to a repository and poimen removed: an
+    /// event of the run and a line on stderr, which `sandbox-run` shows in its terminal.
+    pub(crate) fn removed(&mut self, files: &[PathBuf]) {
+        for file in files {
+            let text = removed_text(file);
+            eprintln!("poimen: {text}");
+            if let Err(e) = self.log.removed(&text) {
+                eprintln!("poimen: no event of it was written: {e}");
+            }
+        }
+    }
+
+    /// The process ended: what is left is read, what it added is removed, the run finishes and
+    /// the file goes.
     pub(crate) fn finish(mut self) {
         while self.poll() {}
+        let mut added = std::mem::take(&mut self.spec.added);
+        added.retain(|file| std::fs::remove_file(file).is_ok());
+        self.removed(&added);
         self.log.finish();
         let _ = std::fs::remove_file(&self.spec.file);
     }
+}
+
+/// What the user reads about a removed file.
+pub(crate) fn removed_text(file: &Path) -> String {
+    format!(
+        "removed {}, which a sandboxed process had added to the repository",
+        file.display()
+    )
 }
 
 /// A refused host as it is recorded. Unlike an entry of `sandbox.hosts` it may be anything a
@@ -190,6 +218,13 @@ impl DenialLog {
             "sandbox": {"host": host, "port": port, "profile": self.profile},
             "links": [{"rel": "guide", "url": GUIDE, "title": "Sandbox guide"}],
         }))
+    }
+
+    fn removed(&mut self, text: &str) -> io::Result<()> {
+        if self.file.is_none() {
+            self.start()?;
+        }
+        self.write(json!({"type": "progress", "tone": "warning", "text": text}))
     }
 
     /// Ends the run, when one was started.
@@ -262,8 +297,10 @@ const FOLLOW: Duration = Duration::from_millis(500);
 /// start itself (`sandbox-run`); dropping it reads what is left and finishes the run.
 pub struct Follower(Option<(Sender<()>, JoinHandle<()>)>);
 
-pub fn follow(spec: DenialSpec, terminal_id: &str) -> Follower {
+/// `removed` are the files removed before the start.
+pub fn follow(spec: DenialSpec, terminal_id: &str, removed: &[PathBuf]) -> Follower {
     let mut feed = DenialFeed::new(spec, terminal_id);
+    feed.removed(removed);
     let (stop, stopped) = mpsc::channel::<()>();
     let thread = thread::spawn(move || {
         while stopped.recv_timeout(FOLLOW) == Err(RecvTimeoutError::Timeout) {

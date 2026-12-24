@@ -677,7 +677,7 @@ fn a_sandboxed_agent_shows_its_profile_and_is_never_hibernated() {
         env.client
             .request(
                 "terminal.report_sandbox",
-                serde_json::json!({"terminal_id": id, "profile": profile}),
+                serde_json::json!({"terminal_id": id, "profile": profile, "root": env.dir.join("work")}),
             )
             .unwrap();
     };
@@ -690,6 +690,8 @@ fn a_sandboxed_agent_shows_its_profile_and_is_never_hibernated() {
 
     report(None);
     assert_eq!(env.terminal(&id).sandbox, None);
+    // The session is one of the sandbox: its resume would run outside.
     (env.sweep)(now_ms() + 31 * MINUTE_MS);
-    assert!(env.terminal(&id).hibernated.is_some());
+    assert_eq!(env.terminal(&id).hibernated, None);
+    assert!(!env.state_text().contains("fake-1"));
 }

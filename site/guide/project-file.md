@@ -85,7 +85,7 @@ A `.worktreeinclude` file at the root adds patterns, one per line; blank lines a
 
 ### Teardown
 
-The teardown runs in the worktree through your shell (`$SHELL -lc`; PowerShell on Windows), with a timeout of 5 minutes. A teardown that fails or times out stops the removal of that worktree and shows its output. It does not run when a space closes.
+The teardown runs in the worktree through your shell (`$SHELL -lc`; PowerShell on Windows), with a timeout of 5 minutes. A teardown that fails or times out stops the removal of that worktree and shows its output. It does not run when a space closes, and not for a worktree a [sandboxed agent](/guide/sandbox#what-the-sandbox-does-not-cover) worked in: that worktree stays until you ran the teardown and removed it yourself.
 
 ## Trust
 

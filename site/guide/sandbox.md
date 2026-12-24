@@ -24,7 +24,7 @@ There are three places:
 - **A task mode** (`tasks.modes[]`, see [Tasks and schedules](/guide/settings#tasks-and-schedules)): `sandbox` set to `none`, `worktree` or `offline`.
 - **An [agent script](/guide/scripts)**: `sandbox:` in its frontmatter, with the same values. A GitHub Agentic Workflow is not one: its `sandbox` key is gh-aw's and poimen does not read it (see [Triggered GitHub workflows](#triggered-github-workflows)).
 
-A [project file](/guide/project-file) can only make a profile stricter (`none`, then `worktree`, then `offline`), never looser. The same holds for the `sandbox:` of a script that belongs to a repository; only a script of your own can loosen your default. An agent that a sandboxed agent starts is never looser than its starter. The tab head and the space card of a running agent show its profile.
+A [project file](/guide/project-file) can only make a profile stricter (`none`, then `worktree`, then `offline`), never looser. The same holds for the `sandbox:` of a script that belongs to a repository; only a script of your own can loosen your default. An agent or command that a sandboxed agent starts is never looser than its starter (see [Agents that start agents](#agents-that-start-agents)). The tab head and the space card of a running agent show its profile.
 
 **Settings > Sandbox > Profiles** also lists the task modes and agent scripts that set a profile, each with its source (your config, your script, a project file or a project script), and sets the profile of [triggered GitHub workflows](#triggered-github-workflows). For an agent on a [remote machine](/guide/remote-machines), the app passes this computer's default and hosts; scripts and schedules the machine's server starts on its own use that machine's settings file.
 
@@ -39,6 +39,17 @@ Which one for which mode:
 | Needs Docker, a local database or a push over SSH                    | `none`     |
 
 In `offline` the agent cannot fetch, push, call `gh` or download a package.
+
+## Agents that start agents
+
+A sandboxed agent can use poimen's tools, with limits the poimen server enforces:
+
+- It reads as before: spaces, terminals, runs and what a terminal shows.
+- What it starts (`start_agent`, `start_shell`) runs in a sandbox at least as strict as its own, in its own worktree or in a new worktree poimen makes for it in the same repository. An existing worktree of yours, another repository or an agent of another harness is refused: start those yourself.
+- It can prompt, type into and stop only what it started this way. It cannot reach your other terminals and agents, and poimen does not ask you about it.
+- It cannot change settings, answer poimen's questions or make a space for another project.
+
+An agent that was started before an update to this version keeps its old access until it ends. Restart sandboxed agents after the update.
 
 ## Triggered GitHub workflows
 
@@ -85,8 +96,10 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 - **Package caches**: the agent can change them, and your builds outside the sandbox use the same caches.
 - **Docker**: its socket is hidden, so containers do not work in a profile.
 - **ssh-agent**: its socket is hidden and `~/.ssh` is not readable, so git over SSH does not work. Use HTTPS remotes.
+- **Git in the app**: in a worktree a sandboxed agent worked in, git calls of poimen run no hooks, also not for a commit from the Changes tab. In your other checkouts of that repository, only a commit and a push from poimen run them. A repository the agent created itself shows no branch and no changes in poimen; clone it to a folder of your own to work with it. Changes inside a submodule are not shown, and fetch, pull and push leave submodules out. When an agent added a file to the git directory that does not belong there, poimen removes it once the agent ended and says so in the events of the run and in the terminal.
+- **Cleaning up**: poimen does not run the `teardown` of the project or the `cleanup` command of a task mode for a worktree a sandboxed agent worked in, because the agent could change the files they use. The worktree stays and says why: run the command yourself, then remove the worktree. For a [multi-repo task](/guide/multi-repo) the dialog offers to remove it without the teardown. poimen also makes no worktree through a link such an agent could have made, for example a `.worktrees` folder that is a link in a checkout it works in.
 - **Commit signing**: not solved yet. The agent cannot reach a signing agent such as `op-ssh-sign`.
-- **Other sockets on Linux**: apart from the hidden ones, local Unix sockets stay reachable, because poimen needs its own.
+- **Other sockets on Linux**: Docker, Podman, the SSH agent, the session bus (D-Bus), systemd, tmux, X11 and the sockets of poimen are hidden; other local Unix sockets stay reachable. Without the session bus, programs inside cannot read the desktop keyring: if `gh` keeps its token there, it is not signed in inside a sandbox.
 - **1Password inside**: `op` and the 1Password SSH agent are not reachable from the sandbox. To give an agent a secret, name it in [Secrets from 1Password](#secrets-from-1password).
 - **Plugins**: they have their own sandbox, which this setting does not change.
 

@@ -85,7 +85,9 @@ impl Shared {
         cwd: &str,
         (cols, rows): (u16, u16),
         env: &BTreeMap<String, String>,
+        access: Option<&sandbox::Access>,
     ) -> Result<host::Connected, String> {
+        let sandbox_socket = access.map(|a| sandbox::socket_of(&self.socket, &a.key));
         let term = std::env::var("TERM").ok();
         let events_dir = lock(&self.events_dir).clone();
         host::connect(
@@ -94,6 +96,7 @@ impl Shared {
                 terminal_id,
                 log: &log::path(&self.state_file),
                 socket: &self.socket,
+                child_socket: sandbox_socket.as_deref().unwrap_or(&self.socket),
                 command,
                 cwd,
                 cols,
@@ -110,9 +113,14 @@ impl Shared {
 
 /// `terminal.create`: the terminal gets a tab of its own at the end of its space (named like
 /// the terminal), so callers that know nothing of tabs keep working.
-pub(crate) fn terminal_create(shared: &Arc<Shared>, p: TerminalCreate) -> ApiResult {
+pub(crate) fn terminal_create(
+    shared: &Arc<Shared>,
+    p: TerminalCreate,
+    wrapped: Option<&sandbox::Wrapped>,
+) -> ApiResult {
     let worktree = p.worker_worktree.clone();
-    let (mut inner, terminal) = start_terminal(shared, lock(&shared.inner), p, None, |_| Ok(()))?;
+    let (mut inner, terminal) =
+        start_terminal(shared, lock(&shared.inner), p, wrapped, |_| Ok(()))?;
     let events = inner.layout.add_tab(
         &terminal.space_id,
         shared.new_id("tab"),
@@ -172,8 +180,9 @@ pub(crate) fn start_terminal<'a>(
     drop(inner);
 
     let argv = wrapped.map_or(command.as_slice(), |w| &w.argv);
+    let access = wrapped.and_then(|w| w.access.as_ref());
     let connected = shared
-        .connect_host(&id, argv, &cwd, (cols, rows), &env)
+        .connect_host(&id, argv, &cwd, (cols, rows), &env, access)
         .map_err(|e| (ErrorCode::SpawnFailed, e))?;
 
     let mut inner = lock(&shared.inner);
@@ -232,6 +241,8 @@ pub(crate) fn start_terminal<'a>(
         records: records::Records::default(),
         tokens: Vec::new(),
         sandboxed: wrapped.is_some(),
+        access: access.cloned(),
+        boxed_by: wrapped.and_then(|w| w.boxed_by.clone()),
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,

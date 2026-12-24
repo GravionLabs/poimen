@@ -8,6 +8,7 @@ use crate::harness::Harness;
 use crate::sandbox_profile::{self, Profile};
 use crate::task_reach;
 use crate::tasks::{Cmd, TaskModes, TaskVars, expand_mode, shell_quote};
+use crate::typed_line::Shell;
 use crate::worktree::Issue;
 use serde::Serialize;
 
@@ -45,15 +46,25 @@ pub fn space_label(nr: u64, title: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// The plan of `issue` for the mode named `mode`; `repo` is the repository directory name and
-/// `dir` the directory the task is started from. When `dir` is in a multi-repo task folder, the
-/// first prompt names the task's repositories (`{repos}`, ADR 0029); elsewhere `{repos}` is empty.
+/// Where a task is started.
+#[derive(Debug, Clone, Copy)]
+pub struct Place<'a> {
+    /// The directory the task is started from.
+    pub dir: &'a Path,
+    /// The name of the repository's directory.
+    pub repo: &'a str,
+    /// The shell the command is typed into, on the machine the task runs on.
+    pub shell: Shell,
+}
+
+/// The plan of `issue` for the mode named `mode`. When `place.dir` is in a multi-repo task folder,
+/// the first prompt names the task's repositories (`{repos}`, ADR 0029); elsewhere `{repos}` is
+/// empty.
 pub fn plan(
     modes: &TaskModes,
     harnesses: &[Harness],
     sandbox: &sandbox_profile::Settings,
-    dir: &Path,
-    repo: &str,
+    place: Place<'_>,
     issue: &Issue,
     mode: &str,
 ) -> Result<Plan, String> {
@@ -62,11 +73,11 @@ pub fn plan(
         .iter()
         .find(|m| m.name == mode)
         .ok_or_else(|| format!("unknown task mode {mode:?}"))?;
-    let mut vars = TaskVars::new(issue.nr, &issue.title, &issue.url, repo);
-    vars.repos = task_reach::repos_of(dir);
-    let expanded = expand_mode(found, &modes.worktree_dir, vars, harnesses)?;
+    let mut vars = TaskVars::new(issue.nr, &issue.title, &issue.url, place.repo);
+    vars.repos = task_reach::repos_of(place.dir);
+    let expanded = expand_mode(found, &modes.worktree_dir, vars, harnesses, place.shell)?;
     let profile = sandbox_profile::resolve(sandbox.profile, found.sandbox, found.project_sandbox);
-    let line = expanded.command.line();
+    let line = expanded.command.line(place.shell);
     let command = match (&expanded.command, profile) {
         (_, Profile::None) => line,
         (cmd, _) => {
@@ -103,6 +114,7 @@ fn program_of(argv: &[String]) -> Option<String> {
 mod tests {
     use super::*;
     use crate::harness::default_harnesses;
+    use crate::tasks::CommandSpec;
 
     fn issue(title: &str) -> Issue {
         Issue {
@@ -112,14 +124,46 @@ mod tests {
         }
     }
 
+    fn at(dir: &str, shell: Shell) -> Place<'_> {
+        Place {
+            dir: Path::new(dir),
+            repo: "app",
+            shell,
+        }
+    }
+
+    /// The command of a mode with a shell line, for the shell of the machine it runs on.
+    #[test]
+    fn the_command_is_quoted_for_the_shell_of_the_target_not_of_this_system() {
+        let mut modes = TaskModes::default();
+        let command = |modes: &TaskModes, shell| {
+            let place = at("/nonexistent/app", shell);
+            let issue = issue(r"it's a\b");
+            let harnesses = default_harnesses();
+            let sandbox = Default::default();
+            plan(modes, &harnesses, &sandbox, place, &issue, "agent")
+                .unwrap()
+                .command
+        };
+        for shell in [Shell::Posix, Shell::PowerShell] {
+            let line = command(&modes, shell);
+            let quoted = shell.quoted(r"it's a\b");
+            assert!(line.contains(&quoted[1..quoted.len() - 1]), "{line}");
+        }
+        modes.modes[0].command = Some(CommandSpec::Shell("run {title}".into()));
+        let posix = command(&modes, Shell::Posix);
+        assert_eq!(posix, r#"run 'it'"'"'s a'\\'b'"#);
+        let powershell = command(&modes, Shell::PowerShell);
+        assert_eq!(powershell, r"run 'it''s a\b'");
+    }
+
     #[test]
     fn the_default_agent_mode_runs_claude_with_the_quoted_prompt_in_a_worktree() {
         let plan = plan(
             &TaskModes::default(),
             &default_harnesses(),
             &Default::default(),
-            Path::new("/nonexistent/app"),
-            "app",
+            at("/nonexistent/app", Shell::Posix),
             &issue("feat: Add picker"),
             "agent",
         )
@@ -166,8 +210,11 @@ mod tests {
                 &TaskModes::default(),
                 &default_harnesses(),
                 &Default::default(),
-                dir,
-                "api",
+                Place {
+                    dir,
+                    repo: "api",
+                    shell: Shell::Posix,
+                },
                 &issue("feat: Add picker"),
                 "agent",
             )
@@ -200,8 +247,7 @@ mod tests {
                 modes,
                 &default_harnesses(),
                 &settings,
-                Path::new("/nonexistent/app"),
-                "app",
+                at("/nonexistent/app", Shell::Posix),
                 &issue("x"),
                 "agent",
             )
@@ -229,8 +275,7 @@ mod tests {
             &TaskModes::default(),
             &default_harnesses(),
             &Default::default(),
-            Path::new("/nonexistent/app"),
-            "app",
+            at("/nonexistent/app", Shell::Posix),
             &issue("x"),
             "nope",
         )

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use poimen_client::agent::{self, Authorized, WriteAsk};
+use poimen_client::protocol::sandbox::SandboxWish;
 use poimen_client::protocol::{
     AgentGrantAddWorktreeSpace, AgentWorktreeRegister, AgentWriteAction, AgentWriteNotice,
     SplitDirection, TabSplit, TerminalCreate, WorktreeStartMode,
@@ -21,7 +22,7 @@ use super::worktree::{
 use super::{
     Env, Fail, agent_error, announce, authorize_as, harnesses_of, report, server_error, text_arg,
 };
-use super::{limit_gate, start_cwd};
+use super::{limit_gate, ready, start_cwd};
 
 /// How long `start_agent` waits for the agent's first report.
 const START_WAIT: Duration = Duration::from_secs(30);
@@ -135,6 +136,8 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
         .as_ref()
         .and_then(|_| spaces.iter().find(|s| s.id == space_id))
         .map(|s| s.cwd.clone());
+    // What a sandboxed agent starts runs in a sandbox the server makes, not in a line it types.
+    let caller = caller_profile(client, env);
     let (space_id, made) = match &worktree {
         Some(spec) => {
             let source = spaces
@@ -149,7 +152,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
                 env,
                 &source.cwd,
                 spec,
-                new_space,
+                (new_space, caller != Profile::None),
                 |path, created| {
                     let free = match &allowed {
                         _ if created => true,
@@ -192,7 +195,14 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     let in_place = made.as_ref().filter(|m| m.space.is_none());
     let name = text_arg(args, "name").unwrap_or(id).to_owned();
     let started_by = env.terminal_id.map(str::to_owned);
-    let anchor = in_place.and_then(|m| running_in(client, &space_id, &m.path));
+    let under = sandbox_of(env, worktree.as_ref(), repository.as_deref());
+    let boxed = (caller != Profile::None).then(|| SandboxWish {
+        profile: under.profile.max(caller).name().to_owned(),
+        harness: Some(sandbox_profile::harness_name(&argv[0]).to_owned()),
+    });
+    let anchor = in_place
+        .filter(|_| boxed.is_none())
+        .and_then(|m| running_in(client, &space_id, &m.path));
     let terminal = match (anchor, in_place) {
         (Some(anchor), Some(m)) => client
             .split(&TabSplit {
@@ -211,6 +221,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             name: Some(name),
             started_by,
             worker_worktree: made.as_ref().map(WorktreeSpace::worker),
+            sandbox: boxed.clone(),
             ..Default::default()
         }),
     }
@@ -241,7 +252,13 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     }
     // In a multi-repo task the agent gets the task's worktrees outside its cwd (ADR 0029).
     let reach = task_reach::reach_of(Path::new(&terminal.cwd));
-    let under = sandbox_line(client, env, &argv, worktree.as_ref(), repository.as_deref());
+    let under = match boxed {
+        Some(_) => {
+            ready::wait_ready(client, &terminal.id);
+            String::new()
+        }
+        None => sandbox_profile::line_prefix(under.profile, &argv[0], &under.hosts),
+    };
     let started = prompt
         .map(|p| report::dispatched(client, &terminal.id, p, "\n\n"))
         .transpose()
@@ -321,15 +338,13 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     }
 }
 
-/// The `sandbox-run` line of the start (ADR 0044): the settings' default or the mode of the
-/// worktree's issue, never looser than the caller's own sandbox.
-fn sandbox_line(
-    client: &Client,
+/// The sandbox of the start (ADR 0044): the settings' default or the mode of the worktree's
+/// issue.
+fn sandbox_of(
     env: &Env,
-    argv: &[String],
     worktree: Option<&WorktreeSpec>,
     repository: Option<&str>,
-) -> String {
+) -> sandbox_profile::Settings {
     let settings = sandbox_profile::settings_of_home(env.home.as_deref());
     let mode = match (worktree, repository) {
         (Some(WorktreeSpec::Issue { mode, .. }), Some(dir)) => {
@@ -339,21 +354,22 @@ fn sandbox_line(
         _ => None,
     };
     let own = mode.as_ref().and_then(|m| m.sandbox);
-    let profile = sandbox_profile::resolve(
-        settings.profile,
-        own,
-        mode.as_ref().and_then(|m| m.project_sandbox),
-    );
-    let caller = env
-        .terminal_id
-        .and_then(|caller| {
-            let terminals = client.list_terminals(None).ok()?;
-            terminals.into_iter().find(|t| t.id == caller)?.sandbox
-        })
-        .and_then(|name| Profile::parse(&name))
-        .unwrap_or_default();
-    let program = argv.first().map_or("", String::as_str);
-    sandbox_profile::line_prefix(profile.max(caller), program, &settings.hosts)
+    let project = mode.as_ref().and_then(|m| m.project_sandbox);
+    sandbox_profile::Settings {
+        profile: sandbox_profile::resolve(settings.profile, own, project),
+        ..settings
+    }
+}
+
+/// The profile the calling agent runs under.
+fn caller_profile(client: &Client, env: &Env) -> Profile {
+    let of = |id: &str| {
+        let terminals = client.list_terminals(None).ok()?;
+        terminals.into_iter().find(|t| t.id == id)?.sandbox
+    };
+    let name = env.terminal_id.and_then(of);
+    name.and_then(|name| Profile::parse(&name))
+        .unwrap_or_default()
 }
 
 /// Adds the space made for a covered worktree start to the grant that covered it; when the server

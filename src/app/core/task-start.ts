@@ -295,6 +295,8 @@ export class TaskStarter {
         repoDir: dir,
         issue,
         mode: choice.mode,
+        // Its shell reads the command.
+        ...(choice.machine ? { machine: choice.machine } : {}),
       });
     } catch (err) {
       return this.fail("mode", err);
