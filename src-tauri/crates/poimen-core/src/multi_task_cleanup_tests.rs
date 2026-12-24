@@ -595,3 +595,38 @@ fn trust_at_another_spelling_of_the_clone_path_runs_the_teardown() {
     assert!(report.removed, "{report:?}");
     assert_eq!(*runner.ran.borrow(), [task.wt(0), task.wt(1)]);
 }
+
+/// Native Windows has no sandbox, so no such record.
+#[cfg(unix)]
+#[test]
+fn the_teardown_where_a_sandboxed_agent_wrote_is_skipped_after_a_confirmation() {
+    use crate::sandbox_roots::{Roots, record, with_dir};
+    let text = r#"{"teardown":"make down"}"#;
+    let task = Task::new(Some(text));
+    let settings = task.folder.with_file_name("settings");
+    let roots = Roots {
+        common: Vec::new(),
+        write: vec![task.wt(0)],
+    };
+    record(&settings, &task.wt(0), roots, Vec::new()).unwrap();
+    let (runner, spaces, trusted) = (Runner::default(), task.space(), task.trust(text));
+    let clean = |skip_teardown| {
+        let confirmed = Confirmed {
+            skip_teardown,
+            ..Confirmed::default()
+        };
+        with_dir(&settings, || {
+            task.cleanup_with(&all_merged, &trusted, &spaces, confirmed, &runner)
+        })
+    };
+    let report = clean(false);
+    let states: Vec<_> = report.plan.repos.iter().map(|r| r.teardown).collect();
+    assert_eq!(states, ["sandboxed", "run"]);
+    let reason = report.reason.unwrap();
+    assert!(reason.contains("a sandboxed agent"), "{reason}");
+    task.assert_intact();
+    assert!(runner.ran.borrow().is_empty());
+    let report = clean(true);
+    assert!(report.removed, "{report:?}");
+    assert_eq!(runner.ran.borrow().len(), 1);
+}

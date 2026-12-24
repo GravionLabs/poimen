@@ -86,7 +86,7 @@ impl Shared {
         self.home
             .as_deref()
             .and_then(|home| std::fs::read_to_string(config_path(home)).ok())
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|text| poimen_core::jsonc::from_str::<serde_json::Value>(&text).ok())
             .is_some_and(|root| keep_awake(&root).unwrap_or(false))
     }
 

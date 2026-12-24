@@ -313,8 +313,7 @@ fn write(
         made.file(path, content)?;
     }
     made.repository = Some(target.join(".git"));
-    let out = crate::gui_path::command(git)
-        .args(["init", "--quiet"])
+    let out = crate::git_command::git_outside(git, &["init", "--quiet"])
         .current_dir(target)
         // Either would initialize another repository than the one in `target`.
         .env_remove("GIT_DIR")

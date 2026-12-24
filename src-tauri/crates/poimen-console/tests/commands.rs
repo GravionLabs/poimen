@@ -453,3 +453,19 @@ fn skills_uninstall_removes_only_unchanged_stubs() {
     let o = skills_in(home.path(), &["install", "--agent", "nope"]);
     assert_eq!(o.status.code(), Some(2));
 }
+
+#[test]
+fn machines_reads_a_commented_config_file() {
+    let home = tempfile::TempDir::new().unwrap();
+    let config = poimen_core::settings::config_path(home.path());
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "{\n  // mine\n  \"theme\": /* t */ \"dark\"\n}\n").unwrap();
+    let o = poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+        .args(["machines", "--json"])
+        .env("HOME", home.path())
+        .env_remove("POIMEN_SOCKET")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "[]");
+}

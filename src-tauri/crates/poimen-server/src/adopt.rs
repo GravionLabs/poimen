@@ -89,6 +89,7 @@ pub(super) fn adopt_terminals(
     // Now that it is known which terminals still run (#2217).
     crate::scripts::restored(shared, inner);
     shared.restore_sandboxes(inner);
+    shared.restore_access(inner);
 }
 
 /// The entry of a terminal whose host is gone but whose history log holds something (#1195):
@@ -160,6 +161,8 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
         records: records::Records::default(),
         tokens: Vec::new(),
         sandboxed: t.sandboxed,
+        access: None,
+        boxed_by: t.boxed_by.clone(),
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
@@ -290,6 +293,8 @@ fn adopted(
         records,
         tokens,
         sandboxed: t.sandboxed,
+        access: t.access,
+        boxed_by: t.boxed_by,
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,

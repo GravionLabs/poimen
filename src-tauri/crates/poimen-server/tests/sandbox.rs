@@ -88,17 +88,34 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
     }
     let (base, home, repo) = dirs();
     // A socket path is short, and outside what the profile writes.
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/dev/shm".into());
-    let run_dir = tempfile::tempdir_in(runtime).unwrap();
-    let socket = run_dir.path().join("s");
-    let listener = UnixListener::bind(&socket).unwrap();
-    thread::spawn(move || {
-        for conn in listener.incoming() {
-            let _ = conn.unwrap().write_all(b"pong\n");
-        }
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let runtime = runtime.unwrap_or_else(|| match cfg!(target_os = "linux") {
+        true => "/dev/shm".into(),
+        false => std::env::temp_dir(),
     });
+    let run_dir = tempfile::tempdir_in(runtime).unwrap();
+    let serve = |path: PathBuf, says: &'static [u8]| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(&path).unwrap();
+        thread::spawn(move || {
+            for conn in listener.incoming() {
+                let _ = conn.unwrap().write_all(says);
+            }
+        });
+        path
+    };
+    let socket = serve(run_dir.path().join("box/b1/s"), b"pong\n");
+    // The server's own, a terminal's and another sandbox's.
+    for other in ["server.sock", "hosts/t1", "box/b2/s"] {
+        serve(run_dir.path().join(other), b"open\n");
+    }
 
-    let script = r#"echo in > inside; echo out > "$HOME/outside"; socat -u "UNIX-CONNECT:$2" -; printf 'arg=%s\n' "$1""#;
+    let script = r#"echo in > inside; echo out > "$HOME/outside"; read_socket() { if command -v socat >/dev/null; then socat -u "UNIX-CONNECT:$1" -; else nc -U "$1" </dev/null; fi; }
+        read_socket "$2"
+        dir=${2%/box/b1/s}
+        for other in server.sock hosts/t1 box/b2/s; do read_socket "$dir/$other" 2>/dev/null; done
+        rm -f "$dir/server.sock" 2>/dev/null; echo x > "$dir/planted" 2>/dev/null
+        printf 'arg=%s\n' "$1""#;
     let odd = "a 'b' \"c\" $HOME\nd";
     let argv = ["sh", "-c", script, "sh", odd, socket.to_str().unwrap()].map(str::to_owned);
     let env = BTreeMap::new();
@@ -111,7 +128,9 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
             cwd: &repo,
             env: &env,
             harness: "claude",
-            socket: &socket,
+            socket: Some(&socket),
+            server_dir: Some(run_dir.path()),
+            root: None,
             events_dir: None,
             write: &[],
             denials: None,
@@ -123,7 +142,84 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
     let (stdout, stderr) = run(&wrapped, &wrapped.env, &home, &repo, &[]);
     assert_eq!(stdout, format!("pong\narg={odd}\n"), "{stderr}");
     assert!(repo.join("inside").is_file(), "{stderr}");
+    assert!(run_dir.path().join("server.sock").exists());
+    assert!(!run_dir.path().join("planted").exists());
     assert!(!home.join("outside").exists(), "{stderr}");
+}
+
+/// An agent commits in a linked worktree, adds a worktree and a submodule of its own, and cannot
+/// point the repository to another configuration.
+#[test]
+fn a_linked_worktree_commits_and_keeps_its_configuration() {
+    if missing(&[]).is_some() {
+        return;
+    }
+    let (base, home, repo) = dirs();
+    let base = base.path().canonicalize().unwrap();
+    let git = |args: &[&str]| {
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let out = gui_path::command("git")
+            .args(id)
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    };
+    git(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    git(&["worktree", "add", "-q", "-b", "wt", "../wt"]);
+    let worktree = base.join("wt");
+    let script = r#"
+        export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@e GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@e
+        echo x > file && git add file && git commit -q -m inside && echo committed
+        git worktree add -q -b own ./own && git -C own commit -q --allow-empty -m own && echo worktree
+        git init -q lib && git -C lib commit -q --allow-empty -m lib &&
+            git -c protocol.file.allow=always submodule --quiet add ./lib sub 2>/dev/null
+        test -d lib/.git && echo repository
+        common=$(git rev-parse --path-format=absolute --git-common-dir)
+        for file in .git "$common/config" "$common/worktrees/wt/commondir" "$common/worktrees/wt/gitdir" \
+            "$common/worktrees/wt/config.worktree"; do
+            (echo planted > "$file") 2>/dev/null && echo "wrote $file"
+        done
+        mv "$common/worktrees/wt" "$common/worktrees/old" 2>/dev/null && echo moved
+        true
+    "#;
+    let argv = ["sh", "-c", script].map(str::to_owned);
+    let wrapped = sandbox::wrap(
+        &engine(&base, &home),
+        &SandboxStart {
+            profile: Profile::Worktree,
+            id: "it",
+            argv: &argv,
+            cwd: &worktree,
+            env: &BTreeMap::new(),
+            harness: "claude",
+            socket: None,
+            server_dir: None,
+            root: None,
+            events_dir: None,
+            write: &[],
+            denials: None,
+            hosts: &[],
+            secrets: &[],
+        },
+    )
+    .unwrap();
+    let (stdout, stderr) = run(&wrapped, &wrapped.env, &home, &worktree, &[]);
+    assert_eq!(stdout, "committed\nworktree\nrepository\n", "{stderr}");
+    // The agent's worktree and commits are read outside, the repository it made is not.
+    poimen_core::sandbox_roots::with_dir(&base.join("settings"), || {
+        let head = |dir: &str| {
+            poimen_core::git::run_bytes(
+                &worktree.join(dir).to_string_lossy(),
+                &["log", "-1", "--format=%s"],
+            )
+        };
+        assert_eq!(head("").unwrap(), b"inside\n");
+        assert_eq!(head("own").unwrap(), b"own\n");
+        assert!(head("lib").is_err());
+    });
 }
 
 /// `openssl s_server`, ended when dropped.
@@ -237,7 +333,9 @@ fn a_secrets_host_passes_the_terminating_proxy_and_another_host_is_tunnelled() {
             cwd: &repo,
             env: &env,
             harness: "none",
-            socket: Path::new("/nonexistent/poimen.sock"),
+            socket: None,
+            server_dir: None,
+            root: None,
             events_dir: None,
             write: &[],
             denials: None,
@@ -383,7 +481,9 @@ fn a_secret_is_injected_for_its_host_only_and_the_command_sees_the_placeholder()
             cwd: &repo,
             env: &env,
             harness: "none",
-            socket: Path::new("/nonexistent/poimen.sock"),
+            socket: None,
+            server_dir: None,
+            root: None,
             events_dir: None,
             write: &[],
             denials: None,
@@ -462,7 +562,7 @@ fn sandbox_run(
         .env("HOME", home)
         .env("PATH", path)
         .env("POIMEN_STATE_DIR", base.join("state"))
-        .env("POIMEN_SOCKET", base.join("poimen.sock"))
+        .env("POIMEN_SOCKET", base.join("run/poimen.sock"))
         .env("AGENT_EVENTS_DIR", base.join("events"))
         // Never this machine's server or an outer sandbox.
         .env_remove(poimen_protocol::ENV_TERMINAL_ID)
@@ -587,4 +687,43 @@ fn sandbox_run_in_wsl_reads_with_op_exe_and_names_it_when_it_fails() {
         "{}",
         out.stdout
     );
+}
+
+/// An agent works in the main checkout.
+#[test]
+fn the_git_directories_of_a_checkout_stay_in_place_and_as_they_were() {
+    if missing(&[]).is_some() {
+        return;
+    }
+    let (base, home, repo) = dirs();
+    let git = |args: &[&str]| {
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let git = gui_path::command("git")
+            .args(id)
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&repo)
+            .status();
+        assert!(git.unwrap().success(), "git {args:?}");
+    };
+    git(&["init", "-q", "vendor/lib"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    git(&["worktree", "add", "-q", "-b", "wt", "../wt"]);
+    let command = r#"
+        echo x > made && echo wrote
+        for dir in .git vendor vendor/lib vendor/lib/.git .git/worktrees .git/worktrees/wt; do
+            mv "$dir" moved 2>/dev/null && echo "moved $dir" && mv moved "$dir"
+        done
+        for dir in .git vendor/lib/.git; do echo ../../evil > "$dir/commondir"; done 2>/dev/null
+        true
+    "#;
+    let cli = ("op", None);
+    let out = sandbox_run(base.path(), &home, &repo, cli, "op://v/i/f", command);
+    assert_eq!(out.stdout, "wrote\n", "{}", out.stderr);
+    for dir in [".git", "vendor/lib/.git"] {
+        assert!(!repo.join(dir).join("commondir").exists(), "{dir}");
+    }
+    let reported = out.stderr.contains("which a sandboxed process had added");
+    assert_eq!(reported, cfg!(target_os = "linux"), "{}", out.stderr);
+    git(&["status", "--porcelain"]);
 }

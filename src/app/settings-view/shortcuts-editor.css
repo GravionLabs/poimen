@@ -22,3 +22,8 @@
   flex: 1;
   min-width: 0;
 }
+
+/* A narrow view: the action on its own line, the keys and buttons below. */
+:host-context(.settings-narrow) .shortcut-title {
+  flex-basis: 100%;
+}

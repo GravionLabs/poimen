@@ -91,3 +91,24 @@ pub(crate) fn terminal_clear_tokens(shared: &Shared, p: TerminalClearTokens) -> 
     }
     Ok(json!({ "cleared": cleared }))
 }
+
+impl Shared {
+    /// Expires the tokens whose TTL is up and tells the subscribers.
+    pub(crate) fn expire_tokens(&self) {
+        let now = Instant::now();
+        let mut inner = lock(&self.inner);
+        let mut changed = false;
+        for entry in &mut inner.terminals {
+            if entry.expire_tokens(now) {
+                changed = true;
+                self.publish(Event::TerminalTokensChanged {
+                    terminal_id: entry.info.id.clone(),
+                    tokens: entry.info.tokens.clone(),
+                });
+            }
+        }
+        if changed {
+            self.persist(&inner);
+        }
+    }
+}

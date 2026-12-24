@@ -537,7 +537,7 @@ impl Backend for PoimenBackend {
     }
 
     fn send_input(&self, terminal_id: &str, text_: &str) -> Result<(), String> {
-        self.send_text(terminal_id, &format!("{text_}\r"))
+        self.send_text(terminal_id, &poimen_core::typed_line::typed(text_))
     }
     fn send_text(&self, terminal_id: &str, text_: &str) -> Result<(), String> {
         self.client.input(terminal_id, text_).map_err(text)

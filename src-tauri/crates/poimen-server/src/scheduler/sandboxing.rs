@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use poimen_core::agent_events::shared_dir_here;
 use poimen_core::sandbox_profile;
+use poimen_core::sandbox_roots;
 use poimen_core::schedules::{Schedules, is_workflow};
 use poimen_protocol::TerminalStatus;
 
@@ -55,7 +56,8 @@ impl Sandboxes {
         if let Some(spec) = wrapped.denials {
             dir.clone_into(&mut self.dir);
             persist(dir, terminal_id, &spec);
-            let feed = DenialFeed::new(spec, terminal_id);
+            let mut feed = DenialFeed::new(spec, terminal_id);
+            feed.removed(&wrapped.removed);
             self.feeds.insert(terminal_id.to_owned(), feed);
         }
     }
@@ -160,7 +162,7 @@ impl Shared {
     /// is the run's event file, which the sandboxed process cannot remove itself. A profile that
     /// is not available gives a command that says why: the agent does not start.
     pub(super) fn sandboxed(
-        &self,
+        self: &Arc<Self>,
         due: &ScriptDue,
         command: &[String],
         search_path: &str,
@@ -207,7 +209,7 @@ impl Shared {
     /// `command` wrapped for `profile`; where the profile is not available, a command that says
     /// why.
     pub(super) fn wrap_run(
-        &self,
+        self: &Arc<Self>,
         profile: Profile,
         command: &[String],
         search_path: &str,
@@ -219,14 +221,21 @@ impl Shared {
         let env = BTreeMap::from([("PATH".to_owned(), search_path.to_owned())]);
         let id = self.new_id("sandbox");
         let denials = self.sandbox_dir().join(format!("{id}.denials"));
+        let root = sandbox::root_of(Path::new(run.cwd));
+        let access = match self.open_access(profile, run.harness, &root) {
+            Ok(access) => access,
+            Err(e) => return self.refused(profile, &format!("no socket: {e}"), run),
+        };
         let start = SandboxStart {
             profile,
+            root: Some(&root),
             id: &id,
             argv: command,
             cwd: Path::new(run.cwd),
             env: &env,
             harness: run.harness,
-            socket: &self.socket,
+            socket: Some(&sandbox::socket_of(&self.socket, &access.key)),
+            server_dir: self.socket.parent(),
             events_dir: events_dir.as_deref(),
             write: locks.as_slice(),
             hosts: run.hosts,
@@ -238,8 +247,12 @@ impl Shared {
             .unwrap_or_else(|| Arc::new(SrtEngine::system(self.home.clone(), self.sandbox_dir())));
         let mut wrapped = match sandbox::wrap(engine.as_ref(), &start) {
             Ok(wrapped) => wrapped,
-            Err(reason) => return self.refused(profile, &reason, run),
+            Err(reason) => {
+                self.close_access(Some(&access));
+                return self.refused(profile, &reason, run);
+            }
         };
+        wrapped.access = Some(access);
         wrapped.denials = Some(DenialSpec {
             profile: profile.name().to_owned(),
             cwd: PathBuf::from(run.cwd),
@@ -247,6 +260,7 @@ impl Shared {
             events_dir: events_dir.clone(),
             file: denials,
             read: 0,
+            added: std::mem::take(&mut wrapped.added),
         });
         wrapped.files.extend(run.event.map(Path::to_owned));
         wrapped
@@ -255,8 +269,17 @@ impl Shared {
 
 impl Shared {
     /// Where the files of sandboxed starts go; no sandboxed process writes there.
-    pub(super) fn sandbox_dir(&self) -> PathBuf {
+    pub(crate) fn sandbox_dir(&self) -> PathBuf {
         self.state_file.with_file_name("sandbox")
+    }
+
+    /// The run `wrapped` was made for did not start.
+    pub(super) fn drop_wrapped(&self, wrapped: Option<&Wrapped>) {
+        let Some(wrapped) = wrapped else { return };
+        self.close_access(wrapped.access.as_ref());
+        for file in &wrapped.files {
+            let _ = std::fs::remove_file(file);
+        }
     }
 
     /// After a restart: reads the denials of the sandboxed terminals that still run.
@@ -267,6 +290,14 @@ impl Shared {
             .collect();
         let dir = self.sandbox_dir();
         inner.schedules.sandboxes.restore(&dir, &running);
+        match sandbox_roots::remove_added(&dir) {
+            Ok(files) => {
+                for file in files {
+                    self.log("sandbox", &sandbox::removed_text(&file));
+                }
+            }
+            Err(e) => self.log("sandbox", &format!("the records cannot be read: {e}")),
+        }
     }
 
     /// One turn of reading the denials of the sandboxed processes.
@@ -303,6 +334,7 @@ mod tests {
             events_dir: None,
             file: dir.join(name),
             read: 7,
+            added: Vec::new(),
         };
         for id in ["t1", "t2"] {
             std::fs::write(dir.join(id), "").unwrap();

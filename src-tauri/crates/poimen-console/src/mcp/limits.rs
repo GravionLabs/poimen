@@ -95,7 +95,7 @@ fn read(client: &Client) -> Result<LimitsSnapshot, String> {
 fn known(home: Option<&Path>, snapshot: &LimitsSnapshot) -> Vec<(String, String)> {
     let root = home
         .and_then(|h| std::fs::read_to_string(settings::config_path(h)).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
+        .and_then(|text| poimen_core::jsonc::from_str(&text).ok())
         .unwrap_or(Value::Null);
     let mut out = vec![(CLAUDE_AGENT.to_owned(), DEFAULT_ACCOUNT.to_owned())];
     let configured = accounts::from_root(&root, &mut Vec::new())

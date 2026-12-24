@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::finished_worktree::{Check, Removable, local_state, remove, tracking_head};
 use crate::multi_task::{TASK_FILE, TaskRepo};
 use crate::project::{self, ProcessRunner, TeardownPlan};
+use crate::sandbox_roots::could_write;
 use crate::trust::{Gate, Sources, gate};
 use crate::worktree::{Spaces, canonical, main_worktree, spaces_in};
 
@@ -32,7 +33,8 @@ pub struct RepoState {
     pub merge_error: Option<String>,
     /// Commits on no remote branch: removing the worktree needs a confirmation, the branch stays.
     pub unpushed: u64,
-    /// `none`, `run` or `untrusted` (the project file has a teardown and is not trusted).
+    /// `none`, `run`, `untrusted` (the project file has a teardown and is not trusted) or
+    /// `sandboxed` (a sandboxed agent could change the files it uses).
     pub teardown: &'static str,
     /// The worktree is gone already: nothing to remove.
     pub gone: bool,
@@ -63,7 +65,7 @@ pub struct Confirmed {
     /// Remove a worktree with commits on no remote branch (its branch stays).
     #[serde(default)]
     pub unpushed: bool,
-    /// Remove a worktree whose untrusted teardown cannot run.
+    /// Remove a worktree whose teardown does not run (`untrusted`, `sandboxed`).
     #[serde(default)]
     pub skip_teardown: bool,
 }
@@ -91,6 +93,11 @@ impl Plan {
         }
         if !confirmed.skip_teardown && live().any(|r| r.teardown == "untrusted") {
             return Some("a teardown cannot run: its project file is not trusted".into());
+        }
+        if !confirmed.skip_teardown && live().any(|r| r.teardown == "sandboxed") {
+            return Some(
+                "a teardown does not run: a sandboxed agent could change the files it uses".into(),
+            );
         }
         None
     }
@@ -224,6 +231,7 @@ fn repo_state(
         }
     }
     state.teardown = match teardown_plan(path, trusted) {
+        Ok(TeardownPlan::Run(_)) if could_write(path) => "sandboxed",
         Ok(TeardownPlan::Run(_)) => "run",
         Ok(TeardownPlan::Untrusted) => "untrusted",
         Ok(TeardownPlan::None) => "none",
@@ -321,7 +329,9 @@ pub fn cleanup(
         .filter(|r| Path::new(&r.path).exists())
         .collect();
     for r in &live {
-        if let Ok(TeardownPlan::Run(command)) = teardown_plan(Path::new(&r.path), trusted) {
+        if let Ok(TeardownPlan::Run(command)) = teardown_plan(Path::new(&r.path), trusted)
+            && !could_write(Path::new(&r.path))
+        {
             let failed = match project::run_teardown(runner, &command, Path::new(&r.path)) {
                 Ok(result) if result.success() => None,
                 Ok(result) => Some(result.failure_text()),

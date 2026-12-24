@@ -270,7 +270,7 @@ fn configured(home: Option<&Path>) -> Option<Schedules> {
         None => Value::Null,
         Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
         Some(Err(_)) => return None,
-        Some(Ok(text)) => serde_json::from_str::<Value>(&text)
+        Some(Ok(text)) => poimen_core::jsonc::from_str::<Value>(&text)
             .ok()
             .filter(Value::is_object)?,
     };
@@ -286,7 +286,7 @@ fn argv_of(s: &Schedule) -> Vec<String> {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
         ..TaskVars::default()
     };
-    match tasks::expand_command(&s.command, &vars) {
+    match tasks::expand_command(&s.command, &vars, poimen_core::typed_line::Shell::local()) {
         Cmd::Argv(argv) => argv,
         Cmd::Shell(line) => {
             let shell = pty::default_shell();
@@ -611,7 +611,10 @@ impl Shared {
             sandboxed.as_ref(),
             |_| Ok(()),
         )
-        .map_err(|(_, message)| message)?;
+        .map_err(|(_, message)| {
+            self.drop_wrapped(sandboxed.as_ref());
+            message
+        })?;
         let dir = self.sandbox_dir();
         inner
             .schedules

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use poimen_core::sandbox_hosts::valid_host;
+use poimen_core::sandbox_roots::{self, Roots};
 use poimen_core::sandbox_runtime::{self, Missing};
 use poimen_core::settings::config_path;
 use poimen_core::wsl::{self, Hidden};
@@ -113,9 +114,15 @@ impl SrtEngine {
 
     /// The directory the agent works in: its worktree, else `cwd`. Refused when writing it
     /// would open the whole home directory.
-    fn worktree(&self, cwd: &Path, home: &Path) -> Result<PathBuf, String> {
-        let top = git::toplevel(&cwd.to_string_lossy()).map(PathBuf::from);
-        let dir = canonical(&top.unwrap_or_else(|| cwd.to_owned()));
+    fn worktree(&self, start: &SandboxStart<'_>, home: &Path) -> Result<PathBuf, String> {
+        let dir = match start.root {
+            // Decided before: a link put in its place, or a `cwd` that left it, opens nothing.
+            Some(root) if canonical(root) == root && canonical(start.cwd).starts_with(root) => {
+                root.to_owned()
+            }
+            Some(root) => return Err(format!("{} was replaced", root.display())),
+            None => super::root_of(start.cwd),
+        };
         if canonical(home).starts_with(&dir) {
             return Err(holds_home(&dir));
         }
@@ -154,15 +161,30 @@ impl SrtEngine {
         ]
     }
 
-    /// The sockets that reach outside the sandbox: Docker and the SSH agent.
+    /// The sockets and directories of sockets that reach outside the sandbox: Docker and Podman,
+    /// the SSH agent, the session bus and systemd (which start programs), tmux and X11 (which
+    /// type into others), and the connections to remote machines.
     fn hidden_sockets(&self, start: &SandboxStart<'_>) -> Vec<PathBuf> {
         let mut sockets = vec![
             PathBuf::from("/var/run/docker.sock"),
             PathBuf::from("/run/docker.sock"),
         ];
         if let Some(dir) = self.var(start, "XDG_RUNTIME_DIR") {
-            sockets.push(Path::new(&dir).join("docker.sock"));
+            let names = ["docker.sock", "podman", "bus", "systemd"];
+            sockets.extend(names.map(|name| Path::new(&dir).join(name)));
         }
+        let bus = self.var(start, "DBUS_SESSION_BUS_ADDRESS");
+        sockets.extend(bus.iter().flat_map(|all| {
+            let addresses = all.split(';').filter_map(|a| a.strip_prefix("unix:path="));
+            addresses.map(|a| PathBuf::from(a.split(',').next().unwrap_or(a)))
+        }));
+        sockets.push(PathBuf::from("/tmp/.X11-unix"));
+        sockets.extend(tmux_dir(
+            self.var(start, "TMUX_TMPDIR").as_deref(),
+            self.home.as_deref(),
+        ));
+        // poimen's open ssh connections: a command through one runs on the remote machine.
+        sockets.extend(poimen_client::ssh::mux::socket_dir());
         let docker = self.var(start, "DOCKER_HOST");
         sockets.extend(
             docker
@@ -185,22 +207,48 @@ impl SrtEngine {
         if real == op { vec![op] } else { vec![op, real] }
     }
 
-    /// The settings of `start` and the secrets they mask.
+    /// The files of the git directory `common` that name programs or another configuration, for
+    /// git outside the sandbox: also the user's own.
+    fn git_programs(&self, common: &Path) -> Vec<PathBuf> {
+        let mut files = vec![
+            common.join("hooks"),
+            common.join("config"),
+            common.join("config.worktree"),
+        ];
+        if self.absent(common).is_none() {
+            files.push(common.join("commondir"));
+        }
+        let worktrees = std::fs::read_dir(common.join("worktrees"));
+        let mut worktrees: Vec<PathBuf> = (worktrees.into_iter().flatten().flatten())
+            .map(|entry| entry.path())
+            .collect();
+        worktrees.sort();
+        for dir in worktrees {
+            files.extend(["commondir", "gitdir", "config.worktree"].map(|name| dir.join(name)));
+        }
+        files
+    }
+
+    /// The file of `common` that belongs to [`Wrapped::added`].
+    fn absent(&self, common: &Path) -> Option<PathBuf> {
+        let file = common.join("commondir");
+        (self.os == "linux" && file.symlink_metadata().is_err()).then_some(file)
+    }
+
+    /// The settings of `start` and the secrets they mask; the files to remove at its end go to
+    /// `added`, those removed before it to `removed`.
     fn settings(
         &self,
         start: &SandboxStart<'_>,
         home: &Path,
+        added: &mut Vec<PathBuf>,
+        removed: &mut Vec<PathBuf>,
     ) -> Result<(Value, Vec<Secret>), String> {
-        let worktree = self.worktree(start.cwd, home)?;
+        let worktree = self.worktree(start, home)?;
         let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
         write.extend(self.var(start, "TMPDIR").map(PathBuf::from));
-        let mut deny_write = Vec::new();
-        if let Some(common) = linked_git_dir(&worktree) {
-            // As `srt` does for a repository inside the worktree: no code that runs outside.
-            deny_write.push(common.join("hooks"));
-            deny_write.push(common.join("config"));
-            write.push(common);
-        }
+        let common = linked_git_dir(&worktree);
+        write.extend(common.clone());
         let mut owned = self.account_dirs(start, home);
         owned.extend(start.events_dir.map(Path::to_owned));
         owned.extend(start.write.iter().cloned());
@@ -236,11 +284,25 @@ impl SrtEngine {
         if let Some(dir) = chosen.find(|d| home_dir.starts_with(canonical(d))) {
             return Err(holds_home(dir));
         }
-        if worktree.join(".git").is_dir() {
-            // Not left to `srt`'s own list: `config` also names the host of the next run.
-            deny_write.push(worktree.join(".git/hooks"));
-            deny_write.push(worktree.join(".git/config"));
+        // Not left to `srt`'s own list: `config` also names the host of the next run.
+        let unwritten = |e| format!("the sandbox record cannot be written: {e}");
+        *removed = sandbox_roots::remove_added(&self.settings_dir).map_err(unwritten)?;
+        let known = sandbox_roots::load_from(&self.settings_dir)?;
+        let trusted = sandbox_roots::trusted_repositories(&known, &worktree, common.as_deref());
+        let mut deny_write: Vec<PathBuf> = (trusted.iter())
+            .flat_map(|dir| self.git_programs(dir))
+            .collect();
+        if worktree.join(".git").is_file() {
+            deny_write.push(worktree.join(".git"));
         }
+        added.extend(trusted.iter().filter_map(|dir| self.absent(dir)));
+        // Before the process starts: git outside then never opens what it may write as it is.
+        let roots = Roots {
+            common: trusted,
+            write: write.clone(),
+        };
+        sandbox_roots::record(&self.settings_dir, &worktree, roots, added.clone())
+            .map_err(unwritten)?;
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
         deny_read.extend(self.op_program(start));
@@ -265,12 +327,40 @@ impl SrtEngine {
             network["allowAllUnixSockets"] = json!(true);
             deny_read.extend(self.hidden_sockets(start));
         } else {
-            network["allowUnixSockets"] = json!([start.socket]);
+            // Seatbelt compares real paths, and the default place of the socket is below the link
+            // `/var`. By its directory: the socket itself may not be there yet.
+            let real = |socket: &Path| match (socket.parent(), socket.file_name()) {
+                (Some(dir), Some(name)) => canonical(dir).join(name),
+                _ => socket.to_owned(),
+            };
+            network["allowUnixSockets"] = json!(start.socket.map(real).as_slice());
+        }
+        let mut allow_read = Vec::new();
+        if let Some(dir) = start.server_dir {
+            let dir = canonical(dir);
+            // Hidden with everything in it, so nothing the process needs may be there.
+            if let Some(inside) = write.iter().find(|w| canonical(w).starts_with(&dir)) {
+                return Err(format!(
+                    "{} is in {}, the directory of poimen's sockets",
+                    inside.display(),
+                    dir.display()
+                ));
+            }
+            if self.os == "linux" {
+                // Also the sockets of the terminals and of other sandboxes, which take input.
+                let own = start.socket.and_then(Path::parent);
+                allow_read.extend(own.map(canonical));
+                deny_read.push(dir);
+            } else {
+                // Sockets are allowed by path there; none may be put in the place of another.
+                deny_write.push(dir);
+            }
         }
         let mut settings = json!({
             "network": network,
             "filesystem": {
                 "denyRead": deny_read,
+                "allowRead": allow_read,
                 "allowWrite": write,
                 "denyWrite": deny_write,
             },
@@ -307,7 +397,8 @@ impl SandboxEngine for SrtEngine {
             .home
             .as_deref()
             .ok_or("the home directory is not known")?;
-        let (settings, secrets) = self.settings(start, home)?;
+        let (mut added, mut removed) = (Vec::new(), Vec::new());
+        let (settings, secrets) = self.settings(start, home, &mut added, &mut removed)?;
         let file = self.settings_dir.join(format!("{}.json", start.id));
         std::fs::create_dir_all(&self.settings_dir)
             .and_then(|()| store::write_private(&file, settings.to_string().as_bytes()))
@@ -354,6 +445,8 @@ impl SandboxEngine for SrtEngine {
             argv,
             env,
             files: vec![file],
+            added,
+            removed,
             profile: start.profile,
             secrets,
             ..Wrapped::default()
@@ -368,12 +461,29 @@ fn holds_home(dir: &Path) -> String {
     )
 }
 
+/// The directory of tmux's sockets. Made when absent, as tmux itself would: a path that does not
+/// exist cannot be hidden, and a tmux started later would be in reach.
+#[cfg(unix)]
+fn tmux_dir(base: Option<&str>, home: Option<&Path>) -> Option<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let user = home?.metadata().ok()?.uid();
+    let dir = Path::new(base.unwrap_or("/tmp")).join(format!("tmux-{user}"));
+    let _ = std::fs::DirBuilder::new().mode(0o700).create(&dir);
+    Some(dir)
+}
+
+#[cfg(not(unix))]
+fn tmux_dir(_: Option<&str>, _: Option<&Path>) -> Option<PathBuf> {
+    None
+}
+
 fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_owned())
 }
 
-/// The common git directory of a linked worktree, which commits write to. A sandboxed process can
-/// rewrite the worktree's `.git` file, so the directory counts only when it points back here.
+/// The common git directory of a linked worktree, which commits write to. A sandboxed process could
+/// rewrite the worktree's `.git` file, so the directory counts only when it points back here and is
+/// not in the worktree itself.
 fn linked_git_dir(worktree: &Path) -> Option<PathBuf> {
     let link = std::fs::read_to_string(worktree.join(".git")).ok()?;
     let admin = worktree.join(link.strip_prefix("gitdir:")?.trim());
@@ -381,9 +491,10 @@ fn linked_git_dir(worktree: &Path) -> Option<PathBuf> {
     if canonical(&admin.join(back.trim())) != canonical(&worktree.join(".git")) {
         return None;
     }
-    let common = std::fs::read_to_string(admin.join("commondir")).ok()?;
-    let common = canonical(&admin.join(common.trim()));
-    common.join("objects").is_dir().then_some(common)
+    let admin = canonical(&admin);
+    let common = admin.parent()?.parent()?.to_owned();
+    let plausible = admin.parent()?.ends_with("worktrees") && !common.starts_with(worktree);
+    (plausible && common.join("objects").is_dir()).then_some(common)
 }
 
 /// The hosts the profile reaches.

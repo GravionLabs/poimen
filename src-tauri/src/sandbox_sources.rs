@@ -70,7 +70,7 @@ pub fn collect(
 
     let config = std::fs::read_to_string(poimen_core::settings::config_path(home))
         .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
+        .and_then(|text| poimen_core::jsonc::from_str(&text).ok())
         .unwrap_or_default();
     let schedules = schedules::parse(&config, Some(home), &mut Vec::new());
     let roots: BTreeSet<String> = dirs.iter().filter_map(|dir| git::toplevel(dir)).collect();

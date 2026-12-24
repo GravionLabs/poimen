@@ -4,7 +4,7 @@
 use crate::tasks::TaskVars;
 use crate::worktree::parse_worktrees;
 use crate::worktree::{Worktree, git, git_ok, listed_path, main_worktree};
-use crate::worktree_dir::{Target, target};
+use crate::worktree_dir::{Target, add_worktree, place_of, target};
 use std::path::Path;
 
 /// Creates or reuses the worktree of `branch` in the repository of `repo_dir`. A new branch starts
@@ -125,8 +125,9 @@ pub fn for_ref(
         return Err(format!("{} already exists", target.path.display()));
     }
     let path = target.path.to_string_lossy().into_owned();
+    place_of(&target.path)?;
     target.exclude(&root)?;
-    git(&root, &["worktree", "add", "--detach", &path, &commit])?;
+    add_worktree(&root, &target.path, &["--detach", &path, &commit])?;
     Ok(DetachedWorktree { path, commit })
 }
 
@@ -158,11 +159,12 @@ pub(crate) fn add(
             "{path_str} already exists and is not a worktree of branch {branch}"
         ));
     }
+    place_of(path)?;
 
     let local = format!("refs/heads/{branch}");
     let fetched;
     let args: Vec<&str> = if git_ok(root, &["show-ref", "--verify", "--quiet", &local]) {
-        vec!["worktree", "add", &path_str, &branch]
+        vec![&path_str, &branch]
     } else if let Some(base) = base {
         let commit = format!("{base}^{{commit}}");
         if base.starts_with('-') || !git_ok(root, &["rev-parse", "--verify", "--quiet", &commit]) {
@@ -171,24 +173,16 @@ pub(crate) fn add(
             ));
         }
         // The new branch does not track its base.
-        vec![
-            "worktree",
-            "add",
-            "--no-track",
-            "-b",
-            &branch,
-            &path_str,
-            base,
-        ]
+        vec!["--no-track", "-b", &branch, &path_str, base]
     } else {
         git(root, &["fetch", "origin"])?;
         fetched = crate::git::base_ref(&root.to_string_lossy()).ok_or_else(|| {
             "origin has no release/next and no default branch (refs/remotes/origin/HEAD)".to_owned()
         })?;
-        vec!["worktree", "add", "-b", &branch, &path_str, &fetched]
+        vec!["-b", &branch, &path_str, &fetched]
     };
     target.exclude(root)?;
-    git(root, &args)?;
+    add_worktree(root, path, &args)?;
     Ok(Worktree {
         path: path_str,
         branch,

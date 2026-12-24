@@ -119,7 +119,7 @@ fn wanted(text: Option<&str>, home: &Path, peers: bool, note: &mut dyn FnMut(Str
     let Some(text) = text else {
         return Wanted::Off;
     };
-    let Ok(root) = serde_json::from_str::<serde_json::Value>(text) else {
+    let Ok(root) = poimen_core::jsonc::from_str::<serde_json::Value>(text) else {
         return Wanted::Keep;
     };
     let mut warnings = Vec::new();

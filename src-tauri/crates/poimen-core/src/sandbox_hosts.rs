@@ -59,7 +59,7 @@ fn canonical(entry: &str) -> Option<String> {
 pub fn add_user_host(home: &Path, host: &str) -> Result<(), String> {
     let host = valid_host(host)?;
     save_with(home, |text| {
-        let root: Value = serde_json::from_str(text)
+        let root: Value = crate::jsonc::from_str(text)
             .map_err(|e| format!("config.json is not valid JSON: {e}"))?;
         let list = root.pointer("/sandbox/hosts").and_then(Value::as_array);
         let mut hosts = list.cloned().unwrap_or_default();

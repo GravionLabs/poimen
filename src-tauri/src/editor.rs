@@ -75,7 +75,7 @@ pub enum Choice {
 
 /// Reads `editor` from the config text: `Ok(None)` when absent, `Err` when it is invalid.
 pub fn parse_setting(config: &str) -> Result<Option<Choice>, String> {
-    let Ok(root) = serde_json::from_str::<Value>(config) else {
+    let Ok(root) = poimen_core::jsonc::from_str::<Value>(config) else {
         return Ok(None);
     };
     match root.get("editor") {

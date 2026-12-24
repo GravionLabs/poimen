@@ -44,7 +44,7 @@ pub(crate) fn start_line(spec: &Spec<'_>, endpoint: PathBuf) -> HostStart {
     }
     env.insert(
         ENV_SOCKET.to_string(),
-        spec.socket.to_string_lossy().into_owned(),
+        spec.child_socket.to_string_lossy().into_owned(),
     );
     env.insert(ENV_TERMINAL_ID.to_string(), spec.terminal_id.to_string());
     HostStart {

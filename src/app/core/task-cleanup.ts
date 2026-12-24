@@ -239,7 +239,7 @@ export interface TaskRepoState {
   merged: number | null;
   mergeError: string | null;
   unpushed: number;
-  teardown: "none" | "run" | "untrusted";
+  teardown: "none" | "run" | "untrusted" | "sandboxed";
   gone: boolean;
   blocked: string | null;
 }
@@ -288,6 +288,8 @@ export function repoStateText(r: TaskRepoState): string {
   if (r.unpushed > 0) parts.push(`${r.unpushed} commit(s) on no remote branch; the branch stays`);
   if (r.teardown === "run") parts.push("teardown runs first");
   if (r.teardown === "untrusted") parts.push("teardown not trusted, skipped");
+  if (r.teardown === "sandboxed")
+    parts.push("teardown skipped, a sandboxed agent could change its files");
   return parts.join("; ");
 }
 
@@ -304,7 +306,7 @@ export function neededConfirmations(plan: TaskCleanupPlan): TaskConfirmed {
   return {
     unmerged: live.some((r) => r.merged === null),
     unpushed: live.some((r) => r.unpushed > 0),
-    skipTeardown: live.some((r) => r.teardown === "untrusted"),
+    skipTeardown: live.some((r) => r.teardown === "untrusted" || r.teardown === "sandboxed"),
   };
 }
 
@@ -316,7 +318,7 @@ export function taskCleanupQuestion(plan: TaskCleanupPlan): string {
   const accepts = [
     need.unmerged ? "the branch is not merged in every repository" : "",
     need.unpushed ? "commits on no remote branch stay only on their kept branch" : "",
-    need.skipTeardown ? "an untrusted teardown does not run" : "",
+    need.skipTeardown ? "a teardown marked as skipped does not run" : "",
   ].filter(Boolean);
   const what = `Removes the worktree of each repository and the task folder ${plan.folder}, and closes the task's space.`;
   return accepts.length > 0 ? `${what} Note: ${accepts.join("; ")}.` : what;

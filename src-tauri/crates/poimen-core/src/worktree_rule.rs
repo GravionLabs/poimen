@@ -36,7 +36,7 @@ pub fn from_text(text: &str) -> WorktreeRuleSetting {
         mode: WorktreeStartMode::Ask,
         ..Default::default()
     };
-    let Ok(root) = serde_json::from_str::<Value>(text) else {
+    let Ok(root) = crate::jsonc::from_str::<Value>(text) else {
         return ask;
     };
     let agents = root.get("agents");

@@ -10,7 +10,6 @@
     "frontendDist": "../dist/poimen/browser"
   },
   "app": {
-    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Poimen",

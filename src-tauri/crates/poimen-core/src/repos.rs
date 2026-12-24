@@ -88,7 +88,7 @@ pub fn repos_dir(config: &Value) -> String {
 pub fn user_repos_dir(home: Option<&Path>) -> String {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|t| crate::jsonc::from_str::<Value>(&t).ok())
         .unwrap_or(Value::Null);
     repos_dir(&config)
 }
@@ -192,10 +192,7 @@ fn home_or_err(home: Option<&Path>) -> Result<PathBuf, EnsureError> {
 }
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = gui_path::command("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
+    let out = crate::git_command::git(dir, args)?
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .output()

@@ -4,6 +4,7 @@
 .page-content {
   align-self: stretch;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .list {
@@ -39,6 +40,18 @@
   display: flex;
   gap: calc(var(--h-space-1) * 0.5);
   flex: none;
+}
+
+/* A narrow view: the swatches wrap, below the name if need be. */
+@container settings-view (width < 640px) {
+  .option,
+  .swatches {
+    flex-wrap: wrap;
+  }
+
+  .swatches {
+    flex: 0 1 auto;
+  }
 }
 
 .sw {
@@ -98,7 +111,7 @@
   width: 100%;
 }
 
-@media (max-width: 520px) {
+@container (max-width: 351px) {
   .fields.aligned,
   .fields.sound-row {
     grid-template-columns: minmax(0, 1fr);

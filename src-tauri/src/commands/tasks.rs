@@ -1,17 +1,26 @@
 //! The task commands: the plan of a task and the task modes.
 
-use poimen_core::{git, tasks, trust};
+use poimen_core::{git, tasks, trust, typed_line::Shell};
 
 use crate::commands::settings::get_settings;
 use crate::{task_start, worktree};
 
+/// The shell a task is typed into. Windows is no remote machine (ADR 0035).
+fn target_shell(machine: Option<&str>) -> Shell {
+    match machine {
+        Some(_) => Shell::Posix,
+        None => Shell::local(),
+    }
+}
+
 /// The expanded command, space label and tab name of `issue` in the task mode `mode` of the
-/// repository of `repo_dir` (see `task_start::plan`).
+/// repository of `repo_dir` (see `task_start::plan`), for the shell of `machine` or of this one.
 #[tauri::command]
 pub(crate) async fn task_plan(
     repo_dir: String,
     issue: worktree::Issue,
     mode: String,
+    machine: Option<String>,
 ) -> Result<task_start::Plan, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let settings = get_settings();
@@ -26,8 +35,11 @@ pub(crate) async fn task_plan(
             &resolved.modes,
             &settings.harnesses,
             &settings.sandbox,
-            std::path::Path::new(&repo_dir),
-            &repo,
+            task_start::Place {
+                dir: std::path::Path::new(&repo_dir),
+                repo: &repo,
+                shell: target_shell(machine.as_deref()),
+            },
             &issue,
             &mode,
         )
@@ -57,4 +69,15 @@ pub(crate) async fn get_task_modes(dir: Option<String>) -> tasks::Resolved {
         modes: tasks::TaskModes::default(),
         note: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_machine_reads_a_task_with_its_own_shell() {
+        assert_eq!(target_shell(Some("dev")), Shell::Posix);
+        assert_eq!(target_shell(None), Shell::local());
+    }
 }

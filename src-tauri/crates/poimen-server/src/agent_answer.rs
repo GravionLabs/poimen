@@ -213,6 +213,7 @@ pub(super) fn agent_answer(shared: &Shared, role: &Role, p: AgentAnswer) -> ApiR
 fn may_approve(shared: &Shared, role: &Role) -> bool {
     match role {
         Role::Local => true,
+        Role::Sandbox { .. } => false,
         Role::Device { device_id } => shared.devices.allows_approvals(device_id),
     }
 }

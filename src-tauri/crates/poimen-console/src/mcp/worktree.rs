@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use poimen_client::Client;
-use poimen_client::protocol::{SpaceCreate, SpaceCreateResult, TerminalStatus, WorkerWorktree};
+use poimen_client::protocol::{
+    SpaceCreate, SpaceCreateResult, TerminalStatus, WorkerWorktree, WorktreeCreate,
+};
 use serde_json::Value;
 
 use super::{Env, Fail, server_error};
@@ -84,16 +86,30 @@ pub(super) struct WorktreeSpace {
 /// Creates or reuses the worktree of `spec` for the repository of `repo_dir` (the rules of
 /// `task_worktree`; an existing worktree of the branch is returned as is) and, with `new_space`,
 /// a space on it. `before_space` sees the worktree path and whether this call created it before
-/// any space is made; its error makes no space.
+/// any space is made; its error makes no space. `sandboxed`: the caller runs in a sandbox.
 pub(super) fn make_worktree_space(
     client: &Client,
     env: &Env,
     repo_dir: &str,
     spec: &WorktreeSpec,
-    new_space: bool,
+    (new_space, sandboxed): (bool, bool),
     before_space: impl FnOnce(&str, bool) -> Result<(), Fail>,
 ) -> Result<WorktreeSpace, Fail> {
+    let at = |branch: Option<&String>, git_ref: Option<&String>| {
+        let params = WorktreeCreate {
+            repo_dir: repo_dir.to_owned(),
+            branch: branch.cloned(),
+            git_ref: git_ref.cloned(),
+            ..WorktreeCreate::default()
+        };
+        let made = client.worktree_create(&params).map_err(server_error)?;
+        let branch = Some(made.branch).filter(|b| !b.is_empty());
+        Ok::<_, Fail>((made.path, branch, made.created))
+    };
     let (path, branch, created) = match spec {
+        // The sandbox writes neither the main checkout nor a place beside its own worktree.
+        WorktreeSpec::Branch(branch) if sandboxed => at(Some(branch), None)?,
+        WorktreeSpec::Ref(git_ref) if sandboxed => at(None, Some(git_ref))?,
         WorktreeSpec::Issue { nr, title, mode } => {
             let issue = poimen_client::protocol::TaskIssue {
                 nr: *nr,

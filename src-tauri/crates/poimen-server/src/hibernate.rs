@@ -7,8 +7,6 @@
 //! resume command line; an observer never does. An agent started with an account
 //! (`terminal.set_account`, ADR 0031, #1351) is resumed with the same account's environment.
 
-use poimen_core::sandbox_profile::Profile;
-use poimen_protocol::sandbox::TerminalReportSandbox;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -17,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::agent::{ShellKind, command_line_with_env};
 use poimen_core::settings::{config_path, hibernate_after_minutes};
+use poimen_core::typed_line::typed;
 use poimen_core::{accounts, harness, task_reach};
 use poimen_protocol::account::{AccountEnv, TerminalSetAccount};
 use poimen_protocol::{AgentStatus, Event, Hibernated, TerminalStatus};
@@ -84,7 +83,7 @@ const POLL: Duration = Duration::from_millis(50);
 pub(crate) fn config_root(shared: &Shared) -> Option<Value> {
     let home = shared.home.as_deref()?;
     let text = std::fs::read_to_string(config_path(home)).ok()?;
-    serde_json::from_str(&text).ok()
+    poimen_core::jsonc::from_str(&text).ok()
 }
 
 /// The environment of the account `name` for the harness `agent`, from the user config read now.
@@ -130,32 +129,6 @@ impl Shared {
         entry.info.account = name.map(str::to_owned);
         self.persist(&inner);
         Ok(json!(AccountEnv { env }))
-    }
-}
-
-impl Shared {
-    /// `terminal.report_sandbox` (ADR 0044): what `sandbox-run` started in the terminal, and its
-    /// end.
-    pub(crate) fn report_sandbox(&self, p: TerminalReportSandbox) -> ApiResult {
-        let profile = match p.profile.as_deref() {
-            None => None,
-            Some(name) => match Profile::parse(name) {
-                Some(Profile::None) => None,
-                Some(profile) => Some(profile.name().to_owned()),
-                None => return Err(invalid(format!("unknown sandbox profile {name}"))),
-            },
-        };
-        let mut inner = lock(&self.inner);
-        let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-        entry.sandboxed = profile.is_some();
-        entry.info.sandbox.clone_from(&profile);
-        self.persist(&inner);
-        drop(inner);
-        self.publish(Event::TerminalSandboxChanged {
-            terminal_id: p.terminal_id,
-            profile,
-        });
-        Ok(json!({}))
     }
 }
 
@@ -374,7 +347,7 @@ impl Shared {
             thread::sleep(POLL);
         }
         thread::sleep(PROMPT_SETTLE);
-        if let Err(e) = plan.writer.write(format!("{}\r", plan.line).as_bytes()) {
+        if let Err(e) = plan.writer.write(typed(&plan.line).as_bytes()) {
             self.end_hibernation(id, Some(&format!("the resume command was not typed: {e}")));
             return;
         }

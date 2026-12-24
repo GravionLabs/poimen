@@ -10,10 +10,12 @@ use poimen_protocol::Event;
 /// Who is on the other end of a connection; set when the server accepts it, never changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Role {
-    /// The local socket: the app, the console, hooks and `poimen mcp`.
+    /// The local socket: the app, the console, hooks and `poimen mcp` outside a sandbox.
     Local,
     /// A paired device: only the methods of [`allows`].
     Device { device_id: String },
+    /// The processes of one sandbox: only what `sandbox/access.rs` admits.
+    Sandbox { key: String },
 }
 
 /// Whether a device connection may call `method`. A match, so the list is one place in the code.

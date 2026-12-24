@@ -20,7 +20,7 @@ const INVALID_PARAMS: i64 = -32602;
 pub fn enabled_in(home: &Path) -> bool {
     std::fs::read_to_string(poimen_core::settings::config_path(home))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|t| poimen_core::jsonc::from_str::<Value>(&t).ok())
         .and_then(|root| root.get("mcp")?.get("skills")?.as_bool())
         .unwrap_or(false)
 }

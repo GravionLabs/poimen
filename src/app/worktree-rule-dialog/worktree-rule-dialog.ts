@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
 import { HxButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
 import { WorktreeRuleAsks, type WorktreeRuleRequest } from "../core/worktree-rule";
+import { ShownRequest } from "../core/shown-request";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 
 /**
@@ -17,6 +18,7 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 })
 export class WorktreeRuleDialog {
   protected readonly rules = inject(WorktreeRuleAsks);
+  private readonly shown = new ShownRequest(this.rules.current);
   private readonly edit = signal<{ id: string; limit: number } | null>(null);
 
   protected limit(request: WorktreeRuleRequest): number {
@@ -31,7 +33,11 @@ export class WorktreeRuleDialog {
     this.edit.set({ id: request.id, limit });
   }
 
+  protected deny(request: WorktreeRuleRequest): void {
+    if (this.shown.settled()) void this.rules.answer(request.id, false);
+  }
+
   protected allow(request: WorktreeRuleRequest): void {
-    void this.rules.answer(true, this.limit(request));
+    if (this.shown.settled()) void this.rules.answer(request.id, true, this.limit(request));
   }
 }

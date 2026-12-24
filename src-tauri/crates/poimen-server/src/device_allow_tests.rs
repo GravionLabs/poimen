@@ -332,6 +332,24 @@ fn line(conn: &Conn) -> Value {
 }
 
 #[test]
+fn a_device_line_without_an_end_closes_the_connection() {
+    let env = Env::start("endless");
+    let conn = Conn::connect(&env.dir.join("run").join("device.sock")).unwrap();
+    conn.set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let writer = conn.clone();
+    let sent = thread::spawn(move || {
+        let chunk = [b'x'; 64 * 1024];
+        // Far over the limit; ends early once the server closed the connection.
+        (0..256).all(|_| (&writer).write_all(&chunk).is_ok())
+    });
+    assert_eq!(line(&conn)["error"]["code"], "invalid_request");
+    assert!(!sent.join().unwrap(), "the server read all of it");
+    // The server serves the others as before.
+    assert!(env.device.ping().is_ok());
+}
+
+#[test]
 fn a_revoke_ends_the_events_of_a_device_connection_without_a_shutdown() {
     // Served without a shutdown, like a named pipe: what ends its events is the server's check.
     let dir = ServerDir::new("poimen-revoke-");

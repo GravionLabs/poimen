@@ -605,8 +605,8 @@ impl Shared {
         )
         .map_err(|(_, message)| {
             // Nothing reads them: the sandbox settings and the text of the item do not stay.
-            let files = sandboxed.iter().flat_map(|w| &w.files);
-            for file in files.chain(&event) {
+            self.drop_wrapped(sandboxed.as_ref());
+            if let Some(file) = &event {
                 let _ = std::fs::remove_file(file);
             }
             message

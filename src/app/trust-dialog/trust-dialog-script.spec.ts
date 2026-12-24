@@ -101,6 +101,14 @@ describe("TrustDialog for a script (#1094)", () => {
     expect(runCalls()).toHaveLength(1);
   });
 
+  it("shows hidden characters of the prompt as escapes, with a warning", async () => {
+    const { root } = await setup(() => ask({ text: "Review.\u200b\n\u202eevil\n" }));
+    expect(root.querySelector("[data-testid=script-text]")?.textContent).toBe(
+      "Review.\\u{200B}\n\\u{202E}evil\n",
+    );
+    expect(root.querySelector("[data-testid=hidden-characters]")).not.toBeNull();
+  });
+
   it("says that a script changed since it was trusted", async () => {
     const { root } = await setup(() => ask({ changed: true }));
     expect(root.querySelector("[data-testid=script-hint]")?.textContent).toContain("changed");

@@ -34,9 +34,11 @@
           <td>
             <strong>{{ u.name }}</strong>
           </td>
-          <td>{{ u.kind === "mode" ? "task mode" : "agent script" }}</td>
-          <td>{{ u.profile }}</td>
-          <td class="wrap">{{ u.source }}</td>
+          <td data-label="Kind">
+            {{ u.kind === "mode" ? "task mode" : "agent script" }}
+          </td>
+          <td data-label="Profile">{{ u.profile }}</td>
+          <td data-label="Source" class="wrap">{{ u.source }}</td>
         </tr>
       }
     </tbody>
@@ -67,8 +69,8 @@
       @for (w of workflows(); track w.root + "/" + w.path) {
         <tr>
           <td class="wrap">{{ w.root }}</td>
-          <td class="wrap">{{ w.path }}</td>
-          <td>
+          <td data-label="Workflow" class="wrap">{{ w.path }}</td>
+          <td data-label="Profile of triggered runs">
             <hx-field>
               <hx-select
                 size="small"

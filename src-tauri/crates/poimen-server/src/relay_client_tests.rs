@@ -182,3 +182,11 @@ fn the_machine_key_is_derived_from_the_server_key() {
     let other = StaticKey::from_private(&[8u8; 32]).unwrap();
     assert_ne!(machine_key(&other).verifying_key().to_bytes(), public);
 }
+
+#[test]
+fn a_commented_config_is_read() {
+    let home = home_with_token();
+    let text = "// mine\n{ \"relay\": { /* r */ \"url\": \"wss://relay.example.org\", // u\n \"tokenFile\": \"~/relay-token\" } }";
+    let (wanted, notes) = decide(Some(text), &home, true);
+    assert!(matches!(wanted, Wanted::On(_)), "{notes:?}");
+}

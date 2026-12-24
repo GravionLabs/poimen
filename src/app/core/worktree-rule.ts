@@ -64,10 +64,13 @@ export class WorktreeRuleAsks {
     }
   }
 
-  /** The user's answer for the question on screen; `limit` goes along with a yes. */
-  async answer(allow: boolean, limit?: number): Promise<void> {
+  /**
+   * The user's answer for the question `id`, dropped when another one is on screen; `limit` goes
+   * along with a yes.
+   */
+  async answer(id: string, allow: boolean, limit?: number): Promise<void> {
     const request = this.current();
-    if (!request) return;
+    if (request?.id !== id) return;
     this.error.set(null);
     try {
       await this.bridge.invoke("agent_worktree_rule_answer", {

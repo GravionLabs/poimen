@@ -1,4 +1,19 @@
+@if (narrow() && page() !== "") {
+  <div class="back-bar">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      (click)="back()"
+    >
+      All settings
+    </button>
+  </div>
+}
 <hx-settings-view
+  [narrow]="narrow()"
   [page]="page()"
   (pageChange)="selectPage($event)"
   [collapsed]="collapsed()"

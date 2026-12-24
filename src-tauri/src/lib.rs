@@ -45,6 +45,7 @@ mod layout;
 mod layout_file;
 mod limits;
 mod machines;
+mod navigation;
 mod notify_settings;
 mod pane_commands;
 mod paste;
@@ -184,6 +185,7 @@ pub fn run() {
         }))
     };
     let builder = builder
+        .plugin(navigation::guard())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());

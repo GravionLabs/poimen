@@ -72,7 +72,7 @@ pub fn from_root(root: &Value, warnings: &mut Vec<String>) -> TerminalHistory {
 /// The setting from the config `text`; `None` when the text does not parse, so a caller can
 /// keep what it applied before (a half-edited file must not turn the history back on).
 pub fn from_text(text: &str) -> Option<TerminalHistory> {
-    let root = serde_json::from_str::<Value>(text).ok()?;
+    let root = crate::jsonc::from_str::<Value>(text).ok()?;
     Some(from_root(&root, &mut Vec::new()))
 }
 

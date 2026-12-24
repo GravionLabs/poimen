@@ -14,7 +14,7 @@ use poimen_relay::wire::{
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
-use tokio::time::{Instant, MissedTickBehavior, timeout};
+use tokio::time::{Instant, MissedTickBehavior, sleep_until, timeout};
 use tokio_rustls::{TlsConnector, rustls};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::http::Uri;
@@ -235,6 +235,7 @@ async fn serve(
     let mut heartbeat = tokio::time::interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
     heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
+        let deadline = streams.deadline();
         let outs = tokio::select! {
             incoming = ws.next() => {
                 let message = match incoming {
@@ -263,6 +264,7 @@ async fn serve(
             }
             Some(up) = data_rx.recv() => streams.up(up),
             Some(up) = ended_rx.recv() => streams.up(up),
+            () = sleep_until(deadline.unwrap_or(last_seen)), if deadline.is_some() => streams.expire(),
             _ = heartbeat.tick() => {
                 if last_seen.elapsed() >= IDLE_TIMEOUT {
                     return "no heartbeat from the relay".into();

@@ -126,7 +126,7 @@ fn parse(entry: &Value) -> Result<Budget, &'static str> {
 pub fn budgets_in(home: &Path) -> Option<Vec<Budget>> {
     match std::fs::read_to_string(crate::settings::config_path(home)) {
         Ok(text) => {
-            let root = serde_json::from_str(&text).ok()?;
+            let root = crate::jsonc::from_str(&text).ok()?;
             Some(from_root(&root, &mut Vec::new()))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Vec::new()),

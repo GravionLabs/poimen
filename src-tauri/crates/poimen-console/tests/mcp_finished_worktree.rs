@@ -637,3 +637,50 @@ fn a_new_space_the_user_added_on_it_keeps_it() {
     sweep(&f);
     assert_removed(&f, &w);
 }
+
+/// Records that a sandboxed agent wrote the worktree of `worker`.
+fn sandboxed(f: &Fixture, worker: &Worker) {
+    let common = f.repo.join(".git");
+    let roots = poimen_core::sandbox_roots::Roots {
+        write: vec![worker.path.clone(), common.clone()],
+        common: vec![common],
+    };
+    let settings = f.dir.join("state/sandbox");
+    poimen_core::sandbox_roots::record(&settings, &worker.path, roots, Vec::new()).unwrap();
+}
+
+#[test]
+fn the_merged_worktree_of_a_sandboxed_worker_is_removed_too() {
+    let f = fixture("boxed");
+    let w = start(&f, "feat/a");
+    sandboxed(&f, &w);
+    push_work(&w, "feat/a");
+    // Remembers that the branch was pushed.
+    sweep(&f);
+    merge_and_delete(&f, "feat/a");
+    done(&f, &w);
+    sweep(&f);
+    assert_removed(&f, &w);
+}
+
+#[test]
+fn a_sandboxed_workers_worktree_with_a_teardown_stays_for_the_user() {
+    let f = fixture("boxed-down");
+    let ran = f.dir.join("ran");
+    let project = json!({ "teardown": format!("touch '{}'", ran.display()) }).to_string();
+    std::fs::create_dir_all(f.repo.join(".poimen")).unwrap();
+    std::fs::write(f.repo.join(".poimen/config.json"), &project).unwrap();
+    let hash = poimen_core::trust::sha256_hex(&project);
+    let trusted = json!({ f.repo.display().to_string(): hash });
+    let config = format!("{{{HARNESS}, \"trustedProjects\": {trusted}}}");
+    std::fs::write(poimen_core::settings::config_path(&f.home), config).unwrap();
+    let w = start(&f, "feat/a");
+    sandboxed(&f, &w);
+    push_work(&w, "feat/a");
+    sweep(&f);
+    merge_and_delete(&f, "feat/a");
+    done(&f, &w);
+    sweep(&f);
+    assert_kept(&f, &w, "its teardown did not run");
+    assert!(!ran.exists());
+}

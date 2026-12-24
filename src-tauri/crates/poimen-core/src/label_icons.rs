@@ -129,7 +129,7 @@ fn project(root: &str) -> Option<(String, crate::project::ProjectConfig)> {
 /// The `github` object of the user's `config.json` under `home`.
 fn user_github(home: Option<&Path>) -> Value {
     home.and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|text| crate::jsonc::from_str::<Value>(&text).ok())
         .map(|mut root| root["github"].take())
         .unwrap_or_default()
 }

@@ -36,7 +36,7 @@ pub fn from_root(root: &Value, warnings: &mut Vec<String>) -> TerminalPriority {
 
 /// The setting from the config `text`; a text that does not parse is the default.
 pub fn from_text(text: &str) -> TerminalPriority {
-    serde_json::from_str::<Value>(text).map_or_else(
+    crate::jsonc::from_str::<Value>(text).map_or_else(
         |_| TerminalPriority::default(),
         |root| from_root(&root, &mut Vec::new()),
     )

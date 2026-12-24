@@ -269,6 +269,7 @@ jobs:
         with:
           # The tag of a stable release or an rc; a beta has no tag and builds the commit of the dispatch.
           ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          persist-credentials: false
 
       # poimen-server, its PTY host poimen-pty-host and the agent-scripts runner of the pinned tag (ADR 0019, #1316)
       # ship next to the app (bundle.externalBin in tauri.bundle.conf.json, which needs the target-suffixed files at
@@ -411,6 +412,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          persist-credentials: false
 
       - name: Build the static server
         run: |
@@ -587,10 +589,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          persist-credentials: false
 
       - name: Test the packaging script
         shell: bash
-        run: bash scripts/package-cli.test.sh
+        run: |
+          bash scripts/package-cli.test.sh
+          bash scripts/fetch-nfpm.test.sh
 
       - name: Build the CLI
         shell: bash
@@ -611,7 +616,7 @@ jobs:
           if [[ "${{ matrix.target }}" == *linux* ]]; then
             file "$bin"
             "$bin" --version
-            curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.41.1/nfpm_2.41.1_Linux_$([ "${{ matrix.arch }}" = amd64 ] && echo x86_64 || echo arm64).tar.gz | tar -xz nfpm
+            bash scripts/fetch-nfpm.sh "${{ matrix.arch }}" .
             release="src-tauri/target/${{ matrix.target }}/release"
             "$release/poimen-server" --version
             "$release/poimen-pty-host" --version

@@ -39,6 +39,7 @@ fn spec<'a>(command: &'a [String], term: Option<&'a str>) -> Spec<'a> {
         terminal_id: "t3",
         log: Path::new("/run/server.log"),
         socket: Path::new("/run/s.sock"),
+        child_socket: Path::new("/run/s.sock"),
         command,
         cwd: "/w",
         cols: 100,

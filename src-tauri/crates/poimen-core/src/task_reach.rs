@@ -156,10 +156,16 @@ mod tests {
         let modes = TaskModes::default();
         let agent = modes.modes.iter().find(|m| m.name == "agent").unwrap();
         let argv = |vars: TaskVars| {
-            expand_mode(agent, &modes.worktree_dir, vars, &default_harnesses())
-                .unwrap()
-                .command
-                .argv()
+            expand_mode(
+                agent,
+                &modes.worktree_dir,
+                vars,
+                &default_harnesses(),
+                crate::typed_line::Shell::Posix,
+            )
+            .unwrap()
+            .command
+            .argv()
         };
         let single = argv(TaskVars::new(7, "t", "u", "r"));
         assert_eq!(single, ["claude", "Work on GitHub issue #7: t (u)"]);

@@ -38,10 +38,20 @@ export function allows(patterns, host, port) {
   });
 }
 
+/**
+ * `text` with its `//` and block comments blanked, strings kept: the config file may hold comments, as
+ * `without_comments` in poimen-core's jsonc.rs reads it. An unterminated block comment stays.
+ */
+function withoutComments(text) {
+  return text.replace(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (part) =>
+    part.startsWith('"') ? part : " ",
+  );
+}
+
 /** `sandbox.hosts` of the config file; a missing or invalid file gives none. */
 function userHosts(file) {
   try {
-    const hosts = JSON.parse(fs.readFileSync(file, "utf8"))?.sandbox?.hosts;
+    const hosts = JSON.parse(withoutComments(fs.readFileSync(file, "utf8")))?.sandbox?.hosts;
     return Array.isArray(hosts) ? hosts.filter((h) => typeof h === "string") : [];
   } catch {
     return [];

@@ -143,7 +143,7 @@ impl Config {
     }
 }
 
-use lookups::{invalid, now_millis, tab_json, terminal_mut};
+use lookups::{invalid, now_millis, require_name, tab_json, terminal_mut};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -174,6 +174,8 @@ struct TerminalEntry {
     tokens: Vec<TokenEntry>,
     /// The process runs in a sandbox ([`store::StoredTerminal::sandboxed`]).
     sandboxed: bool,
+    access: Option<sandbox::Access>,
+    boxed_by: Option<String>,
     /// A resume of the hibernated agent is under way (#904); not persisted, never two at once.
     resuming: bool,
     /// When input last reached the terminal through `terminal.input` (#988), in ms; in memory,
@@ -238,6 +240,8 @@ impl TerminalEntry {
             agent_seq: self.agent_seq,
             records: self.records.raw().to_vec(),
             sandboxed: self.sandboxed,
+            access: self.access.clone(),
+            boxed_by: self.boxed_by.clone(),
             hibernated: self.info.hibernated.clone(),
             started_by: self.info.started_by.clone(),
             run: self.info.run.clone(),
@@ -466,6 +470,9 @@ pub(crate) struct Shared {
     scripts: scripts::State,
     /// The server key, the paired devices and their sessions (ADR 0037).
     devices: Arc<devices::Devices>,
+    open_access: sandbox::Open,
+    /// Replaces this program for `sandbox-run` in tests.
+    program: Mutex<Option<String>>,
 }
 
 impl Shared {
@@ -565,25 +572,6 @@ impl Shared {
     /// One line in `server.log` and on stderr.
     pub(crate) fn log(&self, component: &str, message: &str) {
         log::line(&log::path(&self.state_file), component, message);
-    }
-
-    /// Expires the tokens whose TTL is up and tells the subscribers.
-    pub(crate) fn expire_tokens(&self) {
-        let now = Instant::now();
-        let mut inner = lock(&self.inner);
-        let mut changed = false;
-        for entry in &mut inner.terminals {
-            if entry.expire_tokens(now) {
-                changed = true;
-                self.publish(Event::TerminalTokensChanged {
-                    terminal_id: entry.info.id.clone(),
-                    tokens: entry.info.tokens.clone(),
-                });
-            }
-        }
-        if changed {
-            self.persist(&inner);
-        }
     }
 
     /// The signals of a terminal's output (#681): OSC 7501 reports, new prompts, RIS. The status
@@ -737,6 +725,8 @@ impl Server {
             stopped: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             starts: terminal_start::Starts::default(),
+            open_access: Default::default(),
+            program: Mutex::default(),
             server_lock: Mutex::new(Some(locks)),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
@@ -848,6 +838,18 @@ fn dispatch(
     conn: &ConnectionContext,
 ) -> ApiResult {
     conn.check(&request.method)?;
+    match &conn.role {
+        device_allow::Role::Sandbox { key } => sandbox::dispatch(shared, key, request, ctx, conn),
+        _ => dispatch_method(shared, request, ctx, conn),
+    }
+}
+
+fn dispatch_method(
+    shared: &Arc<Shared>,
+    request: &Request,
+    ctx: Option<&Attachment>,
+    conn: &ConnectionContext,
+) -> ApiResult {
     match request.method.as_str() {
         "ping" => Ok(json!(PingResult {
             version: env!("CARGO_PKG_VERSION").to_string(),
@@ -889,7 +891,7 @@ fn dispatch(
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         m if m.starts_with("limits.") => limits::dispatch(shared, request),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
-        "terminal.create" => terminal_create(shared, parsed(request)?),
+        "terminal.create" => terminal_create(shared, parsed(request)?, None),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
         "terminal.close" => tab_ops::terminal_close(shared, parsed(request)?),
@@ -911,14 +913,5 @@ fn dispatch(
         "terminal.clear_tokens" => terminal_clear_tokens(shared, parsed(request)?),
         m if input::METHODS.contains(&m) => input::dispatch(m, shared, request, ctx),
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
-    }
-}
-
-fn require_name(name: &str) -> Result<String, (ErrorCode, String)> {
-    let name = name.trim();
-    if name.is_empty() {
-        Err((ErrorCode::InvalidParams, "name must not be empty".into()))
-    } else {
-        Ok(name.to_string())
     }
 }

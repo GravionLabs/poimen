@@ -35,6 +35,7 @@ import {
 import { CLOUD_RUNS } from "./cloud-runs";
 import { answerAgent } from "./agent-answer";
 import { deliverPlan } from "./deliver-plan";
+import { issueDetail, PULL_ROW } from "./github";
 import { ITEM_PREVIEW, ITEM_TARGET } from "./item";
 import { LEADING_LABELS } from "./leading-labels";
 
@@ -92,6 +93,8 @@ export function createPoimenDemo(): DemoBackend {
     server_socket_path: `${HOME}/Library/Application Support/poimen/server.sock`,
     server_log_path: `${HOME}/.local/state/poimen/server.log`,
     get_harnesses: HARNESSES,
+    // The Layouts page reads the built-in layout; the demo shows none.
+    default_spaces_layout: null,
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
     github_leading_labels: LEADING_LABELS,
@@ -296,15 +299,13 @@ export function createPoimenDemo(): DemoBackend {
         hash: "demo",
       };
     },
-    github_pulls: (args) =>
-      ((args?.["dirs"] as string[] | undefined) ?? [])
+    github_pulls: (args) => ({
+      viewer: "demo",
+      repos: ((args?.["dirs"] as string[] | undefined) ?? [])
         .filter((d) => d === POIMEN)
-        .map((root) => ({
-          root,
-          repo: "acme/poimen",
-          status: "ok",
-          pulls: [],
-        })),
+        .map((root) => ({ root, repo: "acme/poimen", status: "ok", pulls: [PULL_ROW] })),
+    }),
+    github_issue_detail: (args) => issueDetail(args?.["number"]),
     subagents_watch: (args, b) => {
       const id = text(args, "terminalId");
       const session = SNAPSHOT.terminals.find((t) => t.terminal_id === id)?.agent_session?.value;

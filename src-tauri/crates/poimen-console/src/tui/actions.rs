@@ -21,6 +21,7 @@ use poimen_core::settings;
 use poimen_core::task_start;
 use poimen_core::tasks;
 use poimen_core::trust::{self, Decision, Gate, Sources};
+use poimen_core::typed_line::{Shell, typed};
 use poimen_core::worktree::{self, Issue};
 use serde_json::Value;
 
@@ -121,7 +122,7 @@ pub fn answered(params: &SpaceCreate, hash: &str, choice: TrustChoice) -> SpaceC
 
 fn config_json(home: Option<&Path>) -> Value {
     home.and_then(|h| std::fs::read_to_string(settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|t| poimen_core::jsonc::from_str(&t).ok())
         .unwrap_or(Value::Null)
 }
 
@@ -189,9 +190,7 @@ fn tab_with_command(
             env: Default::default(),
         })
         .map_err(text)?;
-    client
-        .input(&terminal.id, &format!("{command}\r"))
-        .map_err(text)?;
+    client.input(&terminal.id, &typed(command)).map_err(text)?;
     Ok(terminal.id)
 }
 
@@ -275,7 +274,7 @@ pub fn run_entry(
             }
         };
         if let Some(command) = &pane.command {
-            client.input(&id, &format!("{command}\r")).map_err(text)?;
+            client.input(&id, &typed(command)).map_err(text)?;
         }
         ids.insert(pane.name.as_str(), id);
     }
@@ -337,8 +336,11 @@ pub fn prepare_task(
         &resolved.modes,
         &harnesses,
         &sandbox_profile::settings_of_home(home),
-        Path::new(dir),
-        &repo,
+        task_start::Place {
+            dir: Path::new(dir),
+            repo: &repo,
+            shell: Shell::local(),
+        },
         issue,
         mode,
     )

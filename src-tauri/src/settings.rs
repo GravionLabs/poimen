@@ -349,7 +349,7 @@ pub fn resolve(json: Option<&str>, read_ghostty: impl FnOnce() -> Option<String>
 pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settings {
     let mut s = Settings::default();
     let Some(json) = json else { return s };
-    let root: Value = match serde_json::from_str(json) {
+    let root: Value = match poimen_core::jsonc::from_str(json) {
         Ok(v @ Value::Object(_)) => v,
         _ => {
             s.warnings

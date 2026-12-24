@@ -1,7 +1,7 @@
 // Layout rules of the main views (#2134), which jsdom cannot measure. Both projects run them, so each
 // view is checked light and dark, without a color scheme and with one. A view that breaks a rule gets
 // a [Bug] issue and, until that is fixed, a named exception with the reason here.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   button,
   contrasts,
@@ -186,7 +186,9 @@ test.describe("sidebar head at a low window", () => {
 test("the page fits the window from the minimum size up and gives the layout back", async ({
   page,
 }) => {
-  const errors = await openDemo(page, { spacePanel: { open: true, width: 260 } });
+  const errors = await openDemo(page, {
+    spacePanel: { open: true, width: 260 },
+  });
   await page.setViewportSize({ width: 720, height: 480 });
   await ready(page);
   await openClaude(page);
@@ -224,46 +226,16 @@ test("the page fits the window from the minimum size up and gives the layout bac
 
 // The title is the last thing a row of the GitHub view gives up (#2423).
 test("issue and pull request titles stay visible in small windows", async ({ page }) => {
-  // The demo answers `github_pulls` without a pull request.
-  await page.addInitScript(() => {
-    window.__demoOverrides = {
-      github_pulls: {
-        viewer: "demo",
-        repos: [
-          {
-            root: "/home/demo/code/poimen",
-            repo: "acme/poimen",
-            status: "ok",
-            pulls: [
-              {
-                number: 1112,
-                title: "feat(ui): a demo build with a title that needs room",
-                url: "https://github.com/acme/poimen/pull/1112",
-                author: "demo",
-                isDraft: false,
-                additions: 120,
-                deletions: 14,
-                createdAt: "2026-07-01T10:00:00Z",
-                headRef: "feat/1109-demo",
-                isCrossRepository: false,
-                baseRef: "main",
-                reviewDecision: "REVIEW_REQUIRED",
-                reviewRequests: ["demo"],
-                checks: { passed: 3, failed: 1, pending: 0 },
-              },
-            ],
-          },
-        ],
-      },
-    };
-  });
   const errors = await openDemo(page);
   await ready(page);
   await button(page, "GitHub").click();
   const view = page.locator("app-github-view");
   const tabs = [
     { id: "pulls", title: view.locator("tr.row td.c-title").first() },
-    { id: "issues", title: view.locator("app-github-issues .row .title").first() },
+    {
+      id: "issues",
+      title: view.locator("app-github-issues .row .title").first(),
+    },
   ];
 
   for (const { id, title } of tabs) {
@@ -282,6 +254,302 @@ test("issue and pull request titles stay visible in small windows", async ({ pag
   }
   await expectNoFailures(page);
   expect(errors()).toEqual([]);
+});
+
+/**
+ * What of the open settings page is out of reach: the page does not scroll to its end, or a text or
+ * an element sticks out sideways. A command block scrolls by itself.
+ */
+const settingsProblems = (view: Locator): Promise<string[]> =>
+  view.evaluate((root) => {
+    const scroller = root.querySelector(".hx-settings-scroll")!;
+    const heading = root.querySelector(".hx-settings-header h1")!;
+    const found: string[] = [];
+    for (const area of [scroller, heading]) {
+      if (area.scrollWidth > area.clientWidth) {
+        found.push(`${area.className || area.localName} overflows sideways`);
+      }
+    }
+    scroller.scrollTop = scroller.scrollHeight;
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) {
+      found.push("the page does not scroll to its end");
+    }
+    const { left, right } = scroller.getBoundingClientRect();
+    const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_ELEMENT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node as Element;
+      // Hidden from view only (a table head), or inside a block that scrolls.
+      if (element.closest("thead, pre > *, .sr-only")) continue;
+      const box = element.getBoundingClientRect();
+      if (box.width > 1 && (box.right > right + 0.5 || box.left < left - 0.5)) {
+        found.push(`${element.localName}.${element.className} sticks out`);
+      }
+    }
+    scroller.scrollTop = 0;
+    return found;
+  });
+
+// A narrow settings view shows one column (#2454).
+for (const size of [
+  { width: 900, height: 600 },
+  { width: 720, height: 480 },
+]) {
+  test(`every settings page fits at ${size.width}×${size.height}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    const errors = await openDemo(page);
+    await ready(page);
+    await button(page, "Settings").click();
+    const view = page.locator("app-settings-view");
+    const rows = view.locator(".hx-settings-list button");
+    const back = view.getByRole("button", { name: "All settings" });
+    const search = view.getByRole("searchbox", { name: "Search settings" });
+    await expect(rows.first()).toBeVisible();
+
+    const count = await rows.count();
+    expect(count).toBeGreaterThan(20);
+    for (let i = 0; i < count; i++) {
+      const name = (await rows.nth(i).textContent())!.trim();
+      await rows.nth(i).focus();
+      await page.keyboard.press("Enter");
+      await expect(back, name).toBeFocused();
+      // Some pages read their data after they open.
+      await expect.poll(() => settingsProblems(view), name).toEqual([]);
+      if (name === "Templates") {
+        await view.getByRole("button", { name: "Add default" }).click();
+        await expect(view.locator(".template-form")).toBeVisible();
+        await expect.poll(() => settingsProblems(view), "Add default").toEqual([]);
+        await back.focus();
+      }
+      await page.keyboard.press("Enter");
+      await expect(search, name).toBeFocused();
+    }
+    expect(errors()).toEqual([]);
+  });
+}
+
+// The width of the view decides, not that of the window (#2454).
+test("the settings view follows its own width in both directions", async ({ page }) => {
+  const errors = await openDemo(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+  await button(page, "Settings").click();
+  const view = page.locator("app-settings-view");
+  const tree = view.getByRole("tree");
+  await view.getByRole("treeitem", { name: "Explorer" }).click();
+
+  await page.setViewportSize({ width: 960, height: 800 });
+  await expect(tree).toHaveCount(0);
+  await expect(view.getByRole("button", { name: "All settings" })).toBeVisible();
+  await expect(view.locator("h1")).toContainText("Explorer");
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(tree).toBeVisible();
+  await expect(view.locator("h1")).toContainText("Explorer");
+  expect(errors()).toEqual([]);
+});
+
+// A wide view looks as before, also where its content is as narrow as in a narrow one (#2454).
+test("a wide settings view keeps the swatches and the tables in their rows", async ({ page }) => {
+  const errors = await openDemo(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+  await button(page, "Settings").click();
+  const view = page.locator("app-settings-view");
+  const width = () => view.evaluate((el) => el.clientWidth);
+  // Just above the width where the view turns narrow.
+  await page.setViewportSize({ width: 1280 - ((await width()) - 645), height: 800 });
+  await expect.poll(width).toBe(645);
+
+  await view.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+  const options = view.getByRole("option");
+  await expect(options.first()).toBeVisible();
+  const wrapped = await options.evaluateAll((all) =>
+    all
+      .filter((option) => {
+        const label = option.querySelector(".label")!.getBoundingClientRect();
+        const swatches = option.querySelector(".swatches")!.getBoundingClientRect();
+        return swatches.top >= label.bottom;
+      })
+      .map((option) => option.textContent!.trim()),
+  );
+  expect(wrapped).toEqual([]);
+
+  await view.getByRole("treeitem", { name: "Agents", exact: true }).click();
+  const cell = view.locator("table.models tbody td").first();
+  await expect(cell).toHaveCSS("display", "table-cell");
+  expect(errors()).toEqual([]);
+});
+
+/** More issues and pull requests than a low window shows. */
+async function longGithubLists(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const numbers = Array.from({ length: 30 }, (_, i) => i + 1);
+    const repo = {
+      root: "/home/demo/code/poimen",
+      repo: "acme/poimen",
+      status: "ok",
+    };
+    const item = (number: number) => ({
+      number,
+      title: `Item ${number}`,
+      url: `https://github.com/acme/poimen/issues/${number}`,
+      createdAt: "2026-07-01T10:00:00Z",
+    });
+    const issue = (number: number) => ({
+      ...item(number),
+      state: "OPEN",
+      author: "demo",
+      labels: [],
+      assignees: [],
+      milestone: null,
+      parent: null,
+      prs: [],
+    });
+    const pull = (number: number) => ({
+      ...item(number),
+      author: "demo",
+      isDraft: false,
+      additions: 1,
+      deletions: 1,
+      headRef: `b${number}`,
+      baseRef: "main",
+      isCrossRepository: false,
+      reviewDecision: "REVIEW_REQUIRED",
+      reviewRequests: ["demo"],
+      checks: { state: "passing", passed: 1, failed: 0, pending: 0 },
+    });
+    const detail = {
+      ...issue(30),
+      body: "A long line of the body.\n\n".repeat(40),
+      stateReason: null,
+      subIssues: [],
+      pullRequests: [],
+      viewerCanUpdate: false,
+      assignableUsers: [],
+    };
+    window.__demoOverrides = {
+      github_issues: [{ ...repo, issues: numbers.map(issue), truncated: false }],
+      github_pulls: {
+        viewer: "demo",
+        repos: [{ ...repo, pulls: numbers.map(pull) }],
+      },
+      github_issue_detail: detail,
+      // The demo's own answer lacks fields the pane reads.
+      github_pull_detail: {
+        ...pull(30),
+        body: detail.body,
+        state: "OPEN",
+        mergeable: "MERGEABLE",
+        mergeStateStatus: "CLEAN",
+        autoMergeAllowed: false,
+        autoMerge: null,
+        checks: [],
+        reviews: [],
+        linkedIssues: [],
+        viewerCanUpdate: false,
+        viewerDidAuthor: false,
+        viewerCanMergeAsAdmin: false,
+        headSha: "abc",
+        mergeMethods: [],
+        mergeBlock: null,
+        reviewers: [],
+        labels: [],
+        assignees: [],
+        assignableUsers: [],
+      },
+    };
+  });
+}
+
+// The narrowest the app gets, with the sidebar at 340 px (#2455).
+test.describe("GitHub view in the smallest window", () => {
+  test.use({ viewport: { width: 720, height: 480 } });
+
+  test("no page scrolls sideways and the scope is a select", async ({ page }) => {
+    await longGithubLists(page);
+    const errors = await openDemo(page);
+    await ready(page);
+    await button(page, "GitHub").click();
+    const view = page.locator("app-github-view");
+    for (const id of ["inbox", "pulls", "issues", "milestones"]) {
+      await view.locator(`[data-page="${id}"]`).click();
+      await expect(view.locator(`[data-page="${id}"]`)).toHaveAttribute("aria-current", "page");
+      await expect(view.locator("app-loading-rows")).toHaveCount(0);
+      expect(
+        await view.locator(".scroll").evaluate((el) => el.scrollWidth - el.clientWidth),
+        id,
+      ).toBe(0);
+    }
+    await view.locator('[data-page="pulls"]').click();
+    await expect(view.getByRole("combobox", { name: "Scope" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Review requested" })).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(view.getByRole("button", { name: "Review requested" })).toBeVisible();
+    await expect(view.getByRole("combobox", { name: "Scope" })).toHaveCount(0);
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+
+  for (const { id, row, pane } of [
+    { id: "pulls", row: "tr.row", pane: "pull-detail" },
+    { id: "issues", row: "app-github-issues .row", pane: "issue-detail" },
+  ]) {
+    test(`the ${pane} pane opens where the list is scrolled to`, async ({ page }) => {
+      await longGithubLists(page);
+      const errors = await openDemo(page);
+      await ready(page);
+      await button(page, "GitHub").click();
+      const view = page.locator("app-github-view");
+      await view.locator(`[data-page="${id}"]`).click();
+      const scroll = view.locator(".scroll");
+      const detail = view.getByTestId(pane);
+      const last = view.locator(row).last();
+      const top = () => scroll.evaluate((el) => el.scrollTop);
+
+      /** The whole pane is in the visible part of the view, and its content scrolls to the end. */
+      const fits = async (at: string) => {
+        await expect(detail, at).toBeInViewport({ ratio: 1 });
+        const outer = (await scroll.boundingBox())!;
+        const box = (await detail.boundingBox())!;
+        expect(box.y, at).toBeGreaterThanOrEqual(outer.y);
+        expect(box.y + box.height, at).toBeLessThanOrEqual(outer.y + outer.height);
+        expect(box.height, at).toBeGreaterThan(200);
+        const before = await top();
+        await detail.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        expect(
+          await detail.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+          at,
+        ).toBeLessThan(1);
+        expect(await top(), at).toBe(before);
+      };
+
+      await last.scrollIntoViewIfNeeded();
+      const scrolled = await top();
+      expect(scrolled).toBeGreaterThan(0);
+      const listed = (await last.boundingBox())!;
+      // Near its left end, which the pane does not cover.
+      await last.click({ position: { x: 40, y: 8 } });
+      await fits("after scrolling");
+      expect(await top()).toBe(scrolled);
+      expect(await last.boundingBox()).toEqual(listed);
+
+      await detail.getByRole("button", { name: "Close detail" }).click();
+      await expect(detail).toHaveCount(0);
+      expect(await top()).toBe(scrolled);
+      expect(await last.boundingBox()).toEqual(listed);
+
+      await scroll.evaluate((el) => (el.scrollTop = 0));
+      await view
+        .locator(row)
+        .first()
+        .click({ position: { x: 40, y: 8 } });
+      await fits("at the top of the list");
+      await expectNoFailures(page);
+      expect(errors()).toEqual([]);
+    });
+  }
 });
 
 for (const size of SIZES) {

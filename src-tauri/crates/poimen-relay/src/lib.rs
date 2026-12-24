@@ -31,6 +31,8 @@ pub struct Config {
     pub max_frame_bytes: usize,
     /// The most open connections from one IP address.
     pub max_connections_per_ip: usize,
+    /// The most open connections in all; it stays below the usual limit of 1024 open files.
+    pub max_connections: usize,
     /// How often the relay pings each connection.
     pub heartbeat_interval: Duration,
     /// A connection from which nothing arrived for this long is closed.
@@ -46,6 +48,7 @@ impl Config {
             token: token.into(),
             max_frame_bytes: 1024 * 1024,
             max_connections_per_ip: 32,
+            max_connections: 512,
             heartbeat_interval: Duration::from_secs(20),
             idle_timeout: Duration::from_secs(60),
             tls: None,
@@ -87,7 +90,14 @@ struct Relay {
     token_digest: [u8; 32],
     log: Log,
     machines: machine::Registry,
-    per_ip: Mutex<HashMap<IpAddr, usize>>,
+    open: Mutex<Open>,
+}
+
+/// The open connections, in all and by address.
+#[derive(Default)]
+struct Open {
+    total: usize,
+    per_ip: HashMap<IpAddr, usize>,
 }
 
 impl Relay {
@@ -101,34 +111,58 @@ impl Relay {
             == 0
     }
 
-    /// Counts a connection of `ip`, or refuses it when `ip` has too many.
-    fn admit(self: &Arc<Self>, ip: IpAddr) -> Option<IpSlot> {
-        let mut per_ip = self.per_ip.lock().unwrap_or_else(|e| e.into_inner());
-        let count = per_ip.entry(ip).or_insert(0);
+    /// Counts a connection of `ip`, or refuses it when `ip` or the relay has too many.
+    fn admit(self: &Arc<Self>, ip: IpAddr) -> Result<Slot, &'static str> {
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        if open.total >= self.config.max_connections {
+            return Err("too many in all");
+        }
+        let count = open.per_ip.entry(ip).or_insert(0);
         if *count >= self.config.max_connections_per_ip {
-            return None;
+            return Err("too many from one address");
         }
         *count += 1;
-        Some(IpSlot {
+        open.total += 1;
+        Ok(Slot {
             relay: self.clone(),
             ip,
         })
     }
 }
 
-/// One counted connection of an IP address; dropping it frees the slot.
-struct IpSlot {
+/// One counted connection; dropping it frees the slot.
+struct Slot {
     relay: Arc<Relay>,
     ip: IpAddr,
 }
 
-impl Drop for IpSlot {
+impl Drop for Slot {
     fn drop(&mut self) {
-        let mut per_ip = self.relay.per_ip.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(count) = per_ip.get_mut(&self.ip) {
+        let mut open = self.relay.open.lock().unwrap_or_else(|e| e.into_inner());
+        open.total -= 1;
+        if let Some(count) = open.per_ip.get_mut(&self.ip) {
             *count -= 1;
             if *count == 0 {
-                per_ip.remove(&self.ip);
+                open.per_ip.remove(&self.ip);
+            }
+        }
+    }
+}
+
+/// How long the relay waits after a failed `accept`. Out of file descriptors every further one
+/// fails at once, until a connection ends.
+const ACCEPT_PAUSE: Duration = Duration::from_secs(1);
+
+/// The next connection of `accept`, however often it fails before.
+async fn accepted<T, F: Future<Output = io::Result<T>>>(accept: impl Fn() -> F, log: &Log) -> T {
+    loop {
+        match accept().await {
+            Ok(accepted) => return accepted,
+            // Only that client is gone; a pause would let it hold up the others.
+            Err(e) if e.kind() == io::ErrorKind::ConnectionAborted => {}
+            Err(e) => {
+                log.line(&format!("accept failed: {e}"));
+                tokio::time::sleep(ACCEPT_PAUSE).await;
             }
         }
     }
@@ -139,24 +173,19 @@ pub async fn serve(listener: TcpListener, config: Config, log: Log) -> io::Resul
     let relay = Arc::new(Relay {
         token_digest: Sha256::digest(config.token.as_bytes()).into(),
         machines: machine::Registry::default(),
-        per_ip: Mutex::new(HashMap::new()),
+        open: Mutex::default(),
         log,
         config,
     });
     let tls = relay.config.tls.clone().map(TlsAcceptor::from);
     loop {
-        let (stream, peer) = match listener.accept().await {
-            Ok(accepted) => accepted,
-            Err(e) => {
-                relay.log.line(&format!("accept failed: {e}"));
+        let (stream, peer) = accepted(|| listener.accept(), &relay.log).await;
+        let slot = match relay.admit(peer.ip()) {
+            Ok(slot) => slot,
+            Err(reason) => {
+                relay.log.line(&format!("refused a connection: {reason}"));
                 continue;
             }
-        };
-        let Some(slot) = relay.admit(peer.ip()) else {
-            relay
-                .log
-                .line("refused a connection: too many from one address");
-            continue;
         };
         let relay = relay.clone();
         let tls = tls.clone();
@@ -176,5 +205,49 @@ pub async fn serve(listener: TcpListener, config: Config, log: Log) -> io::Resul
                 None => connection::run(relay, stream).await,
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failing_accept_is_not_retried_in_a_busy_loop() {
+        let calls = Cell::new(0);
+        let failing = || {
+            calls.set(calls.get() + 1);
+            // Yields as a real accept does, so the limit below can end a busy loop.
+            async {
+                tokio::task::yield_now().await;
+                assert!(calls.get() < 100, "a busy loop");
+                Err::<(), _>(io::Error::other("too many open files"))
+            }
+        };
+        let log = Log::to(io::sink());
+        let waited =
+            tokio::time::timeout(Duration::from_millis(9500), accepted(failing, &log)).await;
+        assert!(waited.is_err());
+        assert_eq!(calls.get(), 10);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_aborted_connection_does_not_delay_the_next() {
+        let calls = Cell::new(0);
+        let start = tokio::time::Instant::now();
+        let accept = || {
+            calls.set(calls.get() + 1);
+            let first = calls.get() == 1;
+            async move {
+                if first {
+                    return Err(io::ErrorKind::ConnectionAborted.into());
+                }
+                Ok(7)
+            }
+        };
+        assert_eq!(accepted(accept, &Log::to(io::sink())).await, 7);
+        assert_eq!(start.elapsed(), Duration::ZERO);
     }
 }

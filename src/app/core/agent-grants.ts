@@ -146,18 +146,19 @@ export class AgentGrants {
   }
 
   /**
-   * The user's answer for the request on screen: no, or yes for the `spaces` that stay checked,
+   * The user's answer for the request `id`, dropped when another one is on screen: no, or yes for the `spaces` that stay checked,
    * the `maxAgents` that stays and `worktrees: false` when the user unchecked the worktree line
    * (the server refuses anything wider than asked).
    */
   async answer(
+    id: string,
     approve: boolean,
     spaces?: string[],
     maxAgents?: number,
     worktrees?: boolean,
   ): Promise<void> {
     const request = this.current();
-    if (!request) return;
+    if (request?.id !== id) return;
     this.error.set(null);
     try {
       await this.bridge.invoke("agent_grant_answer", {

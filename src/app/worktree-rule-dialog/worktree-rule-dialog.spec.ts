@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { settle } from "../core/shown-request.fixtures";
+import { TauriBridge } from "../core/tauri";
 import { WorktreeRuleAsks, type WorktreeRuleRequest } from "../core/worktree-rule";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 import { WorktreeRuleDialog } from "./worktree-rule-dialog";
@@ -33,6 +35,7 @@ function setup(current: WorktreeRuleRequest | null) {
   });
   const fixture = TestBed.createComponent(WorktreeRuleDialog);
   fixture.detectChanges();
+  settle();
   return { rules, fixture, root: fixture.nativeElement as HTMLElement };
 }
 
@@ -48,6 +51,8 @@ describe("WorktreeRuleDialog", () => {
       teardown: { destroyAfterEach: true },
     });
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it("shows nothing without a question", () => {
     expect(setup(null).root.querySelector(".dialog")).toBeNull();
@@ -67,12 +72,12 @@ describe("WorktreeRuleDialog", () => {
   it("allows with the shown limit, or with the one the user typed", () => {
     const { root, rules, fixture } = setup(request);
     root.querySelector<HTMLButtonElement>(".allow")!.click();
-    expect(rules.answer).toHaveBeenLastCalledWith(true, 4);
+    expect(rules.answer).toHaveBeenLastCalledWith("w1", true, 4);
     type(root, "7");
     type(root, "0");
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>(".allow")!.click();
-    expect(rules.answer).toHaveBeenLastCalledWith(true, 7);
+    expect(rules.answer).toHaveBeenLastCalledWith("w1", true, 7);
   });
 
   it("answers no with the button and with Escape, and focuses inside", () => {
@@ -81,6 +86,61 @@ describe("WorktreeRuleDialog", () => {
     expectFocusInside(root);
     root.querySelector<HTMLButtonElement>(".deny")!.click();
     press("Escape");
-    expect(rules.answer.mock.calls).toEqual([[false], [false]]);
+    expect(rules.answer.mock.calls).toEqual([
+      ["w1", false],
+      ["w1", false],
+    ]);
+  });
+
+  const wire = { caller_name: "lead", repository: "/w/api", text: "go", limit: 4 };
+
+  it("answers at most the request that was on screen: double click, click after a timeout", async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: TauriBridge, useValue: { invoke, listen: vi.fn() } }],
+    });
+    TestBed.overrideComponent(WorktreeRuleDialog, {
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        template: readFileSync("src/app/worktree-rule-dialog/worktree-rule-dialog.html", "utf8"),
+      },
+    });
+    const asks = TestBed.inject(WorktreeRuleAsks);
+    const ask = (id: string) =>
+      asks.handle({ kind: "agent.worktree_rule_requested", data: { ...wire, id } } as never);
+    for (const id of ["a", "b", "c"]) ask(id);
+    const fixture = TestBed.createComponent(WorktreeRuleDialog);
+    fixture.detectChanges();
+    const allow = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(".allow")!.click();
+    const answered = () =>
+      invoke.mock.calls
+        .filter(([c]) => c === "agent_worktree_rule_answer")
+        .map(([, args]) => args.id);
+
+    settle();
+    allow();
+    await Promise.resolve();
+    allow();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(asks.current()?.id).toBe("b");
+    allow();
+    expect(new Set(answered())).toEqual(new Set(["a"]));
+
+    // "b" times out: the click hits the old screen, then the new one too early.
+    settle();
+    asks.handle({ kind: "agent.worktree_rule_resolved", data: { id: "b" } } as never);
+    allow();
+    fixture.detectChanges();
+    allow();
+    expect(answered()).not.toContain("b");
+    expect(answered()).not.toContain("c");
+
+    settle();
+    allow();
+    expect(answered().at(-1)).toBe("c");
   });
 });

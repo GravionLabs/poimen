@@ -3,12 +3,15 @@
 //! Existing worktrees are never modified: no checkout, reset or file change.
 
 pub use crate::pr_worktree::pr_worktree;
+use crate::sandbox_roots::{TEARDOWN_NOT_RUN, could_write};
 use crate::snapshot::Snapshot;
 use crate::tasks::{TaskVars, expand};
+use crate::typed_line::Shell;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub(crate) use crate::paths::{canonical, normalize};
+pub(crate) use crate::worktree_remove::remove_worktree;
 
 /// The issue a worktree is for.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -29,10 +32,7 @@ pub struct Worktree {
 }
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = crate::gui_path::command("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
+    let out = crate::git_command::git(dir, args)?
         .output()
         .map_err(|e| format!("git could not be started: {e}"))?;
     if out.status.success() {
@@ -44,13 +44,10 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 pub(crate) fn git_ok(dir: &Path, args: &[&str]) -> bool {
-    crate::gui_path::command("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    crate::git_command::git(dir, args)
+        .ok()
+        .and_then(|mut cmd| cmd.output().ok())
+        .is_some_and(|o| o.status.success())
 }
 
 /// The top level of the worktree that contains `dir`.
@@ -115,7 +112,7 @@ pub fn ensure(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let vars = TaskVars::new(issue.nr, &issue.title, &issue.url, &repo);
-    let branch = expand(branch_template, &vars, false);
+    let branch = expand(branch_template, &vars, None);
     if branch.trim().is_empty() || git(&root, &["check-ref-format", "--branch", &branch]).is_err() {
         return Err(format!("{branch:?} is not a valid branch name"));
     }
@@ -508,6 +505,15 @@ pub fn cleanup(
                         .push(left("the branch name has no issue number".into()));
                     continue;
                 }
+                // It runs outside the sandbox and starts git of its own there.
+                if could_write(Path::new(&path)) || could_write(&root) {
+                    report.left.push(left(
+                        "a sandboxed agent could change its files, so the cleanup command of the \
+                         task mode did not run"
+                            .into(),
+                    ));
+                    continue;
+                }
             }
         }
         let mut close_failed = None;
@@ -539,7 +545,7 @@ pub fn cleanup(
                 let mut vars = TaskVars::new(nr, "", "", &repo);
                 vars.branch = branch.clone();
                 vars.pr = pr.number.to_string();
-                let command = crate::tasks::expand_command(template, &vars);
+                let command = crate::tasks::expand_command(template, &vars, Shell::local());
                 match run_cleanup_command(&root, &command) {
                     Ok(()) => report.removed.push(Removed {
                         path: path.clone(),
@@ -557,7 +563,7 @@ pub fn cleanup(
                         note: None,
                     }),
                     Err(e) => report.left.push(Left {
-                        command: command.line(),
+                        command: command.line(Shell::local()),
                         ..left(e)
                     }),
                 }
@@ -565,22 +571,6 @@ pub fn cleanup(
         }
     }
     Ok(report)
-}
-
-/// `git worktree remove`, never forced. git refuses an untracked file only while its own status
-/// shows it, so a `status.showUntrackedFiles=no` of the user is overridden.
-pub(crate) fn remove_worktree(root: &Path, path: &str) -> Result<(), String> {
-    git(
-        root,
-        &[
-            "-c",
-            "status.showUntrackedFiles=normal",
-            "worktree",
-            "remove",
-            path,
-        ],
-    )
-    .map(drop)
 }
 
 /// [`remove_worktree`], then `git branch -d` when every commit of the branch is
@@ -656,6 +646,9 @@ pub fn cleanup_merged(
     };
     let teardown = command.map(|command| {
         move |worktree: &Path| -> Result<(), String> {
+            if could_write(worktree) {
+                return Err(TEARDOWN_NOT_RUN.into());
+            }
             let result = project::run_teardown(&project::SystemRunner, &command, worktree)?;
             if result.success() {
                 Ok(())
@@ -679,11 +672,11 @@ pub fn cleanup_merged(
 mod cleanup_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_dir::TestDir;
 
-    pub(super) fn run(dir: &Path, args: &[&str]) -> String {
+    pub(crate) fn run(dir: &Path, args: &[&str]) -> String {
         let out = crate::gui_path::command("git")
             .arg("-C")
             .arg(dir)

@@ -112,6 +112,14 @@ The space board shows your spaces as cards in lanes of a status you choose, such
 
 </Tabs>
 
+## What else it does
+
+- **[Scheduled scripts](/guide/scripts)**: an agent script runs on a schedule, after you agreed to it once
+- **[GitHub Agentic Workflows](/guide/agentic-workflows)**: run them on this computer or on GitHub, and approve what they want to write (experimental)
+- **[One task, several repositories](/guide/multi-repo)**: one space with a worktree of each repository on the same branch
+- **[Usage limits and budgets](/guide/accounts-and-limits)**: see how much of a limit is used, and let Claude agents pause before they reach it
+- **[A board of your spaces](/guide/board)**: every space is a card in the lane you put it in
+
 ## Download
 
 <Downloads />

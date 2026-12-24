@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { AgentGrantDialog } from "../agent-grant-dialog/agent-grant-dialog";
 import { AgentConfirm } from "../core/agent-confirm";
+import { ShownRequest } from "../core/shown-request";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { WorktreeRuleDialog } from "../worktree-rule-dialog/worktree-rule-dialog";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
@@ -18,4 +19,9 @@ import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 })
 export class AgentConfirmDialog {
   protected readonly confirm = inject(AgentConfirm);
+  private readonly shown = new ShownRequest(this.confirm.current);
+
+  protected answer(id: string, approve: boolean): void {
+    if (this.shown.settled()) void this.confirm.answer(id, approve);
+  }
 }

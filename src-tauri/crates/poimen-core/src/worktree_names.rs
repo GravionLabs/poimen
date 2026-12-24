@@ -52,7 +52,7 @@ pub(crate) fn dir_name(name: String, windows: bool) -> String {
 /// stay as they are, and a `/` in the template or a value is a separator.
 pub(crate) fn expand_dir(template: &str, vars: &TaskVars, windows: bool) -> String {
     if !windows {
-        return expand(template, vars, false);
+        return expand(template, vars, None);
     }
     template
         .split_inclusive(['/', '\\'])
@@ -61,7 +61,7 @@ pub(crate) fn expand_dir(template: &str, vars: &TaskVars, windows: bool) -> Stri
                 return part.to_owned();
             }
             let name = part.trim_end_matches(['/', '\\']);
-            let dirs: Vec<String> = expand(name, vars, false)
+            let dirs: Vec<String> = expand(name, vars, None)
                 .split('/')
                 .map(windows_dir_name)
                 .collect();
@@ -141,7 +141,7 @@ mod tests {
     fn the_manual_command_is_for_the_shell_of_the_platform() {
         assert_eq!(
             manual_command("/w/it's", "feat/7-x", false),
-            r"git worktree remove '/w/it'\''s' && git branch -d 'feat/7-x'"
+            r#"git worktree remove '/w/it'"'"'s' && git branch -d 'feat/7-x'"#
         );
         assert_eq!(
             manual_command(r"C:\w\it's", "feat/7-x", true),

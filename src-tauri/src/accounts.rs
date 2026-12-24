@@ -23,7 +23,7 @@ pub struct AddedAccount {
 fn config_root(home: &Path) -> Result<Value, String> {
     match std::fs::read_to_string(poimen_core::settings::config_path(home)) {
         Ok(text) if text.trim().is_empty() => Ok(Value::Null),
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("config.json: {e}")),
+        Ok(text) => poimen_core::jsonc::from_str(&text).map_err(|e| format!("config.json: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Null),
         Err(e) => Err(format!("cannot read config.json: {e}")),
     }

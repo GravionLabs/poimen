@@ -36,9 +36,8 @@ use poimen_protocol::{
     AttachMode, AttachResult, ErrorCode, Event, PingResult, Request, ServerLine, SetColors, Space,
     SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
     SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit,
-    TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalRename, TerminalResize, WorktreeCleanup, WorktreeCleanupResult,
-    WorktreeCreate, WorktreeCreateResult,
+    Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput,
+    TerminalRename, TerminalResize, WorktreeCleanup, WorktreeCleanupResult,
 };
 use serde_json::{Value, json};
 
@@ -372,25 +371,6 @@ impl Client {
             None => result,
         };
         serde_json::from_value(value).map_err(|e| ClientError::Protocol(format!("{method}: {e}")))
-    }
-
-    /// `worktree.create`: the worktree of `issue` for task mode `mode` of the repository of
-    /// `repo_dir` on the server's machine; waits up to [`LONG_REQUEST_TIMEOUT`].
-    pub fn create_worktree(
-        &self,
-        repo_dir: &str,
-        issue: TaskIssue,
-        mode: &str,
-    ) -> Result<WorktreeCreateResult, ClientError> {
-        let params = serde_json::to_value(WorktreeCreate {
-            repo_dir: repo_dir.to_owned(),
-            issue,
-            mode: mode.to_owned(),
-        })
-        .unwrap_or(Value::Null);
-        let value = self.request_within("worktree.create", params, LONG_REQUEST_TIMEOUT)?;
-        serde_json::from_value(value)
-            .map_err(|e| ClientError::Protocol(format!("worktree.create: {e}")))
     }
 
     /// `worktree.cleanup`: "Clean up merged tasks" in the server's clone of `owner/repo` for the
@@ -1003,7 +983,7 @@ mod tests {
                     .into(),
             ],
         );
-        let issue = TaskIssue {
+        let issue = crate::protocol::TaskIssue {
             nr: 7,
             title: "feat: X".into(),
             url: String::new(),

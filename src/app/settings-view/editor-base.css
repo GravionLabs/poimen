@@ -111,3 +111,12 @@ h3 {
   gap: var(--h-space-2) var(--h-space-3);
   margin: var(--h-space-2) 0;
 }
+
+/* A narrow view: a row wraps instead of pushing its buttons out. */
+:host-context(.settings-narrow) .row-item,
+:host-context(.settings-narrow) .actions,
+:host-context(.settings-narrow) .add-entry,
+:host-context(.settings-narrow) .add-lane,
+:host-context(.settings-narrow) .toolbar-row {
+  flex-wrap: wrap;
+}

@@ -3,8 +3,9 @@ import { ScriptRuns } from "../core/script-runs";
 import { scheduleTime } from "../core/schedules-model";
 import type { TrustAnswer, TriggerAsk } from "../core/scripts";
 import { SpaceActions } from "../core/space-actions";
+import { hasHiddenCharacters, visibleText } from "../core/visible-text";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 
 /**
  * Asks whether to trust the project file of a repository before its commands run. Lists every
@@ -16,7 +17,7 @@ import { HxButton } from "@gravionlabs/helix-ui";
  */
 @Component({
   selector: "app-trust-dialog",
-  imports: [DialogShell, HxButton],
+  imports: [DialogShell, HxButton, HxMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./trust-dialog.html",
   styleUrl: "./trust-dialog.css",
@@ -24,6 +25,18 @@ import { HxButton } from "@gravionlabs/helix-ui";
 export class TrustDialog {
   protected readonly actions = inject(SpaceActions);
   protected readonly scripts = inject(ScriptRuns);
+
+  /** Untrusted text of the repository, with what the user would not see as escapes. */
+  protected readonly visible = visibleText;
+
+  /** Whether any text of the question holds such characters. */
+  protected hidden(question: object): boolean {
+    return Object.values(question).some((v) =>
+      typeof v === "string"
+        ? hasHiddenCharacters(v)
+        : typeof v === "object" && v !== null && this.hidden(v),
+    );
+  }
 
   protected answerScript(answer: TrustAnswer): void {
     void this.scripts.answerTrust(answer);

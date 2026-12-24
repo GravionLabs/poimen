@@ -29,12 +29,7 @@ const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The run may have written hooks or a hook manager's configuration into the checkout: no git step
 /// of an apply runs any.
-const NO_HOOKS: [&str; 4] = [
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "core.hooksPath=/dev/null",
-];
+const NO_HOOKS: [&str; 2] = ["-c", "core.hooksPath=/dev/null"];
 
 /// What the preview of a run shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -259,10 +254,7 @@ pub fn branch_name(asked: Option<&str>, run: &str, id: u64) -> String {
 
 /// A local git step of `dir`: its standard output, or its error.
 fn git(dir: &str, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
-    let out = crate::gui_path::command("git")
-        .args(["-C", dir])
-        .args(NO_HOOKS)
-        .args(args)
+    let out = poimen_core::git_command::git(dir, &[&NO_HOOKS[..], args].concat())?
         .envs(env.iter().copied())
         .stdin(std::process::Stdio::null())
         .output()
@@ -274,15 +266,15 @@ fn git(dir: &str, args: &[&str], env: &[(&str, &str)]) -> Result<String, String>
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-/// A git step that reaches `origin`: no prompts, a deadline.
+/// A git step that reaches the remote: no prompts, a deadline.
 fn git_remote(dir: &str, args: &[&str]) -> Result<String, String> {
     let args = [&NO_HOOKS[..], args].concat();
     run_git_env(dir, &args, GIT_TIMEOUT, "git step", &[])
 }
 
 /// Commits the item's diff on `HEAD` of `dir` in a private index and pushes it as the new branch
-/// `branch` of `origin`; the checkout and its index stay as they are.
-fn push_branch(dir: &str, item: &SafeOutputItem, branch: &str) -> Result<(), String> {
+/// `branch` of `url`; the checkout and its index stay as they are.
+fn push_branch(dir: &str, item: &SafeOutputItem, url: &str, branch: &str) -> Result<(), String> {
     let scratch = tempfile::Builder::new()
         .prefix("poimen-safe-output-")
         .tempdir()
@@ -326,11 +318,11 @@ fn push_branch(dir: &str, item: &SafeOutputItem, branch: &str) -> Result<(), Str
     let title = item.title.as_deref().unwrap_or_default().trim();
     let commit = git(dir, &["commit-tree", &tree, "-p", &head, "-m", title], &[])?;
     let full = format!("refs/heads/{branch}");
-    if !git_remote(dir, &["ls-remote", "--heads", "origin", &full])?.is_empty() {
+    if !git_remote(dir, &["ls-remote", "--heads", "--", url, &full])?.is_empty() {
         return Err(format!("the branch {branch} exists on origin already"));
     }
     let refspec = format!("{commit}:{full}");
-    let args = ["-c", "push.followTags=false", "push", "origin", &refspec];
+    let args = ["-c", "push.followTags=false", "push", "--", url, &refspec];
     git_remote(dir, &args).map(|_| ())
 }
 
@@ -374,7 +366,7 @@ fn pull_request<R: Runner>(
         .ok_or("gh answered no default branch")?
         .to_owned();
     let branch = branch_name(item.branch.as_deref(), &run.run, item.id);
-    push_branch(&dir, item, &branch)?;
+    push_branch(&dir, item, urls[0], &branch)?;
     let body = json!({
         "title": item.title.as_deref().unwrap_or_default().trim(),
         "body": item.body.clone().unwrap_or_default(),
