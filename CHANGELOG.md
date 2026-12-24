@@ -5,6 +5,29 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.86.0] — 2026-12-24
+
+### Bug Fixes
+- **client**: Parallel requests to a machine do not share the ssh connection (#2480) (#2485)
+- **demo**: Answer the pull request list and the issue detail (#2488)
+- **settings**: Read a config.json with comments everywhere (#2489)
+- **github**: Scope buttons and detail pane in a small window (#2490)
+- **settings**: Keep the settings page usable in a small window (#2491)
+
+
+### Documentation
+- **guide**: Describe the features the guide does not name yet (#2481) (#2486)
+- **site**: Name the further features on the home page and in the README (#2482) (#2484)
+
+
+### Features
+- **sandbox**: Clear limits for sandboxed agents, and safer typed commands and dialogs (#2494) (#2495)
+
+
+### Performance
+- **limits**: The Copilot quota poll reuses the gh token (#2487)
+
+
 ## [0.85.0] — 2026-12-23
 
 ### Bug Fixes
@@ -14,6 +37,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **adr**: Opening an item from partition is built before the freeze (#2426) (#2471)
+- Update CHANGELOG.md for v0.85.0 [skip ci]
 
 
 ### Features
