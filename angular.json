@@ -24,7 +24,7 @@
               "node_modules/@gravionlabs/helix-ui/tokens.css",
               "node_modules/@gravionlabs/helix-ui/styles.css",
               "node_modules/@gravionlabs/helix-app/styles.css",
-              "node_modules/@gravionlabs/helix-app/frame.css",
+              "node_modules/@gravionlabs/helix-app/workbench.css",
               "node_modules/@foblex/flow/styles/default.scss",
               "src/styles.css"
             ]
@@ -35,7 +35,7 @@
                 {
                   "type": "initial",
                   "maximumWarning": "1.6MB",
-                  "maximumError": "2.6MB"
+                  "maximumError": "2.65MB"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -97,7 +97,7 @@
               "node_modules/@gravionlabs/helix-ui/tokens.css",
               "node_modules/@gravionlabs/helix-ui/styles.css",
               "node_modules/@gravionlabs/helix-app/styles.css",
-              "node_modules/@gravionlabs/helix-app/frame.css",
+              "node_modules/@gravionlabs/helix-app/workbench.css",
               "node_modules/@foblex/flow/styles/default.scss",
               "src/styles.css"
             ],

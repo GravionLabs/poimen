@@ -1,4 +1,4 @@
-import { HxAppToolbar } from "@gravionlabs/helix-app/frame";
+import { HxAppToolbar } from "@gravionlabs/helix-app/workbench";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   ChangeDetectionStrategy,

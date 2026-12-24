@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
  * Every `var(--name)` of the stylesheets and component styles names a custom property that exists
  * (#856): an undefined one makes the declaration invalid (no border, normal text color), and a hex
  * fallback beside it ignores the color scheme. Defined = declared or set somewhere in `src/` or by
- * helix-ui (`tokens.css`, `styles.css`, `core.css`) or by the frame of helix-app (`frame.css`, a global
- * stylesheet of `angular.json`).
+ * helix-ui (`tokens.css`, `styles.css`, `core.css`) or by helix-app (`styles.css` and the frame's
+ * `workbench.css`, global stylesheets of `angular.json`).
  */
 const HELIX = "node_modules/@gravionlabs/helix-ui";
 const SOURCE = /\.(css|ts|html)$/;
@@ -37,7 +37,9 @@ function defined(): Set<string> {
   const all = [
     ...sources.map(text),
     ...["tokens.css", "styles.css", "core.css"].map((f) => text(join(HELIX, f))),
-    text("node_modules/@gravionlabs/helix-app/frame.css"),
+    ...["styles.css", "workbench.css"].map((f) =>
+      text(join("node_modules/@gravionlabs/helix-app", f)),
+    ),
   ];
   for (const content of all) {
     for (const m of content.matchAll(/(--[A-Za-z0-9_-]+)\s*:/g)) names.add(m[1]);
