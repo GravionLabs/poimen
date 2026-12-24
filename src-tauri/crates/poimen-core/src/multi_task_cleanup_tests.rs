@@ -596,6 +596,8 @@ fn trust_at_another_spelling_of_the_clone_path_runs_the_teardown() {
     assert_eq!(*runner.ran.borrow(), [task.wt(0), task.wt(1)]);
 }
 
+/// Native Windows has no sandbox, so no such record.
+#[cfg(unix)]
 #[test]
 fn the_teardown_where_a_sandboxed_agent_wrote_is_skipped_after_a_confirmation() {
     use crate::sandbox_roots::{Roots, record, with_dir};

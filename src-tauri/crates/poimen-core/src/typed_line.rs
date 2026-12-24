@@ -188,20 +188,33 @@ mod tests {
             ("pwsh", &["-NoProfile", "-Command"]),
             ("powershell", &["-NoProfile", "-Command"]),
         ];
+        let dir = tempfile::tempdir().unwrap();
         for (shell, args) in shells {
             let lines: Vec<String> = values
                 .iter()
                 .map(|v| format!("echo {}", quoted(v)))
                 .collect();
-            let run = crate::gui_path::command(shell)
-                .args(args)
-                .arg(lines.join("\n"))
-                .output();
-            let Ok(out) = run else { continue };
+            // A POSIX shell reads a file: Git Bash changes backslashes and quotes in its arguments.
+            let posix = !shell.starts_with('p');
+            let run = |script: &str| {
+                let mut cmd = crate::gui_path::command(shell);
+                if posix {
+                    std::fs::write(dir.path().join("line"), script).unwrap();
+                    cmd.args(&args[..args.len() - 1]).arg("line");
+                } else {
+                    cmd.args(args).arg(script);
+                }
+                cmd.current_dir(dir.path()).output()
+            };
+            // Not installed, or the `bash` of Windows without a WSL distribution.
+            if !run("echo ok").is_ok_and(|out| out.stdout.trim_ascii() == b"ok") {
+                continue;
+            }
+            let out = run(&lines.join("\n")).unwrap();
             let text = String::from_utf8_lossy(&out.stdout);
             assert!(text.contains("echo RAN"), "{shell}: {out:?}");
             assert!(text.lines().all(|l| l.trim() != "RAN"), "{shell}: {text}");
-            if !shell.starts_with('p') {
+            if posix {
                 let as_is: String = values.iter().map(|v| format!("{v}\n")).collect();
                 assert_eq!(text, as_is, "{shell}");
             }

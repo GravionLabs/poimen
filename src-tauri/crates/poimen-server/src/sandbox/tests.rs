@@ -295,6 +295,7 @@ fn macos_allows_the_real_path_of_a_socket_behind_a_link() {
     assert_eq!(settings["network"]["allowUnixSockets"], json!([real]));
 }
 
+#[cfg(unix)]
 #[test]
 fn only_its_own_socket_of_the_server_is_in_reach() {
     let d = Dirs::new();
@@ -308,12 +309,13 @@ fn only_its_own_socket_of_the_server_is_in_reach() {
     assert!(strings(&macos["filesystem"]["denyWrite"]).contains(&"/run/poimen"));
 }
 
+#[cfg(unix)]
 #[test]
 fn sockets_that_start_or_type_into_programs_outside_are_hidden() {
     let d = Dirs::new();
     let mut engine = d.engine("linux");
     let path = std::env::var("PATH").unwrap();
-    let tmux = d.root.join("tmux").display().to_string();
+    let tmux = d.path("tmux");
     std::fs::create_dir_all(&tmux).unwrap();
     engine.var = Box::new(move |name| match name {
         "PATH" => Some(path.clone()),
@@ -332,11 +334,8 @@ fn sockets_that_start_or_type_into_programs_outside_are_hidden() {
     ] {
         assert!(hidden.contains(&path), "{path}: {hidden:?}");
     }
-    #[cfg(unix)]
-    {
-        let dir = hidden.iter().find(|p| p.starts_with(&d.path("tmux/tmux-")));
-        assert!(Path::new(dir.expect("tmux")).is_dir());
-    }
+    let dir = hidden.iter().find(|p| p.starts_with(&d.path("tmux/tmux-")));
+    assert!(Path::new(dir.expect("tmux")).is_dir());
 }
 
 #[cfg(unix)]
@@ -351,6 +350,7 @@ fn the_shared_ssh_connections_of_poimen_are_hidden() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_root_decided_before_is_not_looked_up_again() {
     let d = Dirs::new();
@@ -380,12 +380,9 @@ fn a_root_decided_before_is_not_looked_up_again() {
     };
     assert!(start(&repo, &repo).is_ok());
     assert!(start(&repo, &other).unwrap_err().contains("replaced"));
-    #[cfg(unix)]
-    {
-        let link = d.root.join("link");
-        std::os::unix::fs::symlink(&other, &link).unwrap();
-        assert!(start(&link, &link).unwrap_err().contains("replaced"));
-    }
+    let link = d.root.join("link");
+    std::os::unix::fs::symlink(&other, &link).unwrap();
+    assert!(start(&link, &link).unwrap_err().contains("replaced"));
 }
 
 #[cfg(unix)]
