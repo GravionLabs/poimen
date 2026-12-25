@@ -49,13 +49,8 @@ export function refLocation(ref: GuideRef): string {
 }
 
 /** The changed files no reference of the guide names, in the order of the change list. */
-export function unnamedFiles(
-  files: readonly ChangedFile[],
-  guide: GuideFile,
-): ChangedFile[] {
-  const named = new Set(
-    guide.steps.flatMap((step) => step.refs.map((ref) => ref.file)),
-  );
+export function unnamedFiles(files: readonly ChangedFile[], guide: GuideFile): ChangedFile[] {
+  const named = new Set(guide.steps.flatMap((step) => step.refs.map((ref) => ref.file)));
   return files.filter((file) => !named.has(file.path));
 }
 
@@ -110,17 +105,13 @@ export class Guide {
     const run = ++this.run;
     let answer: GuideResult | undefined;
     try {
-      answer = await this.bridge.invoke<GuideResult | undefined>(
-        "changes_guide",
-        { dir },
-      );
+      answer = await this.bridge.invoke<GuideResult | undefined>("changes_guide", { dir });
     } catch (error) {
       answer = { state: "invalid", error: String(error) };
     }
     if (run !== this.run) return;
     // Only what the backend said drops a mark: an invalid file and a failed read keep them all.
-    if (answer?.state === "ok")
-      this.viewed.prune(dir, answer.guide, answer.fingerprints ?? {});
+    if (answer?.state === "ok") this.viewed.prune(dir, answer.guide, answer.fingerprints ?? {});
     else if (answer?.state === "none") this.viewed.clear(dir);
     const result = answer ?? NONE;
     // The current reference is a position in the guide: another guide starts over. What was read

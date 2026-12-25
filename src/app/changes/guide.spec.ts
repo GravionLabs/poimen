@@ -1,23 +1,8 @@
 // @vitest-environment jsdom
 import { signal } from "@angular/core";
-import {
-  TestBed,
-  getTestBed,
-  type ComponentFixture,
-} from "@angular/core/testing";
-import {
-  BrowserTestingModule,
-  platformBrowserTesting,
-} from "@angular/platform-browser/testing";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { TestBed, getTestBed, type ComponentFixture } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Attention } from "../core/attention";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
@@ -25,13 +10,7 @@ import { UI_STORAGE, type UiStorage } from "../core/ui-state";
 import { Changes, type ChangeList, type ChangedFile } from "./changes";
 import { ChangesDrafts } from "./changes-drafts";
 import { ChangesView } from "./changes-view";
-import {
-  Guide,
-  refLocation,
-  unnamedFiles,
-  type GuideFile,
-  type GuideResult,
-} from "./guide";
+import { Guide, refLocation, unnamedFiles, type GuideFile, type GuideResult } from "./guide";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -42,10 +21,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 beforeAll(() => {
-  getTestBed().initTestEnvironment(
-    BrowserTestingModule,
-    platformBrowserTesting(),
-  );
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
 
 function file(path: string, cls: ChangedFile["class"] = "source"): ChangedFile {
@@ -66,12 +42,7 @@ const LIST: ChangeList = {
   base: "origin/release/next",
   scope: "base",
   from: "abc123",
-  files: [
-    file("z.ts"),
-    file("src/a.ts"),
-    file("src/b.ts"),
-    file("src/c.spec.ts", "tests"),
-  ],
+  files: [file("z.ts"), file("src/a.ts"), file("src/b.ts"), file("src/c.spec.ts", "tests")],
 };
 
 const GUIDE: GuideFile = {
@@ -108,19 +79,12 @@ describe("guide helpers", () => {
   it("writes a reference as file, line or range", () => {
     expect(refLocation({ file: "a.ts" })).toBe("a.ts");
     expect(refLocation({ file: "a.ts", line: 12 })).toBe("a.ts:12");
-    expect(refLocation({ file: "a.ts", line: 12, endLine: 12 })).toBe(
-      "a.ts:12",
-    );
-    expect(refLocation({ file: "a.ts", line: 12, endLine: 40 })).toBe(
-      "a.ts:12-40",
-    );
+    expect(refLocation({ file: "a.ts", line: 12, endLine: 12 })).toBe("a.ts:12");
+    expect(refLocation({ file: "a.ts", line: 12, endLine: 40 })).toBe("a.ts:12-40");
   });
 
   it("lists the files no reference names, in list order", () => {
-    expect(unnamedFiles(LIST.files, GUIDE).map((f) => f.path)).toEqual([
-      "z.ts",
-      "src/c.spec.ts",
-    ]);
+    expect(unnamedFiles(LIST.files, GUIDE).map((f) => f.path)).toEqual(["z.ts", "src/c.spec.ts"]);
   });
 });
 
@@ -148,20 +112,13 @@ describe("review guide in the Changes tab", () => {
       .map((part) => part.textContent!.replace(/\s+/g, " ").trim())
       .join(" ")
       .trim() || b.textContent!.trim();
-  const button = (
-    name: string,
-    within: Element = root,
-  ): HTMLButtonElement | undefined =>
+  const button = (name: string, within: Element = root): HTMLButtonElement | undefined =>
     [...within.querySelectorAll("button")].find((b) => label(b) === name);
-  const list = (name: string) =>
-    root.querySelector(`hx-list[aria-label="${name}"]`);
-  const fileList = () =>
-    root.querySelector('[role="listbox"][aria-label="Changed files"]');
+  const list = (name: string) => root.querySelector(`hx-list[aria-label="${name}"]`);
+  const fileList = () => root.querySelector('[role="listbox"][aria-label="Changed files"]');
   const switcher = () => root.querySelector('[aria-label="List"]');
   const notes = () =>
-    [...root.querySelectorAll('p[role="status"]')].map((p) =>
-      p.textContent!.trim(),
-    );
+    [...root.querySelectorAll('p[role="status"]')].map((p) => p.textContent!.trim());
   const changes = () => fixture.debugElement.injector.get(Changes);
   const guideRead = () => tauri.calls("changes_guide").length;
 
@@ -174,9 +131,7 @@ describe("review guide in the Changes tab", () => {
   async function render(result: typeof answer): Promise<void> {
     answer = result;
     create();
-    await until(
-      () => !!fileList() && guideRead() > 0 && !!changes().guideRead(),
-    );
+    await until(() => !!fileList() && guideRead() > 0 && !!changes().guideRead());
   }
 
   async function openGuide(): Promise<void> {
@@ -212,9 +167,7 @@ describe("review guide in the Changes tab", () => {
 
   it("offers Files and Guide, starting with the files", async () => {
     await render(() => ok());
-    expect(button("Files", switcher()!)!.getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(button("Files", switcher()!)!.getAttribute("aria-pressed")).toBe("true");
     expect(list("Review guide")).toBeNull();
     await openGuide();
     expect(fileList()).toBeNull();
@@ -256,18 +209,14 @@ describe("review guide in the Changes tab", () => {
 
   it("counts a failed call as an invalid file", async () => {
     await render(() => Promise.reject(new Error("boom")));
-    expect(notes()[0]).toBe(
-      "The guide file is not valid and is ignored: Error: boom",
-    );
+    expect(notes()[0]).toBe("The guide file is not valid and is ignored: Error: boom");
     expect(changes().error()).toBeNull();
     expect(switcher()).toBeNull();
   });
 
   it("notes a stale guide and still offers it", async () => {
     await render(() => ok(GUIDE, true));
-    expect(notes()).toEqual([
-      "This guide is for 2222222, but HEAD is 1111111.",
-    ]);
+    expect(notes()).toEqual(["This guide is for 2222222, but HEAD is 1111111."]);
     await openGuide();
   });
 
@@ -284,9 +233,7 @@ describe("review guide in the Changes tab", () => {
     )!;
     expect(text.textContent).toBe(GUIDE.steps[0].text);
     expect(getComputedStyle(text).whiteSpace).toBe("pre-wrap");
-    const rows = [
-      ...list("Review guide")!.querySelectorAll("button[hx-list-row]"),
-    ].map(label);
+    const rows = [...list("Review guide")!.querySelectorAll("button[hx-list-row]")].map(label);
     expect(rows).toEqual([
       "1. First <b>x</b>",
       "docs/gone.md not changed",
@@ -310,9 +257,7 @@ describe("review guide in the Changes tab", () => {
     await render(() => ok());
     await openGuide();
     button("src/a.ts:12-40")!.click();
-    await until(
-      () => button("src/a.ts:12-40")!.getAttribute("aria-current") === "true",
-    );
+    await until(() => button("src/a.ts:12-40")!.getAttribute("aria-current") === "true");
     expect(changes().selected()).toBe("src/a.ts");
     expect(tauri.calls("changes_file").at(-1)).toMatchObject({
       path: "src/a.ts",
@@ -324,9 +269,7 @@ describe("review guide in the Changes tab", () => {
     await render(() => ok());
     await openGuide();
     button("1. First <b>x</b>")!.click();
-    await until(
-      () => button("src/b.ts:12")!.getAttribute("aria-current") === "true",
-    );
+    await until(() => button("src/b.ts:12")!.getAttribute("aria-current") === "true");
     expect(changes().selected()).toBe("src/b.ts");
   });
 
@@ -334,8 +277,7 @@ describe("review guide in the Changes tab", () => {
     await render(() => ok());
     changes().classFilter.set("tests");
     await openGuide();
-    const names = () =>
-      [...list("Not in the guide")!.querySelectorAll("button")].map(label);
+    const names = () => [...list("Not in the guide")!.querySelectorAll("button")].map(label);
     expect(names()).toEqual(["M z.ts", "M c.spec.ts src/"]);
     button("M z.ts")!.click();
     await until(() => changes().selected() === "z.ts");
@@ -356,9 +298,7 @@ describe("review guide in the Changes tab", () => {
         version: 1,
         sha: "1111111aaaa",
         source: "review",
-        findings: [
-          { severity: "major", file: "z.ts", line: 1, title: "t", why: "w" },
-        ],
+        findings: [{ severity: "major", file: "z.ts", line: 1, title: "t", why: "w" }],
       },
     }));
     await render(() => ok());
@@ -367,13 +307,9 @@ describe("review guide in the Changes tab", () => {
     button("M z.ts")!.click();
     await until(() => !!root.querySelector("app-conflict-view .stage-file"));
     expect(root.querySelector("app-findings-panel")).toBeNull();
-    root
-      .querySelector<HTMLButtonElement>("app-conflict-view .stage-file")!
-      .click();
+    root.querySelector<HTMLButtonElement>("app-conflict-view .stage-file")!.click();
     await until(() => tauri.calls("changes_stage").length === 1);
-    expect(tauri.calls("changes_stage")).toEqual([
-      { dir: "/repo", paths: ["z.ts"], stage: true },
-    ]);
+    expect(tauri.calls("changes_stage")).toEqual([{ dir: "/repo", paths: ["z.ts"], stage: true }]);
   });
 
   it("keeps the guide when the class filter leaves no file", async () => {
@@ -389,10 +325,7 @@ describe("review guide in the Changes tab", () => {
     button("All files")!.click();
     changes().classFilter.set("tests");
     await openGuide();
-    const scroll = vi.spyOn(
-      (await import("./combined-diff")).CombinedDiff.prototype,
-      "scrollTo",
-    );
+    const scroll = vi.spyOn((await import("./combined-diff")).CombinedDiff.prototype, "scrollTo");
     button("src/a.ts:12-40")!.click();
     await until(() => !!root.querySelector('[data-path="src/a.ts"]'));
     expect(changes().classFilter()).toBeNull();

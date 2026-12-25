@@ -1,23 +1,8 @@
 // @vitest-environment jsdom
 import { signal } from "@angular/core";
-import {
-  TestBed,
-  getTestBed,
-  type ComponentFixture,
-} from "@angular/core/testing";
-import {
-  BrowserTestingModule,
-  platformBrowserTesting,
-} from "@angular/platform-browser/testing";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { TestBed, getTestBed, type ComponentFixture } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Attention } from "../core/attention";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
@@ -35,10 +20,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 beforeAll(() => {
-  getTestBed().initTestEnvironment(
-    BrowserTestingModule,
-    platformBrowserTesting(),
-  );
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
 
 const KEY = "poimen.guide-viewed";
@@ -83,10 +65,7 @@ const GUIDE: GuideFile = {
 
 const PRINTS = { "src/a.ts": "a1", "z.ts": "z1" };
 
-const ok = (
-  fingerprints: Record<string, string> = PRINTS,
-  guide = GUIDE,
-): GuideResult => ({
+const ok = (fingerprints: Record<string, string> = PRINTS, guide = GUIDE): GuideResult => ({
   state: "ok",
   head: "1111111aaaa",
   stale: false,
@@ -139,16 +118,11 @@ describe("viewed steps of the review guide", () => {
 
   const changes = () => fixture.debugElement.injector.get(Changes);
   const panel = () => root.querySelector("app-guide-panel");
-  const marks = () =>
-    [
-      ...root.querySelectorAll<HTMLButtonElement>(
-        "button[aria-pressed].hx-button",
-      ),
-    ].filter((b) => b.closest("app-guide-panel"));
+  const marks = () => [
+    ...root.querySelectorAll<HTMLButtonElement>("app-guide-panel button[aria-pressed]"),
+  ];
   const states = () =>
-    marks().map(
-      (b) => `${b.textContent!.trim()} ${b.getAttribute("aria-pressed")}`,
-    );
+    marks().map((b) => `${b.textContent!.trim()} ${b.getAttribute("aria-pressed")}`);
   const count = () =>
     [...panel()!.querySelectorAll("p")]
       .map((p) => p.textContent!.trim())
@@ -195,19 +169,11 @@ describe("viewed steps of the review guide", () => {
 
   it("marks a step, counts it and removes the mark with the next press", async () => {
     await open();
-    expect(states()).toEqual([
-      "Mark viewed false",
-      "Mark viewed false",
-      "Mark viewed false",
-    ]);
+    expect(states()).toEqual(["Mark viewed false", "Mark viewed false", "Mark viewed false"]);
     expect(count()).toBe("0 of 3 viewed");
 
     await press(0);
-    expect(states()).toEqual([
-      "Viewed true",
-      "Mark viewed false",
-      "Mark viewed false",
-    ]);
+    expect(states()).toEqual(["Viewed true", "Mark viewed false", "Mark viewed false"]);
     expect(count()).toBe("1 of 3 viewed");
     expect(stored()).toEqual({ "/repo": { [FIRST]: FIRST_PRINTS } });
 
@@ -244,21 +210,15 @@ describe("viewed steps of the review guide", () => {
     ["edited", { "src/a.ts": "a2", "z.ts": "z1" }],
     ["created", { "src/a.ts": "a1", "z.ts": "z1", "docs/new.md": "n1" }],
     ["deleted", { "z.ts": "z1" }],
-  ])(
-    "drops the mark of a step whose file was %s, and no other",
-    async (_, prints) => {
-      await open();
-      await press(0);
-      await press(1);
-      await refresh(() => ok(prints));
-      await until(() => count() === "1 of 3 viewed");
-      expect(states().slice(0, 2)).toEqual([
-        "Mark viewed false",
-        "Viewed true",
-      ]);
-      expect(stored()).toEqual({ "/repo": { [SECOND]: SECOND_PRINTS } });
-    },
-  );
+  ])("drops the mark of a step whose file was %s, and no other", async (_, prints) => {
+    await open();
+    await press(0);
+    await press(1);
+    await refresh(() => ok(prints));
+    await until(() => count() === "1 of 3 viewed");
+    expect(states().slice(0, 2)).toEqual(["Mark viewed false", "Viewed true"]);
+    expect(stored()).toEqual({ "/repo": { [SECOND]: SECOND_PRINTS } });
+  });
 
   it("keeps the current reference when only a file was edited", async () => {
     await open();
@@ -280,11 +240,7 @@ describe("viewed steps of the review guide", () => {
         {
           title: "First",
           text: "other text",
-          refs: [
-            { file: "constructor" },
-            { file: "src/a.ts", line: 3 },
-            { file: "docs/new.md" },
-          ],
+          refs: [{ file: "constructor" }, { file: "src/a.ts", line: 3 }, { file: "docs/new.md" }],
         },
         {
           title: "Gone",
@@ -295,11 +251,7 @@ describe("viewed steps of the review guide", () => {
     };
     await refresh(() => ok(PRINTS, rewritten));
     await until(() => count() === "1 of 3 viewed");
-    expect(states()).toEqual([
-      "Mark viewed false",
-      "Viewed true",
-      "Mark viewed false",
-    ]);
+    expect(states()).toEqual(["Mark viewed false", "Viewed true", "Mark viewed false"]);
     expect(stored()).toEqual({ "/repo": { [FIRST]: FIRST_PRINTS } });
   });
 
@@ -313,10 +265,7 @@ describe("viewed steps of the review guide", () => {
   });
 
   it.each([
-    [
-      "an invalid file",
-      () => ({ state: "invalid", error: "broken" }) as GuideResult,
-    ],
+    ["an invalid file", () => ({ state: "invalid", error: "broken" }) as GuideResult],
     ["a failed read", () => Promise.reject(new Error("boom"))],
   ])("removes no mark for %s", async (_, next) => {
     await open();
@@ -336,17 +285,14 @@ describe("viewed steps of the review guide", () => {
     '{"/repo":[]}',
     '{"/repo":{"Second\\nz.ts":"z1"}}',
     '{"/repo":{"Second\\nz.ts":{"z.ts":1}}}',
-  ])(
-    "ignores the stored value %s and replaces it with the next mark",
-    async (value) => {
-      data.set(KEY, value);
-      await open();
-      expect(count()).toBe("0 of 3 viewed");
-      expect(data.get(KEY)).toBe(value);
-      await press(1);
-      expect(stored()).toEqual({ "/repo": { [SECOND]: SECOND_PRINTS } });
-    },
-  );
+  ])("ignores the stored value %s and replaces it with the next mark", async (value) => {
+    data.set(KEY, value);
+    await open();
+    expect(count()).toBe("0 of 3 viewed");
+    expect(data.get(KEY)).toBe(value);
+    await press(1);
+    expect(stored()).toEqual({ "/repo": { [SECOND]: SECOND_PRINTS } });
+  });
 
   it("keeps the marks for the session when the storage is full", async () => {
     full = true;

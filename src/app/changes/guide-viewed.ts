@@ -40,8 +40,7 @@ function isRecordOf<T>(
 }
 
 const isText = (value: unknown): value is string => typeof value === "string";
-const isPrints = (value: unknown): value is Fingerprints =>
-  isRecordOf(value, isText);
+const isPrints = (value: unknown): value is Fingerprints => isRecordOf(value, isText);
 const isMarks = (value: unknown): value is Marks => isRecordOf(value, isPrints);
 
 /**
@@ -78,14 +77,12 @@ export class GuideViewed {
       const key = stepKey(step);
       if (!Object.hasOwn(marks, key)) return [];
       const same = stepFiles(step).every(
-        (file) =>
-          fingerprintOf(marks[key], file) === fingerprintOf(prints, file),
+        (file) => fingerprintOf(marks[key], file) === fingerprintOf(prints, file),
       );
       return same ? [[key, marks[key]] as const] : [];
     });
     const next: Marks = Object.fromEntries(kept);
-    if (Object.keys(next).length !== Object.keys(marks).length)
-      this.save(dir, next);
+    if (Object.keys(next).length !== Object.keys(marks).length) this.save(dir, next);
   }
 
   /** Removes every mark of the directory. */
@@ -111,9 +108,7 @@ export class GuideViewed {
 
   private read(): Stored {
     try {
-      const parsed: unknown = JSON.parse(
-        this.storage?.getItem(GUIDE_VIEWED_KEY) ?? "{}",
-      );
+      const parsed: unknown = JSON.parse(this.storage?.getItem(GUIDE_VIEWED_KEY) ?? "{}");
       return isRecordOf(parsed, isMarks) ? parsed : {};
     } catch {
       return {};

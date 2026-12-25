@@ -6,22 +6,10 @@ import {
   Output,
   inject,
 } from "@angular/core";
-import {
-  HxButton,
-  HxList,
-  HxListItem,
-  HxListRow,
-  HxListRowAction,
-} from "@gravionlabs/helix-ui";
+import { HxButton, HxList, HxListItem, HxListRow, HxListRowAction } from "@gravionlabs/helix-ui";
 import { splitPath } from "./change-sections";
 import { statusLetter, type ChangedFile } from "./changes";
-import {
-  Guide,
-  refLocation,
-  unnamedFiles,
-  type GuideFile,
-  type GuideStep,
-} from "./guide";
+import { Guide, refLocation, unnamedFiles, type GuideFile, type GuideStep } from "./guide";
 
 /**
  * The review guide in place of the file list: summary, source, the steps with their references and
@@ -129,9 +117,7 @@ export class GuidePanel {
   }
 
   protected openStep(step: number): void {
-    const ref = this.guide.steps[step].refs.findIndex((r) =>
-      this.changed(r.file),
-    );
+    const ref = this.guide.steps[step].refs.findIndex((r) => this.changed(r.file));
     if (ref >= 0) this.openRef(step, ref);
   }
 

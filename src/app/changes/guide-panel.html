@@ -4,63 +4,65 @@
 </div>
 <p class="count">{{ viewedCount() }} of {{ guide.steps.length }} viewed</p>
 <hx-list aria-label="Review guide">
-  @for (step of guide.steps; track $index) { @let s = $index;
-  <div hxListItem class="step">
-    @let viewed = store.isViewed(step);
-    <div class="head">
-      <button
-        hx-list-row
-        type="button"
-        class="row"
-        [disabled]="!openable(step)"
-        (click)="openStep(s)"
-      >
-        <span class="hx-list-row-label wrap"
-          >{{ s + 1 }}. {{ step.title }}</span
+  @for (step of guide.steps; track $index) {
+    @let s = $index;
+    <div hxListItem class="step">
+      @let viewed = store.isViewed(step);
+      <div class="head">
+        <button
+          hx-list-row
+          type="button"
+          class="row"
+          [disabled]="!openable(step)"
+          (click)="openStep(s)"
         >
-      </button>
-      <!-- A disabled row has no tab stop and no ArrowRight: its button takes its own. -->
-      <button
-        hx-button
-        hxListRowAction
-        type="button"
-        size="small"
-        variant="text"
-        severity="secondary"
-        [attr.tabindex]="openable(step) ? -1 : 0"
-        [attr.aria-pressed]="viewed"
-        (click)="store.toggleViewed(step)"
-      >
-        {{ viewed ? "Viewed" : "Mark viewed" }}
-      </button>
-    </div>
-    <p class="text">{{ step.text }}</p>
-    @for (ref of step.refs; track $index) {
-    <button
-      hx-list-row
-      type="button"
-      class="row ref"
-      [current]="at?.step === s && at?.ref === $index"
-      [disabled]="!changed(ref.file)"
-      (click)="openRef(s, $index)"
-    >
-      <span class="hx-list-row-label wrap">{{ location(ref) }}</span>
-      @if (!changed(ref.file)) {
-      <span class="hx-list-row-meta remark">not changed</span>
+          <span class="hx-list-row-label wrap">{{ s + 1 }}. {{ step.title }}</span>
+        </button>
+        <!-- A disabled row has no tab stop and no ArrowRight: its button takes its own. -->
+        <button
+          hx-button
+          hxListRowAction
+          type="button"
+          size="small"
+          variant="text"
+          severity="secondary"
+          [attr.tabindex]="openable(step) ? -1 : 0"
+          [attr.aria-pressed]="viewed"
+          (click)="store.toggleViewed(step)"
+        >
+          {{ viewed ? "Viewed" : "Mark viewed" }}
+        </button>
+      </div>
+      <p class="text">{{ step.text }}</p>
+      @for (ref of step.refs; track $index) {
+        <button
+          hx-list-row
+          type="button"
+          class="row ref"
+          [current]="at?.step === s && at?.ref === $index"
+          [disabled]="!changed(ref.file)"
+          (click)="openRef(s, $index)"
+        >
+          <span class="hx-list-row-label wrap">{{ location(ref) }}</span>
+          @if (!changed(ref.file)) {
+            <span class="hx-list-row-meta remark">not changed</span>
+          }
+        </button>
       }
-    </button>
-    }
-  </div>
+    </div>
   }
 </hx-list>
-@if (unnamed(); as rest) { @if (rest.length) {
-<h3 class="heading">Not in the guide</h3>
-<hx-list aria-label="Not in the guide">
-  @for (file of rest; track file.path) { @let parts = split(file.path);
-  <button hx-list-row type="button" (click)="fileOpened.emit(file.path)">
-    <span class="hx-list-row-icon">{{ statusLetter(file.status) }}</span>
-    <span class="hx-list-row-label">{{ parts.name }} {{ parts.dir }}</span>
-  </button>
+@if (unnamed(); as rest) {
+  @if (rest.length) {
+    <h3 class="heading">Not in the guide</h3>
+    <hx-list aria-label="Not in the guide">
+      @for (file of rest; track file.path) {
+        @let parts = split(file.path);
+        <button hx-list-row type="button" (click)="fileOpened.emit(file.path)">
+          <span class="hx-list-row-icon">{{ statusLetter(file.status) }}</span>
+          <span class="hx-list-row-label">{{ parts.name }} {{ parts.dir }}</span>
+        </button>
+      }
+    </hx-list>
   }
-</hx-list>
-} }
+}
