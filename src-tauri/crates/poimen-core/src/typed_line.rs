@@ -151,6 +151,8 @@ mod tests {
             "\u{2018}a\u{2019} \u{201b}; echo RAN #",
             "$(echo RAN) `echo RAN` \"",
         ];
+        // PowerShell writes its caches and modules into its home directory.
+        let home = tempfile::tempdir().unwrap();
         for shell in ["pwsh", "powershell"] {
             for value in values {
                 let word = Shell::PowerShell.quoted(value);
@@ -158,7 +160,7 @@ mod tests {
                 let line = format!(
                     "function f {{ $args.Count; ($args[0].ToCharArray() | % {{ [int]$_ }}) -join ' ' }}; f {word}"
                 );
-                let run = crate::test_env::probe(shell)
+                let run = crate::test_env::command(shell, home.path())
                     .args(["-NoProfile", "-Command", &line])
                     .output();
                 let Ok(out) = run else { continue };

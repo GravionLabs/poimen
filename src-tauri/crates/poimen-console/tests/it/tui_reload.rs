@@ -3,7 +3,7 @@
 #![cfg(unix)]
 
 use crate::server_dir::ServerDir;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
