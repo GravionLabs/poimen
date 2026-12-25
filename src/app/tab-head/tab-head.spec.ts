@@ -80,6 +80,15 @@ describe("tab header state (#1505)", () => {
     expect(el.querySelector(".spinner")).toBeNull();
   });
 
+  it("names the verify of a done agent and takes the warning form when it failed", () => {
+    const passed = render({ agent_status: "done", verify: { status: "passed" } });
+    const dot = passed.querySelector(".dot.status-done:not(.warning)")!;
+    expect(dot.getAttribute("aria-label")).toBe("Status: done, verify passed");
+    const failed = render({ agent_status: "done", verify: { status: "timed_out" } });
+    const warned = failed.querySelector(".dot.status-done.warning")!;
+    expect(warned.getAttribute("aria-label")).toBe("Status: done, verify timed out");
+  });
+
   it.each(["idle", "blocked", "done", "error", "unknown"] as const)(
     "keeps the dot for %s",
     (status) => {

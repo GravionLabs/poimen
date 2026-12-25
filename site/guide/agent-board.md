@@ -43,7 +43,7 @@ When a run you saw unfinished fails, or finishes and has created a pull request,
 
 ## What a card shows
 
-- The agent's icon and the name of its terminal, in bold while it changed and nobody looked. A done card that ended with a warning says **with a warning**.
+- The agent's icon and the name of its terminal, in bold while it changed and nobody looked. A done card that ended with a warning says **with a warning**. A done card of verified work also says how the verify stands after the name, for example **verify passed**; a failed or timed-out verify is shown in the warning style.
 - **no update for 12 min** on a Working or Needs you card whose agent has sent nothing for `agents.silentAfter` minutes (default 10).
 - For Claude Code and GitHub Copilot CLI: your last prompt (**You:** …) and the agent's last answer, one line each, read from the session transcript. Other agents show their last message.
 - The question of a blocked agent, in a box of its own, with a button per choice when it can be [answered on the card](#answer-a-question-on-its-card).

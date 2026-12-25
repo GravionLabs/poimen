@@ -161,6 +161,12 @@
   font-weight: 700;
 }
 
+.verify {
+  flex: none;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
 .warning {
   flex: none;
   font-size: var(--h-font-size-xs);
