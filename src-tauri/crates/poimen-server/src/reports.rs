@@ -5,7 +5,8 @@
 //! that started the terminal (`Terminal.started_by`) with one line typed into it. The line names
 //! the reporting terminal and the outcome, never the summary (the starter reads that with
 //! `wait_agent`/`read_agent`). While the starter works or waits for the user the line waits; the
-//! sweeper types it once the starter is idle or done. A starter that is gone or has no agent is
+//! sweeper types it once the starter is idle or done. While the verify of the report is pending no
+//! line is typed; afterwards the line also names its result. A starter that is gone or has no agent is
 //! not told. A report the starter already read (`terminal.report_read`, #1574) is `notified`: its
 //! line is never typed.
 //!
@@ -19,6 +20,7 @@ use std::time::Duration;
 use poimen_protocol::report::{
     AgentReport, DispatchResult, TerminalDispatch, TerminalReportDone, TerminalReportRead,
 };
+use poimen_protocol::verify::{Verify, VerifyStatus};
 use poimen_protocol::{AgentStatus, TerminalStatus};
 use serde_json::json;
 
@@ -153,6 +155,17 @@ fn terminal_report_read(shared: &Shared, p: TerminalReportRead) -> ApiResult {
     Ok(json!({ "marked": marked }))
 }
 
+/// What the line says about the verify of the report, once its result is there.
+fn verify_note(verify: &Verify) -> String {
+    match (verify.status, verify.exit_code) {
+        (VerifyStatus::Passed, _) => ", verify passed".into(),
+        (VerifyStatus::Failed, Some(code)) => format!(", verify failed (exit {code})"),
+        (VerifyStatus::Failed, None) => ", verify failed".into(),
+        (VerifyStatus::TimedOut, _) => ", verify timed out".into(),
+        (VerifyStatus::Running | VerifyStatus::Returned, _) => String::new(),
+    }
+}
+
 /// One line without control characters, so a terminal name cannot type a second command.
 fn plain(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
@@ -173,11 +186,17 @@ impl Shared {
                 .filter_map(|(i, t)| {
                     let report = t.info.report.as_ref().filter(|r| !r.notified)?;
                     let starter = t.info.started_by.clone()?;
+                    let verify = t.info.verify.as_ref();
+                    let verify = verify.filter(|v| v.dispatch == report.dispatch);
+                    if verify.is_some_and(Verify::pending) {
+                        return None;
+                    }
                     let line = format!(
-                        "poimen: terminal {} ({}) reported {}. Read it with wait_agent or read_agent.",
+                        "poimen: terminal {} ({}) reported {}{}. Read it with wait_agent or read_agent.",
                         t.info.id,
                         plain(&t.info.name),
-                        report.outcome
+                        report.outcome,
+                        verify.map(verify_note).unwrap_or_default()
                     );
                     Some((i, starter, line))
                 })
@@ -232,4 +251,28 @@ pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
             shared.verify_sweep(now_millis());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_verify_without_an_exit_code_is_named_without_one() {
+        let verify = Verify {
+            status: VerifyStatus::Failed,
+            command: "make".into(),
+            exit_code: None,
+            tail: Vec::new(),
+            terminal: None,
+            started_at: 0,
+            ended_at: None,
+            timeout_ms: 1,
+            dispatch: None,
+            send_back: false,
+            returns: 0,
+            on_demand: false,
+        };
+        assert_eq!(verify_note(&verify), ", verify failed");
+    }
 }

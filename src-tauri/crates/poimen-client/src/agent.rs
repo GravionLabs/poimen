@@ -24,7 +24,9 @@ pub use session::{
     SessionRequest, WriteAsk, WriteError, authorize_write, authorize_write_as,
     authorize_write_with, confirm_refusal, harnesses_of, run_session,
 };
-pub use watch::{CANCEL_TICK, Watched, watch_agent, watch_agent_until, watch_exit_until};
+pub use watch::{
+    CANCEL_TICK, Watched, holds_done, watch_agent, watch_agent_until, watch_exit_until,
+};
 
 use crate::{AttachmentWriter, Client, ClientError, to_value};
 
