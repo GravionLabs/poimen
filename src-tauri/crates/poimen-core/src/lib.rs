@@ -92,6 +92,7 @@ pub mod trust;
 pub mod typed_line;
 pub mod usage;
 pub mod worktree;
+mod worktree_cleanup;
 pub mod worktree_copy;
 pub mod worktree_dir;
 mod worktree_names;

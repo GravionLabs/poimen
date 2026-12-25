@@ -1,5 +1,6 @@
 //! The commands that make a worktree for new work: for an issue, a branch name and a pull request.
 
+use crate::backend::Backend;
 use crate::commands::settings::get_settings;
 use crate::{git, tasks, trust, worktree};
 use poimen_core::{multi_task, repos};
@@ -201,21 +202,71 @@ pub async fn task_cleanup(
 ) -> Result<worktree::CleanupReport, String> {
     let backend = backend.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = worktree::main_worktree(std::path::Path::new(&dir))?;
-        let repo = poimen_core::github::repo_of(&root)
-            .ok_or_else(|| "the repository has no GitHub origin".to_owned())?;
-        let merged = worktree::merged_prs(&poimen_core::github::SystemRunner, &repo)?;
-        let settings = get_settings();
-        worktree::cleanup_merged(
-            &root,
-            &merged,
-            &settings.tasks,
-            &settings.trusted_projects,
-            &worktree::BackendSpaces(backend.as_ref()),
+        clean_up_merged(
+            backend.as_ref(),
+            &dir,
             focused_space.as_deref(),
             skip_teardown == Some(true),
         )
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// What `task_cleanup` does, on its blocking thread.
+fn clean_up_merged(
+    backend: &dyn Backend,
+    dir: &str,
+    focused_space: Option<&str>,
+    skip_teardown: bool,
+) -> Result<worktree::CleanupReport, String> {
+    let root = worktree::main_worktree(std::path::Path::new(dir))?;
+    let repo = worktree::cleanup_repo(&root)?;
+    let merged = worktree::merged_prs(&poimen_core::github::SystemRunner, &repo)?;
+    let settings = get_settings();
+    worktree::cleanup_merged(
+        &root,
+        &merged,
+        &settings.tasks,
+        &settings.trusted_projects,
+        &worktree::BackendSpaces(backend),
+        focused_space,
+        skip_teardown,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend_fake::FakeBackend;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn a_cleanup_without_a_github_origin_says_what_it_needs_and_what_to_do() {
+        let dir = TestDir::new("pb-cleanup-");
+        let git = |args: &[&str]| {
+            let out = crate::test_env::command("git", &*dir)
+                .current_dir(&*dir)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        git(&[
+            "remote",
+            "add",
+            "origin",
+            "https://dev.azure.com/acme/web/_git/web",
+        ]);
+
+        let result = clean_up_merged(&FakeBackend::default(), dir.to_str().unwrap(), None, false);
+
+        assert_eq!(
+            result.unwrap_err(),
+            "the repository has no GitHub origin. Clean up merged tasks matches the merged pull \
+             requests of GitHub; a worktree can be removed from its space with \
+             `git worktree remove <path>`"
+        );
+    }
 }
