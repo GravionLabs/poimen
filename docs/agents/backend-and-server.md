@@ -16,6 +16,7 @@ Read the topic file before you touch its topic.
 - `backend-and-server/limits.md`: before you touch limit readings or the start gate.
 - `backend-and-server/compatibility.md`: before you change the protocol, the host protocol or what a server update must keep.
 - `backend-and-server/pty-byte-path.md`: before you change the encoding, buffering or backpressure of PTY output.
+- `backend-and-server/server-load.md`: before you change what grows with the number of terminals (scrollback, `server.json` writes, adoption).
 
 ## Decisions
 
