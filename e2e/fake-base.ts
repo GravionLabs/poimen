@@ -50,6 +50,7 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     ensure_backend: { state: "running", reason: null },
     snapshot,
     get_settings: {},
+    system_notify: true,
     get_color_schemes: { schemes: [], warnings: [] },
     list_machines: [],
     limits_get: { accounts: [] },

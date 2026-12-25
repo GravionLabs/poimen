@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn a_leftover_notifications_key_is_ignored_and_the_list_key_stays() {
-        // System notifications were removed (#676); an old config keeps working silently.
+        // The console sends no system notification and ignores the `notifications` key of the app.
         let c = parse(
             &json!({"notifications": {"done": false, "blocked": "no"}}),
             &[],

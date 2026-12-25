@@ -178,6 +178,7 @@ describe("parseSettings", () => {
         done: { command: null, url: null },
         timeoutSeconds: 10,
       },
+      systemNotifications: DEFAULT_SETTINGS.systemNotifications,
       scrollback: 10000,
       spacesLayout: { panes: [{ name: "solo", command: "nvim", split: null }] },
       layouts: [],
@@ -489,7 +490,7 @@ describe("theme cycle and persistence", () => {
 });
 
 describe("notifications", () => {
-  it("has no system notification setting any more (#676)", () => {
+  it("ignores the notification flags of earlier releases", () => {
     const s = parseSettings({ notifyOnBlocked: true, notifyOnDone: true });
     expect(s).not.toHaveProperty("notifyOnBlocked");
     expect(s).not.toHaveProperty("notifyOnDone");
