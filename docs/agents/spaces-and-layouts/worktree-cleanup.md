@@ -3,6 +3,8 @@
 Read before you touch "Clean up merged tasks" or the removal of a worktree.
 
 - A candidate is a linked worktree whose branch is the head of a merged pull request.
+  A detached one is listed as left without a command: removing it can lose commits that are on no branch.
+  Its empty branch and `pr` 0 keep the wire shape of `worktree.cleanup`, so no protocol version changes.
 - A `cleanup` command of a task mode replaces the built-in removal.
 - Never removed: a dirty or untracked worktree, the main worktree, the worktree of the focused space, and `main`, `master`, `release/*` or the default branch of `origin`.
   Never `--force` or `-D`: the branch goes only when every commit is on a remote branch.

@@ -37,7 +37,8 @@ pub struct CleanupRemoved {
     pub note: Option<String>,
 }
 
-/// A worktree `worktree.cleanup` left, with the reason and the command to remove it by hand.
+/// A worktree `worktree.cleanup` left, with the reason and the command to remove it by hand. A
+/// detached worktree has an empty `branch` and `command` and `pr` 0.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CleanupLeft {
     pub path: String,

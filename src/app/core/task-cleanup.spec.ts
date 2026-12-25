@@ -79,6 +79,22 @@ describe("cleanup report text", () => {
       },
     ]);
   });
+
+  it("logs a detached worktree with its reason only", () => {
+    const detached = {
+      path: "/work/review",
+      branch: "",
+      pr: 0,
+      reason: "kept: no branch, so no merged pull request can be matched",
+      command: "",
+    };
+    expect(cleanupLog({ removed: [], left: [detached] }, "dev")).toEqual([
+      { text: "Clean up merged tasks on dev: 0 removed, 1 left" },
+      {
+        text: "Left /work/review on dev: kept: no branch, so no merged pull request can be matched",
+      },
+    ]);
+  });
 });
 
 /** A stand-in for `RemoteSpaces`, which needs a live app: records the machines read again. */

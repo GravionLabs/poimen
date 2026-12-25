@@ -172,6 +172,8 @@ pub struct Inputs {
     pub sandbox: sandbox::Probe,
     /// `None`: not a WSL distribution.
     pub wsl: Option<wsl::Probe>,
+    /// The panic lines of the server and host logs, the newest last.
+    pub panics: Vec<String>,
 }
 
 fn check(id: &str, status: Status, detail: impl Into<String>) -> Check {
@@ -206,6 +208,7 @@ pub fn report(i: &Inputs, paths: bool) -> Report {
         server_check(i),
         host_check(&i.host),
         state_check(&i.state, paths),
+        panic_check(&i.panics),
     ];
     checks.extend(i.agents.iter().map(agent_check));
     checks.extend(i.tools.iter().map(|t| {
@@ -321,6 +324,13 @@ fn state_check(s: &StateProbe, paths: bool) -> Check {
     check("state", status, detail)
 }
 
+fn panic_check(panics: &[String]) -> Check {
+    match panics.last() {
+        None => check("panic", Status::Ok, "no panic in the server and host logs"),
+        Some(line) => check("panic", Status::Warning, format!("last panic: {line}")),
+    }
+}
+
 fn agent_check(a: &AgentProbe) -> Check {
     let id = format!("agent-{}", a.kind);
     let cli = if a.cli {
@@ -392,6 +402,7 @@ mod tests {
             ],
             sandbox: sandbox::Probe::Unsupported,
             wsl: None,
+            panics: Vec::new(),
         }
     }
 
