@@ -24,7 +24,12 @@ impl State {
     /// Takes a report read at `read_at`; true when a reading or the error changed. A window read
     /// later, by the endpoint or another report, stays. A report that updates a window ends the
     /// error: the account has a current reading again.
-    fn report(&mut self, account: &Account, windows: &[ReportedWindow], read_at: u64) -> bool {
+    pub(super) fn report(
+        &mut self,
+        account: &Account,
+        windows: &[ReportedWindow],
+        read_at: u64,
+    ) -> bool {
         let entry = self.accounts.entry(account.clone()).or_default();
         if read_at < entry.endpoint_at {
             return false;

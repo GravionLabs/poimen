@@ -48,7 +48,11 @@ export const WARN_PERCENT = 80;
 /** The account of a terminal that was started without one. */
 const DEFAULT_ACCOUNT = "default";
 /** The harnesses named before their account, with their name; Claude's accounts stand alone. */
-const HARNESS_NAMES: Record<string, string> = { copilot: "Copilot", opencode: "opencode" };
+const HARNESS_NAMES: Record<string, string> = {
+  codex: "Codex",
+  copilot: "Copilot",
+  opencode: "opencode",
+};
 
 function isClaude(a: AccountLimits): boolean {
   return (a.agent ?? "claude") === "claude";

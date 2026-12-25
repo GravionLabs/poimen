@@ -10,7 +10,7 @@ Read the topic file before you touch its topic.
 - `agents-and-hooks/harnesses.md`: before you touch the harness registry, the start or prompt of an agent, the reach of a task or "Resume session".
 - `agents-and-hooks/agent-actions.md`: before you touch `github.agentActions`, their dialog, buttons or palette entries or the run badges.
 - `agents-and-hooks/workers.md`: before you touch a start by `poimen mcp`, the worktree or cross-space start rule, worker rows or the cleanup of worktrees.
-- `agents-and-hooks/limits.md`: before you touch the pause hook, the signal, the Copilot quota, reported limits or API-key budgets.
+- `agents-and-hooks/limits.md`: before you touch the pause hook, the signal, the Copilot quota, reported limits, the limits of Codex or API-key budgets.
 - `agents-and-hooks/sandbox.md`: before you touch the sandbox profiles, the `srt` settings or what starts under them.
 - `agents-and-hooks/sandbox-boundary.md`: before you touch what a sandboxed process may ask of the server, a git call or the sockets a sandbox hides.
 - `agents-and-hooks/gh-aw-act.md`: before you plan or try to run a compiled gh-aw workflow with `act`.

@@ -2,6 +2,8 @@
 //! source: no network.
 
 use crate::server_dir::ServerDir;
+#[path = "limits/codex.rs"]
+mod codex;
 #[cfg(unix)] // Its fake agent is a shell script on a raw terminal.
 #[path = "limits/signal.rs"]
 mod signal;

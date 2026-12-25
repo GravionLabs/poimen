@@ -12,6 +12,8 @@ pub const CLAUDE_AGENT: &str = "claude";
 pub const COPILOT_AGENT: &str = "copilot";
 /// Its accounts are the providers with a budget (#1809).
 pub const OPENCODE_AGENT: &str = "opencode";
+/// Read from its session files, for its default login.
+pub const CODEX_AGENT: &str = "codex";
 
 /// The harness of a reading of an older server, which read Claude only.
 fn claude_agent() -> String {
@@ -22,12 +24,13 @@ fn claude_agent() -> String {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LimitReading {
-    /// The harness of the account: `claude` (also when absent), `copilot` or `opencode`.
+    /// The harness of the account: `claude` (also when absent), `copilot`, `opencode` or `codex`.
     #[serde(default = "claude_agent")]
     pub agent: String,
     pub account: String,
     /// `five_hour`, `seven_day`, `seven_day_opus` or `seven_day_sonnet` of Claude,
-    /// `premium_monthly` of Copilot, `budget_day` or `budget_month` of opencode.
+    /// `premium_monthly` of Copilot, `budget_day` or `budget_month` of opencode, `five_hour` or
+    /// `seven_day` of Codex.
     pub window: String,
     /// Used share 0 to 1, above 1 for an exceeded budget; absent when the provider did not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
