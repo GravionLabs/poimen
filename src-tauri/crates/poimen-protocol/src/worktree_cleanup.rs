@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A merged pull request of `worktree.cleanup`: its head branch and number.
+/// A merged pull request of `worktree.cleanup`: its head branch and number. Several may have the
+/// same head branch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergedPull {
     pub branch: String,

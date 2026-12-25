@@ -275,7 +275,11 @@ pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
 /// Whether merging `head` into `base` would leave the tree of `base` as it is: what `head` changed
 /// since the merge base is already there, as after a squash merge. A conflict, or a git without
 /// `merge-tree --write-tree` (before 2.38), is a no.
-fn adds_nothing(git: &dyn Fn(&[&str]) -> Result<String, String>, base: &str, head: &str) -> bool {
+pub(crate) fn adds_nothing(
+    git: &dyn Fn(&[&str]) -> Result<String, String>,
+    base: &str,
+    head: &str,
+) -> bool {
     // A merge driver of the user may keep one side and so drop the branch's change from the
     // result: each is made to fail, which is a conflict.
     let drivers = git(&[
@@ -339,24 +343,28 @@ pub fn remove(path: &Path, removable: &Removable) -> Result<Option<String>, Stri
     let Some((branch, sha)) = &removable.branch else {
         return Ok(None);
     };
-    let local = format!("refs/heads/{branch}");
+    Ok(delete_branch(root, branch, sha)
+        .err()
+        .map(|reason| format!("branch {branch} kept: {reason}")))
+}
+
+/// Deletes the local branch only while it is at `sha`, the commit that was checked, and no
+/// worktree has it checked out. The error is why it stays.
+pub(crate) fn delete_branch(root: &Path, branch: &str, sha: &str) -> Result<(), String> {
     let elsewhere = parse_worktrees(&git(root, &["worktree", "list", "--porcelain"])?)
         .iter()
-        .any(|(_, b)| b.as_deref() == Some(branch.as_str()));
+        .any(|(_, b)| b.as_deref() == Some(branch));
     if elsewhere {
-        return Ok(Some(format!(
-            "branch {branch} kept: another worktree has it checked out"
-        )));
+        return Err("another worktree has it checked out".into());
     }
-    if let Err(e) = git(root, &["update-ref", "-d", &local, sha]) {
-        return Ok(Some(format!("branch {branch} kept: {e}")));
-    }
+    let local = format!("refs/heads/{branch}");
+    git(root, &["update-ref", "-d", &local, sha])?;
     // Its upstream settings go with it; there may be none.
     let _ = git(
         root,
         &["config", "--remove-section", &format!("branch.{branch}")],
     );
-    Ok(None)
+    Ok(())
 }
 
 #[cfg(test)]

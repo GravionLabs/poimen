@@ -7,7 +7,8 @@ use crate::tasks::{TaskVars, expand};
 pub(crate) use crate::worktree_cleanup::spaces_in;
 pub use crate::worktree_cleanup::{
     CleanupMode, CleanupReport, Left, MergedPr, Removed, Spaces, Teardown, cleanup, cleanup_merged,
-    cleanup_repo, is_protected, issue_of_branch, manual_command, merged_prs, parse_merged_prs,
+    cleanup_repo, is_protected, issue_of_branch, manual_command, merged_head, merged_prs,
+    parse_merged_prs,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -183,6 +184,10 @@ pub fn list_worktrees(dir: &str) -> Result<Vec<Checkout>, String> {
 #[cfg(test)]
 #[path = "worktree_cleanup_tests.rs"]
 mod cleanup_tests;
+
+#[cfg(test)]
+#[path = "worktree_cleanup_branch_tests.rs"]
+mod cleanup_branch_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -399,7 +404,7 @@ pub(crate) mod tests {
 
     impl Fixture {
         /// Pushes a commit that is on no branch to `refs/pull/<nr>/head` (a fork-style head).
-        fn fork_pull(&self, nr: u64, file: &str) -> String {
+        pub(crate) fn fork_pull(&self, nr: u64, file: &str) -> String {
             let seed = self.base.join("seed");
             run(&seed, &["checkout", "-q", "--detach", "main"]);
             std::fs::write(seed.join(file), "x").unwrap();

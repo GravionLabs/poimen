@@ -135,10 +135,7 @@ fn merged_of(r: &multi_task::TaskRepo) -> Result<Option<u64>, String> {
         name: r.repo.clone(),
     };
     let merged = worktree::merged_prs(&crate::github::SystemRunner, &repo)?;
-    Ok(merged
-        .iter()
-        .find(|p| p.branch == r.branch)
-        .map(|p| p.number))
+    Ok(worktree::merged_head(&merged, &r.branch).map(|p| p.number))
 }
 
 /// The state of the multi-repo task in `folder` with the repositories `repos` (the space's
@@ -190,8 +187,8 @@ pub async fn multi_task_cleanup(
     .map_err(|e| e.to_string())?
 }
 
-/// Removes the worktrees, spaces and local branches of the repository of `dir` whose pull request
-/// is merged (see `worktree::cleanup_merged`). The first task mode with a `cleanup` command replaces the
+/// Removes the worktrees, spaces and local branches (those that lose nothing) of the repository of
+/// `dir` whose pull request is merged (see `worktree::cleanup_merged`). The first task mode with a `cleanup` command replaces the
 /// built-in removal. `focused_space` is never touched. Destructive, so only on a user action.
 #[tauri::command]
 pub async fn task_cleanup(
