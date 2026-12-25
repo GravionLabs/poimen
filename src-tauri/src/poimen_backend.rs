@@ -45,7 +45,7 @@ pub struct PoimenBackend {
     client: Client,
     /// The server of a machine (`machines.rs`): reached over SSH, never started or stopped here.
     remote: bool,
-    /// Terminals an agent without hooks was started in: they are prompted without a status.
+    /// Terminals started without waiting for a report (no hooks, or Codex), prompted without one.
     unreported: Mutex<HashSet<String>>,
     next_id: AtomicU32,
     streams: Arc<Mutex<HashMap<u32, Arc<Stream>>>>,
