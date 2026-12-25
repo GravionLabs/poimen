@@ -198,6 +198,29 @@ mod tests {
     }
 
     #[test]
+    fn the_newest_snapshot_of_a_large_file_is_read_from_its_end() {
+        let snapshot = |second: u32, percent: f64| {
+            format!(
+                r#"{{"timestamp":"2026-12-24T08:00:{second:02}Z","type":"event_msg","payload":{{"type":"token_count","rate_limits":{{"primary":{{"used_percent":{percent},"window_minutes":300}}}}}}}}"#
+            ) + "\n"
+        };
+        let other = format!("{{\"type\":\"other\",\"text\":\"{}\"}}\n", "x".repeat(1000));
+        let filler = other.repeat(TAIL_BYTES as usize / other.len() + 1);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollout.jsonl");
+        std::fs::write(&path, snapshot(1, 10.0) + &filler + &snapshot(2, 90.0)).unwrap();
+        let mut seen = Seen {
+            session: done(1).session,
+            path: Some(path),
+            ..Seen::default()
+        };
+        let found = read(&mut seen, &done(1), Path::new("/nowhere"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.windows[0].utilization, 0.9);
+    }
+
+    #[test]
     fn a_session_without_a_file_is_looked_for_again_after_the_next_report() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
