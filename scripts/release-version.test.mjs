@@ -143,10 +143,23 @@ test("release.yml sets the version with the script on main and on release/next",
     workflow.indexOf("\n  prerelease:\n"),
   );
   assert.match(carry, /needs: release\n/);
-  assert.match(carry, /node "\$RUNNER_TEMP\/release-set-version\.mjs" "\$VERSION"/);
-  assert.match(carry, /git push origin HEAD:release\/next/);
-  assert.match(carry, /release-protocols\.json/);
+  assert.match(carry, /node scripts\/release-carry\.mjs "\$VERSION"/);
+  assert.match(carry, /fetch-depth: 0/);
+  assert.match(carry, /permission-workflows: write/);
   assert.doesNotMatch(carry, /skip ci/, "the head of the release PR must run its checks");
+  assert.doesNotMatch(readRepo("scripts/release-carry.mjs"), /skip ci|"ours"|=ours|-s ours/);
+});
+
+test("release.yml checks a pre-release version before anything is tagged", () => {
+  const workflow = readRepo(".github/workflows/release.yml");
+  const job = workflow.slice(
+    workflow.indexOf("\n  prerelease:\n"),
+    workflow.indexOf("\n  installers:\n"),
+  );
+  const check = job.indexOf('node scripts/release-check-version.mjs "$VERSION"');
+  assert.ok(check > 0, "the job runs the check");
+  assert.ok(check < job.indexOf("gh-release@v1"), "before the tag and the release");
+  assert.match(job, /fetch-depth: 0/);
 });
 
 test("release.yml keeps a release a draft until publish and closes issues only after it", () => {
