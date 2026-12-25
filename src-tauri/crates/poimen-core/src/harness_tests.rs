@@ -326,6 +326,24 @@ fn a_config_entry_sets_print_stdin_and_refuses_a_prompt_in_its_arguments() {
 }
 
 #[test]
+fn codex_resumes_a_session_with_its_subcommand() {
+    let d = default_harnesses();
+    assert_eq!(d[3].resume_args, ["resume", "{session}"]);
+    assert_eq!(
+        plain_resume(&d[3], "s1").unwrap(),
+        ["codex", "resume", "s1"]
+    );
+}
+
+#[test]
+fn only_codex_reports_with_its_first_turn() {
+    for h in default_harnesses() {
+        assert_eq!(reports_with_first_turn(&h.id), h.id == "codex", "{}", h.id);
+    }
+    assert!(!reports_with_first_turn("other"));
+}
+
+#[test]
 fn parses_exit_input_and_resume_args() {
     let (h, w) = resolved(json!({
         "claude": {"command": ["claude"], "exitInput": "/quit", "resumeArgs": ["-r", "{session}"]},

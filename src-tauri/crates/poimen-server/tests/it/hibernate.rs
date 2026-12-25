@@ -693,3 +693,53 @@ fn a_sandboxed_agent_shows_its_profile_and_is_never_hibernated() {
     assert_eq!(env.terminal(&id).hibernated, None);
     assert!(!env.state_text().contains("fake-1"));
 }
+
+/// An `sh` terminal to which `reports` of `(agent, status)` arrive, as hooks and `notify` send
+/// them.
+fn reported(env: &Env, reports: &[(&str, &str)]) -> String {
+    let work = env.dir.join("work").canonicalize().unwrap();
+    let space = env
+        .client
+        .create_space("api", &work.display().to_string())
+        .unwrap();
+    let id = env
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: space.id,
+            command: Some(vec!["sh".into()]),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    for (seq, (agent, status)) in reports.iter().enumerate() {
+        env.client
+            .request(
+                "terminal.report_agent",
+                serde_json::json!({"terminal_id": id, "seq": seq + 1, "status": status, "agent": agent, "session_id": "s-1"}),
+            )
+            .unwrap();
+    }
+    id
+}
+
+#[test]
+fn a_codex_whose_hooks_reported_is_hibernated_after_the_time() {
+    let env = Env::new("codex-hooks", Some(ON));
+    let id = reported(&env, &[("codex", "working"), ("codex", "done")]);
+    (env.sweep)(now_ms() + 29 * MINUTE_MS);
+    assert_eq!(env.terminal(&id).hibernated, None);
+    (env.sweep)(now_ms() + 31 * MINUTE_MS);
+    let h = env.terminal(&id).hibernated.expect("hibernated");
+    assert_eq!((h.agent.as_str(), h.session_id.as_str()), ("codex", "s-1"));
+}
+
+#[test]
+fn a_codex_that_only_reported_done_is_never_hibernated() {
+    let env = Env::new("codex-notify", Some(ON));
+    let notify = reported(&env, &[("codex", "done"), ("codex", "done")]);
+    // What another agent reported in the terminal says nothing about the hooks of Codex.
+    let after_claude = reported(&env, &[("claude", "working"), ("codex", "done")]);
+    (env.sweep)(now_ms() + 600 * MINUTE_MS);
+    assert_eq!(env.terminal(&notify).hibernated, None);
+    assert_eq!(env.terminal(&after_claude).hibernated, None);
+}

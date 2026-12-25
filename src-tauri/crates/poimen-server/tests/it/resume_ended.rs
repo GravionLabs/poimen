@@ -18,7 +18,7 @@ use poimen_client::protocol::host::{
     ClientMessage, HostMessage, HostStart, Size, parse_client_line, to_line,
 };
 use poimen_client::protocol::{
-    AgentStatus, AttachMode, TerminalCreate, TerminalStatus, decode_bytes, encode_bytes,
+    AgentStatus, AttachMode, Event, TerminalCreate, TerminalStatus, decode_bytes, encode_bytes,
 };
 use poimen_client::transport::{Conn, Listener};
 use poimen_server::{Config, PtyHost};
@@ -160,18 +160,26 @@ fn wait_for_screen(client: &Client, id: &str, needle: &str) -> String {
     }
 }
 
-fn report(client: &Client, id: &str, seq: u64, status: AgentStatus, session: Option<&str>) {
+fn report(
+    client: &Client,
+    id: &str,
+    agent: &str,
+    seq: u64,
+    status: AgentStatus,
+    session: Option<&str>,
+) {
     client
         .request(
             "terminal.report_agent",
-            json!({"terminal_id": id, "seq": seq, "status": status, "agent": "claude", "session_id": session}),
+            json!({"terminal_id": id, "seq": seq, "status": status, "agent": agent, "session_id": session}),
         )
         .unwrap();
 }
 
 /// A server whose terminal printed "earlier work" and whose agent reported `reports`, stopped
-/// keeping it, with the host gone afterwards (a reboot). `reports` are `(status, session)`.
-fn host_gone(name: &str, reports: &[(AgentStatus, Option<&str>)]) -> (Env, String) {
+/// keeping it, with the host gone afterwards (a reboot). `reports` are `(status, session)` of
+/// the agent kind `agent`.
+fn host_gone(name: &str, agent: &str, reports: &[(AgentStatus, Option<&str>)]) -> (Env, String) {
     let env = Env::new(name);
     let (host, _) = fake(|listener, start, _| {
         let mut peer = Peer::accept(&listener, &start.endpoint);
@@ -192,7 +200,7 @@ fn host_gone(name: &str, reports: &[(AgentStatus, Option<&str>)]) -> (Env, Strin
         .id;
     wait_for_screen(&a, &id, "earlier");
     for (n, (status, session)) in reports.iter().enumerate() {
-        report(&a, &id, 10 + n as u64, *status, *session);
+        report(&a, &id, agent, 10 + n as u64, *status, *session);
     }
     a.shutdown_keeping_terminals().unwrap();
     a_down.recv_timeout(WAIT).unwrap();
@@ -240,7 +248,7 @@ fn said(rx: &Receiver<String>) -> String {
 
 #[test]
 fn an_ended_terminal_with_a_session_is_resumable_and_a_control_attach_resumes_it_once() {
-    let (env, id) = host_gone("resume", &[(AgentStatus::Done, Some("sess-1"))]);
+    let (env, id) = host_gone("resume", "claude", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx) = shell_host();
     let (b, _) = start(&env.dir, &env.config(2, host));
 
@@ -286,6 +294,7 @@ fn an_ended_terminal_with_a_session_is_resumable_and_a_control_attach_resumes_it
 fn the_latest_session_wins_and_survives_a_gone_report() {
     let (env, _) = host_gone(
         "latest",
+        "claude",
         &[
             (AgentStatus::Done, Some("old")),
             (AgentStatus::Working, Some("new")),
@@ -304,7 +313,7 @@ fn the_latest_session_wins_and_survives_a_gone_report() {
 
 #[test]
 fn without_a_session_the_ended_terminal_stays_read_only() {
-    let (env, id) = host_gone("nosession", &[(AgentStatus::Done, None)]);
+    let (env, id) = host_gone("nosession", "claude", &[(AgentStatus::Done, None)]);
     let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     let t = b.list_terminals(None).unwrap().remove(0);
     assert!(t.from_history && t.hibernated.is_none());
@@ -314,7 +323,7 @@ fn without_a_session_the_ended_terminal_stays_read_only() {
 
 #[test]
 fn a_resume_that_gets_no_report_publishes_resume_failed_and_the_shell_stays() {
-    let (env, id) = host_gone("timeout", &[(AgentStatus::Done, Some("sess-1"))]);
+    let (env, id) = host_gone("timeout", "claude", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx) = shell_host();
     let config = env.config(2, host);
     let server = ServerDir::bind_after_restart(&config);
@@ -335,7 +344,7 @@ fn a_resume_that_gets_no_report_publishes_resume_failed_and_the_shell_stays() {
     let deadline = Instant::now() + WAIT;
     let mut failed = false;
     while !failed && Instant::now() < deadline {
-        if let Ok(poimen_client::protocol::Event::TerminalResumeFailed { reason, .. }) =
+        if let Ok(Event::TerminalResumeFailed { reason, .. }) =
             events.recv_timeout(Duration::from_millis(200))
         {
             assert!(reason.contains("did not report"), "{reason}");
@@ -348,11 +357,63 @@ fn a_resume_that_gets_no_report_publishes_resume_failed_and_the_shell_stays() {
 }
 
 #[test]
+fn a_resumed_codex_needs_no_report_and_publishes_no_failure() {
+    let (env, id) = host_gone("codex", "codex", &[(AgentStatus::Done, Some("sess-1"))]);
+    let (host, rx) = shell_host();
+    let config = env.config(2, host);
+    let server = ServerDir::bind_after_restart(&config);
+    server.set_resume_timeout(Duration::from_millis(300));
+    env.dir.serve(server);
+    let b = Client::new(&config.socket);
+    let t = b.list_terminals(None).unwrap().remove(0);
+    assert!(t.from_history && t.status == TerminalStatus::Exited);
+    assert_eq!(t.hibernated.expect("resumable").agent, "codex");
+    let observer = b.attach(&id, AttachMode::Observe, false).unwrap();
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+    drop(observer);
+
+    let stream = b.subscribe().unwrap();
+    let (tx, events) = mpsc::channel();
+    thread::spawn(move || {
+        for event in stream.flatten() {
+            if tx.send(event).is_err() {
+                break;
+            }
+        }
+    });
+    let a = b.attach(&id, AttachMode::Control, false).unwrap();
+    assert!(said(&rx).starts_with("start fake-shell -l"));
+    assert_eq!(said(&rx), "input codex resume sess-1\r");
+    loop {
+        let event = events.recv_timeout(WAIT).expect("the hibernation ends");
+        if let Event::TerminalHibernatedChanged {
+            hibernated: None, ..
+        } = event
+        {
+            break;
+        }
+    }
+    let t = b.list_terminals(None).unwrap().remove(0);
+    assert!(t.hibernated.is_none() && t.status == TerminalStatus::Running);
+    assert!(env.state()["terminals"][0]["hibernated"].is_null());
+    // Well past the resume timeout: no failure follows.
+    while let Ok(event) = events.recv_timeout(Duration::from_secs(1)) {
+        assert!(
+            !matches!(event, Event::TerminalResumeFailed { .. }),
+            "{event:?}"
+        );
+    }
+    drop(a);
+    let _again = b.attach(&id, AttachMode::Control, true).unwrap();
+    assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());
+}
+
+#[test]
 fn a_sandboxed_terminal_is_never_started_again() {
     // With a session and no hibernation yet, and already hibernated before the reboot.
     for stored in [false, true] {
         let name = if stored { "sandboxed-h" } else { "sandboxed" };
-        let (env, id) = host_gone(name, &[(AgentStatus::Done, Some("sess-1"))]);
+        let (env, id) = host_gone(name, "claude", &[(AgentStatus::Done, Some("sess-1"))]);
         let file = env.dir.join("state").join("server.json");
         let mut state = env.state();
         let terminal = &mut state["terminals"][0];
@@ -397,7 +458,7 @@ fn slow_shell_host() -> (PtyHost, Receiver<String>, Sender<()>) {
 
 #[test]
 fn a_second_attach_while_the_shell_starts_waits_for_it_and_starts_no_other() {
-    let (env, id) = host_gone("two", &[(AgentStatus::Done, Some("sess-1"))]);
+    let (env, id) = host_gone("two", "claude", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx, go) = slow_shell_host();
     let (b, _) = start(&env.dir, &env.config(2, host));
     let attach = || {
@@ -418,7 +479,7 @@ fn a_second_attach_while_the_shell_starts_waits_for_it_and_starts_no_other() {
 
 #[test]
 fn an_ended_terminal_closed_while_its_shell_starts_leaves_no_host() {
-    let (env, id) = host_gone("closed", &[(AgentStatus::Done, Some("sess-1"))]);
+    let (env, id) = host_gone("closed", "claude", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx, go) = slow_shell_host();
     let (b, _) = start(&env.dir, &env.config(2, host));
     let attached = {

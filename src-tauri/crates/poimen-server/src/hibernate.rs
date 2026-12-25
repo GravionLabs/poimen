@@ -219,6 +219,18 @@ impl Shared {
                 if h.resume_args.is_empty() || session.is_empty() {
                     continue;
                 }
+                // `notify` of Codex reports `done` also while its hooks are not trusted, and
+                // then nothing reports `gone` for the resume to wait for. Another status from
+                // `codex` shows that a hook reported here.
+                if kind == "codex"
+                    && !entry
+                        .info
+                        .status_history
+                        .iter()
+                        .any(|c| c.status != AgentStatus::Done && c.source.as_deref() == Some(kind))
+                {
+                    continue;
+                }
                 let Some(writer) = entry.host.as_ref().map(|h| h.writer()) else {
                     continue;
                 };
@@ -250,6 +262,8 @@ impl Shared {
 
 /// What a resume needs, taken under the lock.
 struct Resume {
+    /// The agent kind (harness id).
+    agent: String,
     writer: crate::pty::PtyWriter,
     line: String,
 }
@@ -257,7 +271,8 @@ struct Resume {
 impl Shared {
     /// A controller attached to `terminal_id`: when its agent is hibernated and no resume runs,
     /// types the harness's resume command once the shell is at its prompt, and waits for the
-    /// agent's report. Without one in time the hibernation ends, the shell stays and a
+    /// agent's report (not for a kind that reports with its first turn: typing ends the
+    /// hibernation then). Without one in time the hibernation ends, the shell stays and a
     /// `terminal.resume_failed` event names the failure.
     pub(crate) fn resume_hibernated(self: &Arc<Self>, terminal_id: &str) {
         let harnesses = harnesses_of(self);
@@ -307,7 +322,11 @@ impl Shared {
                         .map_or(ShellKind::Posix, ShellKind::of);
                     let line = command_line_with_env(&env, &argv[0], &argv[1..], kind)?;
                     let writer = entry.host.as_ref()?.writer();
-                    Some(Resume { writer, line })
+                    Some(Resume {
+                        agent: h.id.clone(),
+                        writer,
+                        line,
+                    })
                 })()
                 .ok_or_else(|| {
                     format!(
@@ -349,6 +368,11 @@ impl Shared {
         thread::sleep(PROMPT_SETTLE);
         if let Err(e) = plan.writer.write(typed(&plan.line).as_bytes()) {
             self.end_hibernation(id, Some(&format!("the resume command was not typed: {e}")));
+            return;
+        }
+        // No report comes before the user's first prompt: typing the line is all there is to see.
+        if harness::reports_with_first_turn(&plan.agent) {
+            self.end_hibernation(id, None);
             return;
         }
         let timeout = Duration::from_millis(self.resume_timeout_ms.load(Ordering::SeqCst));

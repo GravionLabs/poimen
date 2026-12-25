@@ -86,9 +86,10 @@ An agent that is done still holds memory. With `agents.hibernateAfter` set, the 
 2. Leave the agent. After the time, its row says **hibernated** and the terminal is back at its shell prompt.
 3. Open its tab for input. The first client that controls the terminal makes the server type the resume command, and the session goes on. Watching it read-only does not resume it.
 
-The server types the harness's `exitInput` (`/exit` for the built-in harnesses) into the terminal and remembers the agent and its session. The terminal and its shell are never closed. A hibernated row does not count as waiting or unread, and any later report of the agent ends the hibernation. One resume happens per hibernation; when the resumed agent does not report within 30 seconds, the hibernation ends, the shell stays at its prompt and one notification says **Resume failed**. An agent is hibernated only when all of this holds:
+The server types the harness's `exitInput` (`/exit` for the built-in harnesses) into the terminal and remembers the agent and its session. The terminal and its shell are never closed. A hibernated row does not count as waiting or unread, and any later report of the agent ends the hibernation. One resume happens per hibernation; when the resumed agent does not report within 30 seconds, the hibernation ends, the shell stays at its prompt and one notification says **Resume failed**. Codex CLI reports only when a turn begins: its hibernation ends as soon as the resume command is typed, without that notice, and it shows a status again with your first prompt. An agent is hibernated only when all of this holds:
 
-- Its harness defines how to exit and how to resume (`exitInput` and `resumeArgs`). Claude Code, GitHub Copilot CLI and opencode do by default.
+- Its harness defines how to exit and how to resume (`exitInput` and `resumeArgs`). Claude Code, GitHub Copilot CLI, opencode and Codex CLI do by default.
+- Codex CLI only once its hooks reported in that terminal. Codex runs a hook only after you trusted it there; until then it reports just **done**, and poimen leaves it running.
 - It reported its session and has been **done** for the set time. An agent that works, is blocked or has an error is not touched.
 - No client controls its terminal: a tab you have open for input, in poimen or the `poimen` console, keeps it running. No text waits in its prompt bar, and nothing was typed into it after it finished. It is hibernated again after its next done and the idle time.
 
