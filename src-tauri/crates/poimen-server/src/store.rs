@@ -301,6 +301,9 @@ pub(crate) struct StoredTerminal {
     /// The agent's `report_done` (#980); survives a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) report: Option<poimen_protocol::report::AgentReport>,
+    /// The check of that report; a running one goes on after a restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) verify: Option<poimen_protocol::verify::Verify>,
     /// The latest dispatch (#1347); survives a restart, so a stale report stays stale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) dispatch: Option<String>,

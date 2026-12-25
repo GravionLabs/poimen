@@ -58,6 +58,11 @@ impl Shared {
         })
     }
 
+    /// Whether a start under `key` runs.
+    pub(crate) fn is_starting(&self, key: &str) -> bool {
+        lock(&self.starts.running).iter().any(|k| k == key)
+    }
+
     /// The `inner` lock at a moment when none of the starts `which` names runs: for who must not
     /// miss a terminal that is about to be listed.
     pub(crate) fn lock_after_starts(&self, which: impl Fn(&str) -> bool) -> MutexGuard<'_, Inner> {
@@ -214,6 +219,7 @@ pub(crate) fn start_terminal<'a>(
         run: p.run,
         task: p.task,
         report: None,
+        verify: None,
         dispatch: None,
         agent_source: None,
         hook_agent: None,

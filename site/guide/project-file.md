@@ -38,8 +38,8 @@ A new space of this repository then gets an agent pane with a test pane on its r
 | `setup` | A command that runs once, visibly, in a tab named `setup` of a newly created space |
 | `setupPolicy` | `"start"` (default): the root pane starts at once, beside the setup. `"wait"`: the root pane's command is typed only after `setup` exited 0 |
 | `teardown` | A command that runs in a worktree before **Clean up merged tasks** removes it, and from *Project: Run teardown* in the palette |
-| `verify` | A command that checks the work in the repository, such as the tests. poimen reads it and asks for trust for it, but does not run it yet |
-| `verifyPolicy` | What a failed verify does: `"report"` (default) reports the result, `"return"` sends the work back to the agent |
+| `verify` | A command that checks the work in the repository, such as the tests. poimen runs it after an agent reported success ([Verify](#verify)) |
+| `verifyPolicy` | What a failed verify does: `"report"` (default) reports the result, `"return"` sends the work back to the agent. For now every failure is only reported |
 | `verifyTimeoutMinutes` | The longest the verify may run: a whole number of minutes from 1 to 120, default 10 |
 | `commands[]` | Palette entries *Project: &lt;name&gt;*: `name` (unique), `command` and `target`. `terminal` opens a tab named after the entry and types the command; `agent` sends the command as a prompt to the space's agent |
 | `presets[]` | Palette entries *Preset: &lt;name&gt;*: a `name` and `panes[]` or `tabs[]` as in `layout`. The preset adds its tabs at the end of the focused space |
@@ -89,6 +89,23 @@ A `.worktreeinclude` file at the root adds patterns, one per line; blank lines a
 ### Teardown
 
 The teardown runs in the worktree through your shell (`$SHELL -lc`; PowerShell on Windows), with a timeout of 5 minutes. A teardown that fails or times out stops the removal of that worktree and shows its output. It does not run when a space closes, and not for a worktree a [sandboxed agent](/guide/sandbox#what-the-sandbox-does-not-cover) worked in: that worktree stays until you ran the teardown and removed it yourself.
+
+### Verify
+
+`verify` runs when an agent reports its task as succeeded. It does not run when the agent reports `failed` or `cancelled`, or after a turn without a report.
+
+poimen starts it in a new terminal named `verify`, in a tab of its own at the end of the reporting agent's space, through your shell (`$SHELL -lc`; PowerShell on Windows) in the top level of the agent's worktree. The command and your trust are those of the project file in the main checkout, so a change of the file in the worktree does not change the check.
+
+| Result | When | The `verify` tab |
+|---|---|---|
+| Passed | the command ends with exit code 0 | closes |
+| Failed | the command ends with another code | stays, with the output |
+| Timed out | it runs longer than `verifyTimeoutMinutes` | closes, and the command ends |
+| Failed, without a code | you close the tab, the command is lost over a server restart, or it cannot be started | |
+
+The result and the last lines of the output are stored with the reporting terminal. A later report of the same agent replaces the tab of the earlier verify.
+
+Nothing runs when the project has no `verify` for your platform, when you have not [trusted](#trust) the project file of the main checkout, or for a worktree a [sandboxed agent](/guide/sandbox#what-the-sandbox-does-not-cover) could write.
 
 ## Trust
 

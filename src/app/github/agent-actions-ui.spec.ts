@@ -10,6 +10,8 @@ import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
 import { AgentActionDialog } from "./agent-action-dialog/agent-action-dialog";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AgentActions } from "./agent-actions";
+import { azurePullTarget } from "./azure-targets";
+import { parseAgentActions } from "../core/agent-actions-model";
 import { GithubView } from "./github-view";
 import { AzureWorkItemsSection } from "./azure-work-items-section";
 import { InboxSection } from "./inbox-section";
@@ -227,6 +229,31 @@ describe("agent actions in the pull request views", () => {
     await fixture.whenStable();
     expect(tauri.calls("agent_action_plan")[0]).toMatchObject({ harness: "claude", model: "opus" });
     expect(tauri.calls("agent_start")).toHaveLength(1);
+  });
+
+  it("offers no posting for an Azure DevOps pull request", async () => {
+    withTemplate(AgentActionDialog, "agent-action-dialog/agent-action-dialog.html");
+    const actions = TestBed.inject(AgentActions);
+    const dialogFixture = TestBed.createComponent(AgentActionDialog);
+    const review = parseAgentActions(ACTIONS)[0];
+    const target = azurePullTarget({
+      ...pull(41),
+      authorLogin: null,
+      conflicting: false,
+      repo: "acme/Web/site",
+      root: "/src/site",
+      key: "acme/Web/site#41",
+    });
+    await actions.request(review, [target], true);
+    dialogFixture.detectChanges();
+    const d = dialogFixture.nativeElement as HTMLElement;
+    const mode = q(d, "[data-testid=dialog-mode]")!;
+    expect(await optionLabels(mode, () => dialogFixture.detectChanges())).toEqual([
+      "Worktree",
+      "Diff only",
+    ]);
+    expect(q(d, "[data-testid=dialog-post]")).toBeNull();
+    expect(d.textContent).not.toContain("GitHub");
   });
 
   it("a select of the dialog opens inside it and keeps Escape (#1361)", async () => {

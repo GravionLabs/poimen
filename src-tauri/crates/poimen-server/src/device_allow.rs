@@ -81,8 +81,17 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::SafeOutputAdded { .. }
         | Event::ScheduleDue { .. }
         | Event::TerminalPortsChanged { .. }
+        | Event::TerminalVerifyChanged { .. }
         | Event::DevicePairRequested { .. }
         | Event::DevicePairResolved { .. } => false,
+    }
+}
+
+/// Takes out of an event of [`shows`] what a device must not get: the `verify` of a terminal,
+/// whose command and screen lines are terminal output.
+pub(crate) fn redact(event: &mut Event) {
+    if let Event::TerminalCreated { terminal } | Event::TerminalRenamed { terminal } = event {
+        terminal.verify = None;
     }
 }
 
