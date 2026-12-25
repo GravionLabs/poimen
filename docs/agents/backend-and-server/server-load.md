@@ -14,7 +14,7 @@ Host memory is the sum over the host processes, without the programs in the term
 
 ## Recorded run
 
-2026-12-25, commit 7b14c20e (release build of 0.87.0), AMD Ryzen 7 5800H (16 logical CPUs), 30 GiB, one run each.
+2026-12-25, server of commit 3fcee6ef (release build of 0.87.0), AMD Ryzen 7 5800H (16 logical CPUs), 30 GiB, one run each.
 The machine was busy with other work (load average 20 to 50), so the times are upper values.
 
 | | 50 terminals | 200 terminals |
