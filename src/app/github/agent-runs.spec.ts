@@ -6,6 +6,7 @@ import { EditorTabs } from "../core/editor-tabs";
 import type { AgentStatus } from "../core/snapshot";
 import { UI_STORAGE } from "../core/ui-state";
 import { AgentRuns, advance, type AgentRun } from "./agent-runs";
+import { AzurePulls } from "./azure-pulls";
 import { GithubIssues } from "./issues";
 import { GithubPulls } from "./pulls";
 
@@ -63,18 +64,21 @@ describe("AgentRuns", () => {
   let runs: AgentRuns;
   let pulls: { load: ReturnType<typeof vi.fn> };
   let issues: { load: ReturnType<typeof vi.fn> };
+  let azure: { load: ReturnType<typeof vi.fn> };
   let editor: { open: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     TestBed.resetTestingModule();
     pulls = { load: vi.fn() };
     issues = { load: vi.fn() };
+    azure = { load: vi.fn() };
     editor = { open: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         { provide: UI_STORAGE, useValue: window.localStorage },
         { provide: GithubPulls, useValue: pulls },
         { provide: GithubIssues, useValue: issues },
+        { provide: AzurePulls, useValue: azure },
         { provide: EditorTabs, useValue: editor },
       ],
     });
@@ -108,7 +112,7 @@ describe("AgentRuns", () => {
     expect(pulls.load).not.toHaveBeenCalled();
   });
 
-  it("done removes the badge and reloads pulls and issues once", () => {
+  it("done removes the badge and reloads both pull lists and issues once", () => {
     add();
     runs.observe(st([["p1", "working"]]));
     runs.observe(st([["p1", "done"]]));
@@ -116,6 +120,7 @@ describe("AgentRuns", () => {
     expect(runs.badge("o/n", 7)).toBeNull();
     expect(pulls.load).toHaveBeenCalledTimes(1);
     expect(issues.load).toHaveBeenCalledTimes(1);
+    expect(azure.load).toHaveBeenCalledTimes(1);
   });
 
   it("a closed pane removes the entry and reloads once for several ended runs", () => {

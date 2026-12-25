@@ -165,6 +165,31 @@ fn a_fork_source_marks_a_cross_repository_pull_request() {
 }
 
 #[test]
+fn only_the_merge_status_conflicts_marks_a_conflicting_pull_request() {
+    let list = serde_json::json!([
+        {"pullRequestId": 1, "mergeStatus": "conflicts"},
+        {"pullRequestId": 2, "mergeStatus": "succeeded"},
+        {"pullRequestId": 3},
+    ]);
+    let f = az(answers(list.to_string()));
+    let result = load_repos(&Client::new(&f), roots(&["web"]));
+    let wire = serde_json::to_value(&result).unwrap();
+    let mut marked: Vec<(u64, bool)> = wire["repos"][0]["pulls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["number"].as_u64().unwrap(),
+                r["conflicting"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    marked.sort_unstable();
+    assert_eq!(marked, [(1, true), (2, false), (3, false)]);
+}
+
+#[test]
 fn a_negative_vote_wins_over_an_approval() {
     let cases: [(&[i64], Option<&str>); 6] = [
         (&[10, -10], Some("CHANGES_REQUESTED")),

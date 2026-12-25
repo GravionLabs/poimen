@@ -436,6 +436,7 @@
                           class="azure-row"
                           [attr.data-key]="row.key"
                           (click)="onAzureRowClick($event, row)"
+                          (contextmenu)="openAzureRowMenu($event, row)"
                         >
                           <td>#{{ row.number }}</td>
                           <td
@@ -444,6 +445,23 @@
                             [hxTooltipWhenTruncated]="true"
                           >
                             {{ row.title }}
+                            @if (runs.badge(row.repo, row.number); as run) {
+                              <button
+                                type="button"
+                                hx-button
+                                variant="text"
+                                severity="secondary"
+                                size="small"
+                                class="badge badge-{{
+                                  run.state === 'running' ? 'primary' : 'warning'
+                                }}"
+                                data-testid="run-badge"
+                                hx-tooltip="Show the agent"
+                                (click)="runs.focus(run.paneId)"
+                              >
+                                {{ run.text }}
+                              </button>
+                            }
                             @if (row.isDraft) {
                               <hx-tag severity="secondary" data-testid="draft">Draft</hx-tag>
                             }
@@ -503,6 +521,22 @@
                                 </button>
                               }
                             }
+                            <button
+                              type="button"
+                              hx-button
+                              variant="text"
+                              severity="secondary"
+                              size="small"
+                              class="icon-btn"
+                              iconOnly
+                              hx-tooltip="Agent actions"
+                              data-testid="row-menu"
+                              data-action-menu-button
+                              [attr.aria-label]="'Agent actions for #' + row.number"
+                              (click)="openAzureRowMenu($event, row)"
+                            >
+                              <span class="hx-button-icon" aria-hidden="true">⋯</span>
+                            </button>
                             <button
                               type="button"
                               hx-button

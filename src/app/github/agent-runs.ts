@@ -1,13 +1,14 @@
 import { Injectable, Injector, computed, inject, signal } from "@angular/core";
 import { EditorTabs } from "../core/editor-tabs";
 import type { AgentStatus } from "../core/snapshot";
+import { AzurePulls } from "./azure-pulls";
 import { GithubIssues } from "./issues";
 import { GithubPulls } from "./pulls";
 
 /** An agent action started for issues or pull requests of one repository, in one pane. */
 export interface AgentRun {
   paneId: string;
-  /** `owner/name`. */
+  /** `owner/name`; `organization/project/name` on Azure DevOps. */
   repo: string;
   numbers: number[];
   actionId: string;
@@ -54,13 +55,15 @@ export function advance(
 /**
  * The agent runs of the GitHub tab: `paneId` to repository, numbers and action, recorded when an
  * action starts an agent. In memory only (it survives the GitHub tab, not an app restart). A badge
- * never outlives its pane; when a run ends, the pull requests and issues are read again once.
+ * never outlives its pane; when a run ends, the pull requests (GitHub and Azure DevOps) and the
+ * issues are read again once.
  */
 @Injectable({ providedIn: "root" })
 export class AgentRuns {
   private readonly injector = inject(Injector);
   private readonly pulls = inject(GithubPulls);
   private readonly issues = inject(GithubIssues);
+  private readonly azurePulls = inject(AzurePulls);
   private readonly _runs = signal<readonly AgentRun[]>([]);
 
   readonly runs = this._runs.asReadonly();
@@ -100,6 +103,7 @@ export class AgentRuns {
     if (finished.length > 0) {
       void this.pulls.load();
       void this.issues.load();
+      void this.azurePulls.load();
     }
   }
 
