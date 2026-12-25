@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use poimen_client::{Client, ClientError};
 use poimen_core::gui_path;
+use poimen_protocol::panic_line::panic_time;
 
 use super::{
     AgentProbe, FileProbe, Hook, HostProbe, Inputs, Integration, ServerProbe, StateProbe,
-    ToolProbe, sandbox, wsl,
+    ToolProbe, bundle, sandbox, wsl,
 };
 
 /// Runs a program and returns its stdout; faked in tests.
@@ -89,6 +90,8 @@ fn read_all(
 pub struct Env<'a> {
     pub client: &'a Client,
     pub state_file: PathBuf,
+    /// The directory of the host logs, `hosts` next to the server's socket.
+    pub hosts: PathBuf,
     /// The directory of the console binary: `poimen-server` ships next to it.
     pub bin_dir: Option<PathBuf>,
     /// This console binary, which runs `integration status` (#1173).
@@ -162,6 +165,7 @@ pub fn collect(env: &Env<'_>, runner: &dyn Runner) -> Inputs {
             .collect(),
         sandbox,
         wsl,
+        panics: panics(&env.state_file, &env.hosts),
     }
 }
 
@@ -215,6 +219,38 @@ pub fn parse_integration(stdout: &str) -> Integration {
         hooks: hook_state(stdout.lines().next().unwrap_or("")),
         mcp,
     }
+}
+
+/// How much of the end of a log is searched; more than a full `server.log`.
+const PANIC_SEARCH: u64 = 1024 * 1024;
+/// At most this many panic lines are kept, the newest.
+const MAX_PANICS: usize = 20;
+
+/// The panic lines of `server.log`, its rotated copy and the host logs, the newest last.
+fn panics(state_file: &Path, hosts: &Path) -> Vec<String> {
+    let log = poimen_server::log::path(state_file);
+    let mut logs = vec![log.with_extension("log.1"), log];
+    if let Ok(entries) = std::fs::read_dir(hosts) {
+        logs.extend(
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|e| e == "log")),
+        );
+    }
+    let mut lines: Vec<String> = logs
+        .iter()
+        .filter_map(|p| bundle::tail(p, PANIC_SEARCH))
+        .flat_map(|text| {
+            text.lines()
+                .filter(|l| panic_time(l).is_some())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    // Stable: lines of the same second keep the order of their log.
+    lines.sort_by(|a, b| panic_time(a).cmp(&panic_time(b)));
+    lines.split_off(lines.len().saturating_sub(MAX_PANICS))
 }
 
 /// Reads `server.json` and what lies next to it.
