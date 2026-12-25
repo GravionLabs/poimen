@@ -2,19 +2,37 @@
   <p class="summary">{{ guide.summary }}</p>
   <p class="source">{{ guide.source }}</p>
 </div>
+<p class="count">{{ viewedCount() }} of {{ guide.steps.length }} viewed</p>
 <hx-list aria-label="Review guide">
   @for (step of guide.steps; track $index) {
     @let s = $index;
     <div hxListItem class="step">
-      <button
-        hx-list-row
-        type="button"
-        class="row"
-        [disabled]="!openable(step)"
-        (click)="openStep(s)"
-      >
-        <span class="hx-list-row-label wrap">{{ s + 1 }}. {{ step.title }}</span>
-      </button>
+      @let viewed = store.isViewed(step);
+      <div class="head">
+        <button
+          hx-list-row
+          type="button"
+          class="row"
+          [disabled]="!openable(step)"
+          (click)="openStep(s)"
+        >
+          <span class="hx-list-row-label wrap">{{ s + 1 }}. {{ step.title }}</span>
+        </button>
+        <!-- A disabled row has no tab stop and no ArrowRight: its button takes its own. -->
+        <button
+          hx-button
+          hxListRowAction
+          type="button"
+          size="small"
+          variant="text"
+          severity="secondary"
+          [attr.tabindex]="openable(step) ? -1 : 0"
+          [attr.aria-pressed]="viewed"
+          (click)="store.toggleViewed(step)"
+        >
+          {{ viewed ? "Viewed" : "Mark viewed" }}
+        </button>
+      </div>
       <p class="text">{{ step.text }}</p>
       @for (ref of step.refs; track $index) {
         <button

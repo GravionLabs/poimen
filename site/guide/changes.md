@@ -64,6 +64,10 @@ An agent can write a review guide about its change: the order in which to read i
 - `n` opens the next reference and `p` the previous one, in the order of the guide and across steps; they stop at both ends, and without a current reference both open the first. References marked *not changed* are skipped. The keys do nothing while you type in a text field or in the editable side of the diff.
 - With **All files** a reference scrolls to the section of its file, not to the line.
 - **Not in the guide** lists the changed files that no reference names, so none goes unread.
+- **Mark viewed** on a step marks it as read; the button then reads **Viewed**, and pressing it again removes the mark. The head of the list counts them, for example *2 of 5 viewed*.
+- The marks are kept per worktree directory on this computer, also after you close the tab or quit the app.
+- A mark is dropped when poimen next reads the guide and a file of its step was edited, created or deleted. A file over 1 MiB counts as edited when its size changes.
+- A rewritten guide keeps the mark of a step with the same title and the same files; the mark of a step that is gone is removed. Without a guide file all marks of the directory are removed; an invalid file removes none.
 
 ## Review threads of the pull request
 
