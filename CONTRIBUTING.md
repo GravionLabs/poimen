@@ -6,7 +6,7 @@ Rules for coding agents (and humans) working in this repository are in [AGENTS.m
 
 ## Development
 
-Needs Rust 1.99.1 (the toolchain is pinned in `rust-toolchain.toml`), Node.js 26 (pinned in `.nvmrc`) and pnpm.
+Needs Rust 1.100.1 (the toolchain is pinned in `rust-toolchain.toml`), Node.js 26 (pinned in `.nvmrc`) and pnpm.
 
 ```sh
 pnpm install
