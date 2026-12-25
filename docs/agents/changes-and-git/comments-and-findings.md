@@ -1,6 +1,6 @@
-# Line comments and findings
+# Line comments, findings and review threads
 
-Read before you touch line comments, review findings, sending to an agent or the line number menu.
+Read before you touch line comments, review findings, review threads, sending to an agent or the line number menu.
 
 ## Comments
 
