@@ -191,9 +191,11 @@ impl Shared {
             exit_code,
         });
         // An exited terminal leaves the tree and is not kept for a restart. The one of a
-        // scheduled run (#1305) stays in its tab until it is closed, so its output can be read.
+        // scheduled run (#1305) and of a failed verify stay in their tabs until they are closed,
+        // so their output can be read.
         let now = self.clock_ms();
-        if !inner.schedules.ended(terminal_id, exit_code, now) {
+        let verify_stays = self.verify_ended(&mut inner, terminal_id, exit_code);
+        if !inner.schedules.ended(terminal_id, exit_code, now) && !verify_stays {
             let events = inner.layout.remove_terminal(terminal_id);
             publish_all(self, events);
         }

@@ -59,3 +59,4 @@ mod tab_parents;
 mod tabs;
 mod tokens;
 mod typed_line;
+mod verify;

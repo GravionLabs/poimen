@@ -4,7 +4,11 @@ use serde_json::{Value, json};
 
 use poimen_protocol::ErrorCode;
 
-use crate::{Inner, TerminalEntry, not_found};
+use crate::{Inner, TerminalEntry};
+
+pub(crate) fn not_found(what: &str, id: &str) -> (ErrorCode, String) {
+    (ErrorCode::NotFound, format!("no {what} {id}"))
+}
 
 pub(crate) fn terminal_mut<'a>(
     inner: &'a mut Inner,

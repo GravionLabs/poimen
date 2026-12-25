@@ -1,13 +1,16 @@
-//! The `verify` keys of the project file (`verify`, `verifyPolicy`, `verifyTimeoutMinutes`) and
-//! whether the command may run. Nothing here runs it.
+//! The `verify` keys of the project file (`verify`, `verifyPolicy`, `verifyTimeoutMinutes`),
+//! whether the command may run, where and with which argv. Nothing here runs it.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::project::{self, command_for};
+use crate::sandbox_roots::could_write;
 use crate::trust::{Gate, Sources, gate};
+use crate::worktree::{main_worktree, toplevel};
 
 /// Time limit of a verify without `verifyTimeoutMinutes`.
 const DEFAULT_TIMEOUT_MINUTES: u32 = 10;
@@ -115,6 +118,48 @@ pub fn verify_plan(sources: &Sources, trusted: &BTreeMap<String, String>) -> Ver
         Gate::Run { .. } => VerifyPlan::Run(verify),
         _ => VerifyPlan::Untrusted,
     }
+}
+
+/// What a verify for the worktree of a directory does.
+#[derive(Debug, Clone, PartialEq)]
+pub enum VerifyRun {
+    /// The project has no verify for this platform.
+    None,
+    /// The project file is not trusted.
+    Untrusted,
+    /// A sandboxed process could write the worktree: the trust is in the command, not in the
+    /// files it starts.
+    Sandboxed,
+    /// Run `command` in `dir`.
+    Run {
+        command: VerifyCommand,
+        dir: PathBuf,
+    },
+}
+
+/// Decides for the worktree `cwd` is in: its top level (else `cwd`) is where the command runs,
+/// and the project file and trust of the main checkout (else of that directory) count, so a
+/// worker cannot change its own check.
+pub fn verify_run(home: &Path, cwd: &Path) -> VerifyRun {
+    let dir = toplevel(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let root = main_worktree(cwd).unwrap_or_else(|_| dir.clone());
+    let sources = Sources::read(&root.to_string_lossy());
+    match verify_plan(&sources, &crate::settings::trusted_projects(home)) {
+        VerifyPlan::None => VerifyRun::None,
+        VerifyPlan::Untrusted => VerifyRun::Untrusted,
+        VerifyPlan::Run(_) if could_write(&dir) => VerifyRun::Sandboxed,
+        VerifyPlan::Run(command) => VerifyRun::Run { command, dir },
+    }
+}
+
+/// The verify command through the user's shell, as the teardown runs.
+pub fn verify_argv(command: &str) -> Vec<String> {
+    project::shell_argv(
+        project::platform(),
+        std::env::var("SHELL").ok().as_deref(),
+        project::has_pwsh(),
+        command,
+    )
 }
 
 #[cfg(test)]
