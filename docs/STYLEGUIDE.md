@@ -54,7 +54,7 @@ Binding for every UI change. Read the base guide named above first (installed by
 
 - Toast (`SpaceActions.notify` and `fail`): a result the user did not watch, or why a write failed.
 - Inline: a lasting state (disconnected, read-only).
-- Agent events (waiting, done, failed): the notification center only, never a toast.
+- Agent events (waiting, done, failed): the notification center and, while the window is not focused, system notifications, never a toast.
 
 ## Enforcement
 
