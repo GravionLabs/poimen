@@ -119,7 +119,7 @@ fn log(path: &Path, state_dir: &Path, home: Option<&Path>) -> Value {
     }
 }
 
-/// The bundle for `inputs`; `state_file` is the `server.json` to describe, `hosts` the directory
+/// The bundle for `inputs` (its panic lines with the directories hidden); `state_file` is the `server.json` to describe, `hosts` the directory
 /// of the host logs.
 pub fn build(inputs: &Inputs, state_file: &Path, hosts: &Path, home: Option<&Path>) -> Value {
     let dir = state_file.parent().unwrap_or_else(|| Path::new("."));
@@ -145,15 +145,21 @@ pub fn build(inputs: &Inputs, state_file: &Path, hosts: &Path, home: Option<&Pat
             Some((id, log(p, dir, home)))
         })
         .collect();
+    // Hidden before the report is JSON, where the separators of a Windows path are escaped.
+    let mut inputs = inputs.clone();
+    for line in &mut inputs.panics {
+        *line = scrub(line, dir, home);
+    }
     json!({
         "bundle": 1,
         "report": serde_json::from_str::<Value>(&scrub(
-            &report(inputs, false).to_json().to_string(),
+            &report(&inputs, false).to_json().to_string(),
             dir,
             home,
         ))
         .unwrap_or(Value::Null),
         "state": state,
+        "panics": inputs.panics,
         "logs": {
             "server.log": log(&dir.join("server.log"), dir, home),
             "hooks.log": log(&dir.join("hooks.log"), dir, home),

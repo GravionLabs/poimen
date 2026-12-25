@@ -218,10 +218,10 @@ poimen machines [--json]
 poimen doctor [--json] [--bundle <file>]
 ```
 
-Checks the setup, one line per check, `ok`, `warning` or `error`: the console, the server (answers, version, protocol, outdated or incompatible), the `poimen-pty-host` next to it, `server.json` (parses, counts, an interrupted save or a damaged copy), the agent CLIs `claude`, `copilot`, `gemini`, `codex` and `opencode` with their hooks and MCP entry, `gh` and `git`, and the [sandbox dependencies](#sandbox-dependencies). It works without a running server and fixes nothing itself (hooks: [Agent hooks from a shell](#agent-hooks-from-a-shell)).
+Checks the setup, one line per check, `ok`, `warning` or `error`: the console, the server (answers, version, protocol, outdated or incompatible), the `poimen-pty-host` next to it, `server.json` (parses, counts, an interrupted save or a damaged copy), the newest panic of the server or of a `poimen-pty-host` in their [logs](/guide/faq#where-are-the-logs) (a `warning` with its time, for as long as the log holds it), the agent CLIs `claude`, `copilot`, `gemini`, `codex` and `opencode` with their hooks and MCP entry, `gh` and `git`, and the [sandbox dependencies](#sandbox-dependencies). It works without a running server and fixes nothing itself (hooks: [Agent hooks from a shell](#agent-hooks-from-a-shell)).
 
 - `--json` prints one JSON document (`checks[]` with `id`, `status`, `detail`).
-- `--bundle <file>` also writes a local JSON file for a bug report: the report, the shape of `server.json` (ids and counts, no names, directories, commands or messages) and the last 200 KiB of the server, hook and host logs. The file is private, never overwrites an existing one and is never uploaded. Read it before you send it.
+- `--bundle <file>` also writes a local JSON file for a bug report: the report, the shape of `server.json` (ids and counts, no names, directories, commands or messages), the newest panic lines (up to 20) and the last 200 KiB of the server, hook and host logs. The file is private, never overwrites an existing one and is never uploaded. Read it before you send it.
 
 Exit code 0 when no check is an error, else 1.
 
