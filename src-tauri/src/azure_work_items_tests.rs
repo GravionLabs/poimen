@@ -66,12 +66,14 @@ fn answers(
     }
 }
 
-fn repo(project: &str, name: &str) -> AzureRepo {
-    AzureRepo {
+/// A known repository with its root, `/src/<name>`.
+fn repo(project: &str, name: &str) -> (String, AzureRepo) {
+    let repo = AzureRepo {
         organization: "acme".into(),
         project: project.into(),
         name: name.into(),
-    }
+    };
+    (format!("/src/{name}"), repo)
 }
 
 fn one() -> Vec<Project> {
@@ -96,6 +98,9 @@ fn a_project_counts_once_with_all_its_repositories() {
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].repos, ["acme/Web/site", "acme/Web/api"]);
     assert_eq!(found[1].name, "Ops");
+    // Parallel to `repos`; a second clone of a repository adds nothing.
+    assert_eq!(found[0].roots, ["/src/site", "/src/api"]);
+    assert_eq!(found[1].roots, ["/src/infra"]);
 }
 
 #[test]
@@ -207,5 +212,9 @@ fn every_project_names_the_address_of_its_items_whatever_its_status() {
         assert_eq!(result.projects[0].item_url, url);
         let wire = serde_json::to_value(&result).unwrap();
         assert_eq!(wire["projects"][0]["itemUrl"], url);
+        assert_eq!(
+            wire["projects"][0]["roots"],
+            serde_json::json!(["/src/site"])
+        );
     }
 }

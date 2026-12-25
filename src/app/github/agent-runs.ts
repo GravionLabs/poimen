@@ -2,13 +2,15 @@ import { Injectable, Injector, computed, inject, signal } from "@angular/core";
 import { EditorTabs } from "../core/editor-tabs";
 import type { AgentStatus } from "../core/snapshot";
 import { AzurePulls } from "./azure-pulls";
+import { AzureWorkItems } from "./azure-work-items";
 import { GithubIssues } from "./issues";
 import { GithubPulls } from "./pulls";
 
-/** An agent action started for issues or pull requests of one repository, in one pane. */
+/** An agent action started for issues or pull requests of one repository (or work items of one
+ * Azure DevOps project), in one pane. */
 export interface AgentRun {
   paneId: string;
-  /** `owner/name`; `organization/project/name` on Azure DevOps. */
+  /** `owner/name`; on Azure DevOps `organization/project/name`, for a work item `organization/project`. */
   repo: string;
   numbers: number[];
   actionId: string;
@@ -55,8 +57,8 @@ export function advance(
 /**
  * The agent runs of the GitHub tab: `paneId` to repository, numbers and action, recorded when an
  * action starts an agent. In memory only (it survives the GitHub tab, not an app restart). A badge
- * never outlives its pane; when a run ends, the pull requests (GitHub and Azure DevOps) and the
- * issues are read again once.
+ * never outlives its pane; when a run ends, the pull requests (GitHub and Azure DevOps), the
+ * issues and the work items are read again once.
  */
 @Injectable({ providedIn: "root" })
 export class AgentRuns {
@@ -102,8 +104,9 @@ export class AgentRuns {
     if (finished.length > 0) {
       void this.pulls.load();
       void this.issues.load();
-      // Looked up on use, as in `focus`: following the runs needs no Azure DevOps list.
+      // Looked up on use, as in `focus`: following the runs needs no Azure DevOps lists.
       void this.injector.get(AzurePulls).load();
+      void this.injector.get(AzureWorkItems).load();
     }
   }
 

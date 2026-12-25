@@ -390,6 +390,27 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     });
   });
 
+  it("loads the actions and task worktrees of the work item roots", async () => {
+    tauri.answer("azure_work_items", () => ({
+      projects: [
+        {
+          project: "acme/Ops",
+          repos: ["acme/Ops/infra"],
+          roots: ["/src/infra"],
+          itemUrl: "",
+          status: "ok",
+          items: [],
+          truncated: false,
+        },
+      ],
+    }));
+    await render({ viewer: null, repos: [] }, NO_GITHUB);
+    await vi.waitFor(() => {
+      expect(tauri.calls("get_agent_actions")).toEqual([{ root: "/src/infra" }]);
+      expect(tauri.calls("worktree_branches")).toEqual([{ dir: "/src/infra" }]);
+    });
+  });
+
   describe("check out", () => {
     const WT = { path: "/src/site-pr41", branch: "feat/a" };
     const ONE: AzurePullsResult = {
