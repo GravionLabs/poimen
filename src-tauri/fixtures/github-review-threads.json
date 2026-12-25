@@ -1,0 +1,218 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "number": 7,
+        "state": "OPEN",
+        "isCrossRepository": false,
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": [
+            {
+              "id": "T1",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "lib/list.ts",
+              "line": 12,
+              "startLine": 12,
+              "originalLine": 12,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "octocat"
+                    },
+                    "body": "Sort before the cut.",
+                    "createdAt": "2026-12-20T10:01:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r1",
+                    "isMinimized": false
+                  },
+                  {
+                    "author": null,
+                    "body": "Agreed.",
+                    "createdAt": "2026-12-20T10:02:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r2",
+                    "isMinimized": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T2",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "lib/list.ts",
+              "line": 22,
+              "startLine": 20,
+              "originalLine": 22,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "copilot-pull-request-reviewer"
+                    },
+                    "body": "A range.",
+                    "createdAt": "2026-12-20T10:03:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r3",
+                    "isMinimized": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T3",
+              "isResolved": false,
+              "isOutdated": true,
+              "path": "lib/list.ts",
+              "line": null,
+              "startLine": null,
+              "originalLine": 40,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "octocat"
+                    },
+                    "body": "Old code.",
+                    "createdAt": "2026-12-20T10:04:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r4",
+                    "isMinimized": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T4",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "lib/list.ts",
+              "line": 7,
+              "startLine": null,
+              "originalLine": 7,
+              "diffSide": "LEFT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "octocat"
+                    },
+                    "body": "Why removed?",
+                    "createdAt": "2026-12-20T10:05:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r5",
+                    "isMinimized": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T5",
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "lib/list.ts",
+              "line": 12,
+              "startLine": 12,
+              "originalLine": 12,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "octocat"
+                    },
+                    "body": "Done.",
+                    "createdAt": "2026-12-20T10:06:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r6",
+                    "isMinimized": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T6",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "lib/list.ts",
+              "line": 12,
+              "startLine": 12,
+              "originalLine": 12,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "spammer"
+                    },
+                    "body": "Spam.",
+                    "createdAt": "2026-12-20T10:07:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r7",
+                    "isMinimized": true
+                  },
+                  {
+                    "author": {
+                      "login": "octocat"
+                    },
+                    "body": "Still open.",
+                    "createdAt": "2026-12-20T10:08:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r8",
+                    "isMinimized": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T7",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "lib/list.ts",
+              "line": 12,
+              "startLine": 12,
+              "originalLine": 12,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "spammer"
+                    },
+                    "body": "Spam.",
+                    "createdAt": "2026-12-20T10:09:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r9",
+                    "isMinimized": true
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T8",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "../outside.txt",
+              "line": 12,
+              "startLine": 12,
+              "originalLine": 12,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "login": "octocat"
+                    },
+                    "body": "Outside.",
+                    "createdAt": "2026-12-20T10:00:00Z",
+                    "url": "https://github.com/o/n/pull/7#discussion_r0",
+                    "isMinimized": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

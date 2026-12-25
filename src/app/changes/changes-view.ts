@@ -61,6 +61,8 @@ import { ConflictResolve } from "./conflict-resolve";
 import { LineComments } from "./line-comments";
 import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
+import { ReviewThreads } from "./review-threads";
+import { ReviewThreadsPanel } from "./review-threads-panel";
 import { LoadingRows } from "../ui/loading/loading-rows";
 
 const SCOPE_LABEL: Record<ChangesScope, string> = {
@@ -81,6 +83,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     CombinedDiff,
     CommentsPanel,
     FindingsPanel,
+    ReviewThreadsPanel,
     ImageDiff,
     HxButton,
     HxTooltip,
@@ -93,7 +96,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     HxInput,
     HxMessage,
   ],
-  providers: [Changes, LineComments, ConflictResolve, Findings, CreatePullRequest],
+  providers: [Changes, LineComments, ConflictResolve, Findings, CreatePullRequest, ReviewThreads],
   templateUrl: "./changes-view.html",
   styles: `
     :host {
@@ -330,6 +333,7 @@ export class ChangesView {
   protected readonly resolver = inject(ConflictResolve);
   protected readonly findings = inject(Findings);
   protected readonly pullRequest = inject(CreatePullRequest);
+  protected readonly threads = inject(ReviewThreads);
   private readonly ui = inject(UiState);
   private readonly externalEditor = inject(ExternalEditor);
   private readonly tabs = inject(EditorTabs);
@@ -441,6 +445,18 @@ export class ChangesView {
     // The branch may have been pushed or got a pull request: read the state with every list.
     effect(() => {
       if (this.changes.list()) untracked(() => void this.pullRequest.load());
+    });
+    // Another directory never keeps the threads of the one before.
+    effect(() => {
+      const dir = this.path();
+      untracked(() => void this.threads.refresh(dir, null));
+    });
+    // Every read of the pull request state reads its review threads once; never on a timer. The
+    // directory is untracked: until the next read the state is still that of the one before.
+    effect(() => {
+      const state = this.pullRequest.state();
+      const number = state?.provider === "azure-devops" ? null : (state?.existing?.number ?? null);
+      untracked(() => void this.threads.refresh(this.path(), number));
     });
     if (typeof ResizeObserver !== "undefined") {
       const observer = new ResizeObserver((entries) => {

@@ -63,6 +63,7 @@ mod remote_source;
 mod remote_transcripts;
 mod repo_groups;
 mod repo_roots_commands;
+mod review_threads;
 mod sandbox_install;
 mod sandbox_sources;
 mod schedules;

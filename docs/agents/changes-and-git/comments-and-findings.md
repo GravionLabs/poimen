@@ -20,6 +20,12 @@ Read before you touch line comments, review findings, sending to an agent or the
 - Findings are stale when their `sha` is not a prefix of `HEAD`.
 - Finding lines are never rewritten in storage; they follow edits and reads in the editor only.
 
+## Review threads
+
+- The text of a thread is another person's, so it is shown as plain text and never rendered.
+- A failed read never fails the diff.
+- The path of a thread comes from GitHub: it is shown, never used to read a file.
+
 ## Remote links
 
 - "Copy remote URL" points at the pushed commit of `@{upstream}` (a rename is followed) without a fetch.
