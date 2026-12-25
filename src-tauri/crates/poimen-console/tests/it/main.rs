@@ -48,6 +48,7 @@ mod mcp_status_matrix;
 mod mcp_stop;
 mod mcp_task_repos;
 mod mcp_tasks;
+mod mcp_verify;
 mod mcp_wait_any;
 mod mcp_worktree_rule;
 mod mcp_write;

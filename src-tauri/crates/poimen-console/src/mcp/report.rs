@@ -7,6 +7,7 @@ use std::path::Path;
 
 use poimen_client::protocol::Terminal;
 use poimen_client::protocol::report::{TerminalReportDone, TerminalReportRead};
+use poimen_client::protocol::verify::Verify;
 use poimen_client::{Client, ClientError};
 use poimen_core::agent_events::{self, RepoRef};
 use poimen_protocol::files::{now_secs, utc};
@@ -117,7 +118,9 @@ pub(super) fn report_done(client: &Client, env: &Env, args: &Value) -> Result<Va
 
 /// The answer of a wait with the stored report of the terminal when it is on the dispatch the
 /// answer names (`wait_agent`), else on the terminal's latest: a report on an earlier prompt is
-/// not the result of this one.
+/// not the result of this one. `verify` comes with it when the terminal's verify checks that
+/// dispatch; while its result is open the report stays unread, so the server still types the line
+/// with the result.
 pub(super) fn with_report(client: &Client, answer: Value) -> Value {
     let mut answer = answer;
     let Some(id) = answer
@@ -131,19 +134,36 @@ pub(super) fn with_report(client: &Client, answer: Value) -> Value {
     let waited = answer
         .get("dispatch")
         .map(|d| d.as_str().map(str::to_owned));
-    let report = client
+    let found = client
         .list_terminals(None)
         .ok()
         .and_then(|ts| ts.into_iter().find(|t| t.id == id))
         .and_then(|t| {
             let dispatch = waited.unwrap_or(t.dispatch);
-            t.report.filter(|r| r.dispatch == dispatch)
+            let report = t.report.filter(|r| r.dispatch == dispatch)?;
+            let verify = t.verify.filter(|v| v.dispatch == report.dispatch);
+            Some((report, verify))
         });
-    if let (Some(report), Some(o)) = (report, answer.as_object_mut()) {
-        mark_read(client, id, report.dispatch.as_deref());
+    if let (Some((report, verify)), Some(o)) = (found, answer.as_object_mut()) {
+        if !verify.as_ref().is_some_and(Verify::pending) {
+            mark_read(client, id, report.dispatch.as_deref());
+        }
         o.insert("report".into(), json!(report));
+        if let Some(verify) = verify {
+            o.insert("verify".into(), verify_json(&verify));
+        }
     }
     answer
+}
+
+fn verify_json(verify: &Verify) -> Value {
+    let mut v = json!({
+        "status": verify.status, "tail": verify.tail, "command": verify.command,
+    });
+    if let Some(code) = verify.exit_code {
+        v["exit_code"] = json!(code);
+    }
+    v
 }
 
 /// Tells the server that the report of the terminal was read, so its line is never typed (#1574).
