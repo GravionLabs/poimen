@@ -104,6 +104,7 @@ impl Follow {
         match &mut self {
             Follow::Claude(t) => t.set_main_entries(on),
             Follow::Copilot(t) => t.set_main_entries(on),
+            Follow::Codex(t) => t.set_main_entries(on),
         }
         self
     }
