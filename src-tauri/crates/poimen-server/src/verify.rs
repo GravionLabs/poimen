@@ -1,5 +1,6 @@
-//! The verify of a report: a `succeeded` report starts the project's trusted `verify` in a
-//! terminal of its own, in a tab at the end of the reporting terminal's space. Its state is
+//! The verify of a report: a `succeeded` report, or the request `terminal.verify`, starts the
+//! project's trusted `verify` in a terminal of its own, in a tab at the end of the reporting
+//! terminal's space. Its state is
 //! `Terminal.verify` of the reporting terminal and every change is `terminal.verify_changed`.
 //! The exit of the verify terminal ([`Shared::verify_ended`]) or the sweep
 //! ([`Shared::verify_sweep`]: timeout, lost terminal) ends it.
@@ -17,14 +18,18 @@ use poimen_core::project_verify::{
 };
 use poimen_core::sandbox_roots;
 use poimen_protocol::report::AgentReport;
-use poimen_protocol::verify::{Verify, VerifyStatus};
-use poimen_protocol::{AgentStatus, Event, Terminal, TerminalCreate, TerminalStatus};
+use poimen_protocol::verify::{TerminalVerify, Verify, VerifyStart, VerifyStarted, VerifyStatus};
+use poimen_protocol::{AgentStatus, ErrorCode, Event, Terminal, TerminalCreate, TerminalStatus};
+use serde_json::json;
 
 use crate::agent_prompt::{check_text, draft, is_format, refusal};
 use crate::pty::PtyWriter;
 use crate::tab_ops::{drop_terminal, publish_all};
 use crate::terminal_start::Starting;
-use crate::{Inner, Server, Shared, TerminalEntry, input, lock, now_millis, start_terminal};
+use crate::{
+    ApiResult, Inner, Server, Shared, TerminalEntry, input, lock, now_millis, start_terminal,
+    terminal_mut,
+};
 
 const NAME: &str = "verify";
 const TAIL_LINES: usize = 20;
@@ -40,10 +45,17 @@ const RETURN_START_MS: u64 = 60_000;
 #[derive(Default)]
 pub(crate) struct VerifyOrphans(Mutex<Vec<(String, u64)>>);
 
-/// What to run for a report.
+/// What to run for a report or a request.
 pub(super) struct Planned {
     command: VerifyCommand,
     dir: PathBuf,
+}
+
+/// What a verify is started for.
+pub(super) enum Origin<'a> {
+    Report(&'a AgentReport),
+    /// `terminal.verify`, with the dispatch of the report it checks, if any.
+    Demand(Option<String>),
 }
 
 /// A verify that is stored as `running` and whose terminal is to be started.
@@ -185,20 +197,23 @@ fn close(shared: &Shared, inner: &mut Inner, terminal_id: &str) {
 }
 
 impl Shared {
-    /// What a `succeeded` report of the terminal runs, if anything. Asks git, so without `inner`.
-    pub(super) fn plan_verify(&self, terminal_id: &str) -> Option<Planned> {
-        let home = self.home.as_deref()?;
+    /// What a verify of the terminal runs, or why nothing does. Asks git, so without `inner`.
+    pub(super) fn plan_verify(&self, terminal_id: &str) -> Result<Planned, VerifyStart> {
+        let home = self.home.as_deref().ok_or(VerifyStart::None)?;
         let cwd = lock(&self.inner)
             .terminals
             .iter()
             .find(|t| t.info.id == terminal_id)
             .map(|t| t.info.cwd.clone())
-            .filter(|cwd| !cwd.is_empty())?;
+            .filter(|cwd| !cwd.is_empty())
+            .ok_or(VerifyStart::None)?;
         let run =
             sandbox_roots::with_dir(&self.sandbox_dir(), || verify_run(home, Path::new(&cwd)));
         match run {
-            VerifyRun::Run { command, dir } => Some(Planned { command, dir }),
-            VerifyRun::None | VerifyRun::Untrusted | VerifyRun::Sandboxed => None,
+            VerifyRun::Run { command, dir } => Ok(Planned { command, dir }),
+            VerifyRun::None => Err(VerifyStart::None),
+            VerifyRun::Untrusted => Err(VerifyStart::Untrusted),
+            VerifyRun::Sandboxed => Err(VerifyStart::Sandboxed),
         }
     }
 
@@ -208,19 +223,24 @@ impl Shared {
         inner: &mut Inner,
         reporter: &str,
         planned: Planned,
-        report: &AgentReport,
+        origin: Origin<'_>,
     ) -> Option<Pending> {
         let starting = self.starting(inner, &start_key(reporter)).ok();
         let entry = inner.terminals.iter_mut().find(|t| t.info.id == reporter)?;
         let Planned { command, dir } = planned;
-        let returned = entry
-            .info
-            .verify
-            .as_ref()
-            .filter(|v| v.status == VerifyStatus::Returned && v.dispatch == report.dispatch);
-        let (send_back, returns) = match returned {
-            Some(v) => (v.send_back, v.returns),
-            None => (command.policy == VerifyPolicy::Return, 0),
+        let returned = entry.info.verify.as_ref();
+        let returned = returned.filter(|v| v.status == VerifyStatus::Returned);
+        let (dispatch, send_back, returns, on_demand) = match origin {
+            Origin::Report(report) => {
+                // A second report on the dispatch of a returned verify keeps its count.
+                let (send_back, returns) = match returned.filter(|v| v.dispatch == report.dispatch)
+                {
+                    Some(v) => (v.send_back, v.returns),
+                    None => (command.policy == VerifyPolicy::Return, 0),
+                };
+                (report.dispatch.clone(), send_back, returns, false)
+            }
+            Origin::Demand(dispatch) => (dispatch, false, 0, true),
         };
         let verify = Verify {
             status: VerifyStatus::Running,
@@ -231,11 +251,11 @@ impl Shared {
             started_at: now_millis(),
             ended_at: None,
             timeout_ms: u64::from(command.timeout_minutes) * 60_000,
-            dispatch: report.dispatch.clone(),
+            dispatch,
             send_back,
             returns,
             return_sent_at: None,
-            on_demand: false,
+            on_demand,
         };
         let pending = Pending {
             reporter: reporter.to_owned(),
@@ -269,11 +289,13 @@ impl Shared {
         }
     }
 
-    /// Starts the verify terminal; a start that fails ends the verify as `failed`.
-    pub(super) fn start_verify(self: &Arc<Self>, pending: Pending) {
+    /// Starts the verify terminal and answers its id; a start that fails ends the verify as
+    /// `failed`. The error says why nothing started.
+    pub(super) fn start_verify(self: &Arc<Self>, pending: Pending) -> Result<String, String> {
+        const NOT_STARTED: &str = "the verify was not started";
         let inner = lock(&self.inner);
         if pending.starting.is_none() || !pending.waits(&inner) {
-            return;
+            return Err(NOT_STARTED.into());
         }
         let create = TerminalCreate {
             space_id: pending.space_id.clone(),
@@ -292,7 +314,7 @@ impl Shared {
         });
         let failed = match started {
             Ok((mut inner, terminal)) => match self.place_verify(&mut inner, &pending, &terminal) {
-                Ok(()) => return,
+                Ok(()) => return Ok(terminal.id),
                 Err((_, e)) => {
                     drop_terminal(self, &mut inner, &terminal.id);
                     self.fail_start(&mut inner, &pending, &e)
@@ -300,10 +322,15 @@ impl Shared {
             },
             Err((_, e)) => self.fail_start(&mut lock(&self.inner), &pending, &e),
         };
-        if let Some(e) = failed {
-            let reporter = &pending.reporter;
-            self.log("verify", &format!("terminal {reporter}: not started: {e}"));
-        }
+        let Some(e) = failed else {
+            return Err(NOT_STARTED.into());
+        };
+        let reporter = &pending.reporter;
+        self.log("verify", &format!("terminal {reporter}: not started: {e}"));
+        Err(format!(
+            "{NOT_STARTED}: {}",
+            clean(&e.replace(['\r', '\n'], " "))
+        ))
     }
 
     /// The tab of the started verify terminal, and its id in the reporter's verify.
@@ -546,6 +573,43 @@ impl Shared {
             changed = true;
         }
         (changed, typing)
+    }
+}
+
+/// `terminal.verify`: the verify of the terminal's project now, as a report starts it. It never
+/// goes back to the agent.
+pub(super) fn terminal_verify(shared: &Arc<Shared>, p: TerminalVerify) -> ApiResult {
+    let answer = |state, terminal| Ok(json!(VerifyStarted { state, terminal }));
+    terminal_mut(&mut lock(&shared.inner), &p.terminal_id)?;
+    // Decided before the lock: it asks git.
+    let planned = match shared.plan_verify(&p.terminal_id) {
+        Ok(planned) => planned,
+        Err(state) => return answer(state, None),
+    };
+    let pending = {
+        let mut inner = lock(&shared.inner);
+        let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+        // Under the same hold as the store: of two requests at once only one starts.
+        if entry.info.verify.as_ref().is_some_and(Verify::pending) {
+            return answer(VerifyStart::Running, None);
+        }
+        let latest = entry.info.dispatch.clone();
+        let report = entry.info.report.as_ref();
+        let dispatch = report
+            .filter(|r| r.dispatch == latest)
+            .and_then(|r| r.dispatch.clone());
+        let origin = Origin::Demand(dispatch);
+        let pending = shared.begin_verify(&mut inner, &p.terminal_id, planned, origin);
+        shared.persist(&inner);
+        pending
+    };
+    let started = match pending {
+        Some(pending) => shared.start_verify(pending),
+        None => Err("the verify was not started".into()),
+    };
+    match started {
+        Ok(terminal) => answer(VerifyStart::Started, Some(terminal)),
+        Err(e) => Err((ErrorCode::Internal, e)),
     }
 }
 

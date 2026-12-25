@@ -89,6 +89,7 @@ fn a_device_is_refused_input_attach_starts_and_unknown_methods() {
         ),
         ("terminal.create", json!({ "space_id": space.id })),
         ("terminal.close", json!({ "terminal_id": id })),
+        ("terminal.verify", json!({ "terminal_id": id })),
         ("space.create", json!({ "name": "x", "cwd": env.work() })),
         (
             "agent.confirm_answer",

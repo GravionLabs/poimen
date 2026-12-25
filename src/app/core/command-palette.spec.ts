@@ -320,6 +320,13 @@ describe("CommandPalette", () => {
     });
   });
 
+  it("offers Project: Verify", () => {
+    palette.open();
+    expect(palette.items().find((i) => i.command === "projectVerify")).toMatchObject({
+      title: "Project: Verify",
+    });
+  });
+
   it("offers the sort commands, and Move Space only in manual mode", async () => {
     palette.open();
     expect(palette.items().map((i) => i.command)).toEqual(

@@ -17,6 +17,7 @@ fn what_acts_for_the_user_is_refused() {
         "agent.answer",
         "limits.release",
         "terminal.set_account",
+        "terminal.verify",
         "space.apply_layout",
         "tab.split",
         "tab.create",

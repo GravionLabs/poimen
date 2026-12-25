@@ -233,3 +233,28 @@ fn a_worker_session_parses_with_and_without_cwd() {
         serde_json::from_str(r#"{"handle":"t1","harness":"copilot","id":"c-1"}"#).unwrap();
     assert_eq!(s.cwd, "");
 }
+
+#[test]
+fn a_verify_on_demand_has_these_shapes() {
+    use poimen_protocol::verify::{TerminalVerify, VerifyStart, VerifyStarted};
+    let p: TerminalVerify = serde_json::from_str(r#"{"terminal_id":"t1"}"#).unwrap();
+    assert_eq!(p.terminal_id, "t1");
+    for (state, name) in [
+        (VerifyStart::Started, "started"),
+        (VerifyStart::None, "none"),
+        (VerifyStart::Untrusted, "untrusted"),
+        (VerifyStart::Sandboxed, "sandboxed"),
+        (VerifyStart::Running, "running"),
+    ] {
+        let answer: VerifyStarted =
+            serde_json::from_value(serde_json::json!({ "state": name })).unwrap();
+        assert_eq!((answer.state, answer.terminal.as_deref()), (state, None));
+        assert_eq!(
+            serde_json::to_value(&answer).unwrap(),
+            serde_json::json!({ "state": name })
+        );
+    }
+    let started = serde_json::json!({"state": "started", "terminal": "t2"});
+    let answer: VerifyStarted = serde_json::from_value(started.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&answer).unwrap(), started);
+}

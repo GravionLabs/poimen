@@ -10,7 +10,8 @@
 //! not told. A report the starter already read (`terminal.report_read`, #1574) is `notified`: its
 //! line is never typed.
 //!
-//! A `succeeded` report also starts the project's `verify` (`verify.rs`).
+//! A `succeeded` report also starts the project's `verify` (`verify.rs`), which `terminal.verify`
+//! starts on demand.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,6 +29,7 @@ use crate::{ApiResult, Request, Shared, invalid, lock, now_millis, parsed, termi
 
 #[path = "verify.rs"]
 mod verify;
+use verify::Origin;
 pub(crate) use verify::VerifyOrphans;
 
 /// How often a waiting line is tried again.
@@ -38,13 +40,12 @@ const MAX_SUMMARY: usize = 4000;
 const MAX_FILES: usize = 100;
 const MAX_FILE: usize = 500;
 
-/// A new dispatch id for the terminal, which makes every earlier one stale. The time keeps it
-/// apart from the ids of an earlier server run, the counter from those of the same millisecond.
-/// The requests about the dispatch of a terminal and the reading of its report.
-pub(crate) const METHODS: [&str; 3] = [
+/// The requests about the dispatch of a terminal, its report and the verify of its project.
+pub(crate) const METHODS: [&str; 4] = [
     "terminal.dispatch",
     "terminal.report_read",
     "terminal.report_done",
+    "terminal.verify",
 ];
 
 /// Handles one of [`METHODS`].
@@ -52,10 +53,13 @@ pub(crate) fn dispatch(method: &str, shared: &Arc<Shared>, request: &Request) ->
     match method {
         "terminal.dispatch" => terminal_dispatch(shared, parsed(request)?),
         "terminal.report_done" => terminal_report_done(shared, parsed(request)?),
+        "terminal.verify" => verify::terminal_verify(shared, parsed(request)?),
         _ => terminal_report_read(shared, parsed(request)?),
     }
 }
 
+/// A new dispatch id for the terminal, which makes every earlier one stale. The time keeps it
+/// apart from the ids of an earlier server run, the counter from those of the same millisecond.
 fn terminal_dispatch(shared: &Shared, p: TerminalDispatch) -> ApiResult {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let mut inner = lock(&shared.inner);
@@ -86,7 +90,7 @@ pub(crate) fn terminal_report_done(shared: &Arc<Shared>, p: TerminalReportDone) 
     }
     // Decided before the lock: it asks git.
     let planned = (p.outcome == "succeeded")
-        .then(|| shared.plan_verify(&p.terminal_id))
+        .then(|| shared.plan_verify(&p.terminal_id).ok())
         .flatten();
     let (report, verify) = {
         let mut inner = lock(&shared.inner);
@@ -134,14 +138,17 @@ pub(crate) fn terminal_report_done(shared: &Arc<Shared>, p: TerminalReportDone) 
             shared.fail_return(&mut inner, &p.terminal_id);
         }
         // Under the same hold: no list shows this report without its verify.
-        let verify =
-            planned.and_then(|plan| shared.begin_verify(&mut inner, &p.terminal_id, plan, &report));
+        let verify = planned.and_then(|plan| {
+            let origin = Origin::Report(&report);
+            shared.begin_verify(&mut inner, &p.terminal_id, plan, origin)
+        });
         shared.persist(&inner);
         (report, verify)
     };
     shared.deliver_reports();
     if let Some(verify) = verify {
-        shared.start_verify(verify);
+        // A start that fails is stored on the verify and logged; the report stands.
+        let _ = shared.start_verify(verify);
     }
     Ok(json!(report))
 }

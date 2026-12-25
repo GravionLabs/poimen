@@ -56,6 +56,7 @@ export function tabMenuItems(single: boolean, ctx: TabMenuContext): TabBarMenuIt
     { action: "pane-split-down", label: "New pane below" },
     { action: "pane-start-agent", label: "Start agent..." },
     { action: "pane-resume-session", label: "Resume session...", appliesTo: isPane },
+    { action: "pane-verify", label: "Run verify", appliesTo: isPane },
     {
       action: "pane-mark-unread",
       label: "Mark as unread",

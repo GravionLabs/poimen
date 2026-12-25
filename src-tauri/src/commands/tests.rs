@@ -126,6 +126,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "pane_rename",
     "pane_restart",
     "pane_split",
+    "pane_verify",
     "paste_image",
     "preview_read",
     "preview_unwatch",

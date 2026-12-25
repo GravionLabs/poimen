@@ -150,6 +150,7 @@ import { TaskStarter } from "./core/task-start";
 import { NewSpaces } from "./core/new-space";
 import { SpaceCommands } from "./core/space-commands";
 import { ProjectTeardown } from "./core/project-teardown";
+import { ProjectVerify } from "./core/project-verify";
 import { ProjectEntries, type PaletteEntry } from "./core/project-entries";
 import { AgentPicker as AgentPickerView } from "./agent-picker/agent-picker";
 import { TaskCleanup } from "./core/task-cleanup";
@@ -249,6 +250,7 @@ export class App {
   protected readonly issueTasks = inject(IssueTasks);
   private readonly cleanup = inject(TaskCleanup);
   private readonly teardown = inject(ProjectTeardown);
+  private readonly verify = inject(ProjectVerify);
   private readonly projectEntries = inject(ProjectEntries);
   protected readonly agentActions = inject(AgentActions);
   protected readonly pulls = inject(GithubPulls);
@@ -581,6 +583,7 @@ export class App {
     if (id === "cleanupTasks") return this.cleanupInActiveRepo();
     if (id === "quitAndStopServer") return this.serverRestart.askQuit();
     if (id === "projectTeardown") return this.teardown.runIn(this.activeDir());
+    if (id === "projectVerify") return this.paneAction(this.activePaneId() ?? "", "verify");
     if (this.spaceCommands.run(id, this.focusedSpace())) return;
     if (id === "closeSpace") {
       const paneId = this.activePaneId();
@@ -764,14 +767,10 @@ export class App {
       this.paneActions.askStartAgent(paneId);
     } else if (action === "resume-session") {
       void this.sessionResume.open({ kind: "pane", paneId });
-    } else if (action === "rename") {
-      this.paneActions.askRename(paneId);
-    } else if (action === "save-layout") {
-      this.paneActions.askSaveLayout(paneId);
-    } else if (action === "restart") {
-      this.paneActions.askRestart(paneId);
-    } else if (action === "close") {
-      this.paneActions.askClose(paneId);
+    } else if (action === "verify") {
+      void this.verify.run(paneId).then((pane) => pane && this.open(pane, true));
+    } else {
+      this.paneActions.ask(paneId, action);
     }
   }
 

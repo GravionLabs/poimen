@@ -53,3 +53,25 @@ describe("Open as chat in the tab menu (#1845)", () => {
     expect(paneAction).not.toHaveBeenCalled();
   });
 });
+
+describe("Run verify in the tab menu (#2603)", () => {
+  const items = tabMenuItems(false, {
+    shortcut: () => "",
+    pane: () => undefined,
+    unread: () => new Set(),
+  });
+  const offered = (tab: string) =>
+    itemsForTab(items, tab).filter((i) => i.action === "pane-verify");
+
+  it("is offered for a pane only", () => {
+    expect(offered("t1")).toMatchObject([{ label: "Run verify" }]);
+    expect(offered(chatTab("t1"))).toEqual([]);
+  });
+
+  it("is passed to the pane action of that pane", () => {
+    const editor = { split: vi.fn(), close: vi.fn(), openFlow: vi.fn(), openPinned: vi.fn() };
+    const paneAction = vi.fn();
+    runTabMenu(editor, "t1", "pane-verify", paneAction);
+    expect(paneAction).toHaveBeenCalledWith("t1", "verify");
+  });
+});
