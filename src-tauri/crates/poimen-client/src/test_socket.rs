@@ -30,11 +30,12 @@ mod tests {
 
     use super::*;
 
-    /// A directory below `/tmp`, so short, whose name has `len` bytes in all.
+    /// A directory below `/tmp`, so short, whose resolved path has `len` bytes in all.
     fn dir_of(len: usize) -> (tempfile::TempDir, PathBuf) {
+        // Resolved: `/tmp` is a link on macOS.
         let base = tempfile::Builder::new()
             .prefix("tt-")
-            .tempdir_in("/tmp")
+            .tempdir_in(Path::new("/tmp").canonicalize().unwrap())
             .unwrap();
         let rest = len - base.path().as_os_str().len() - 1;
         let dir = base.path().join("d".repeat(rest));
