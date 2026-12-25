@@ -8,7 +8,6 @@ import {
   flowTooltip,
   inputField,
 } from "./flow-graph";
-import { layoutFlow, FLOW_NODE_HEIGHT, FLOW_NODE_WIDTH } from "./flow-layout";
 import type {
   MainCall,
   SubagentInfo,
@@ -149,9 +148,6 @@ describe("buildFlowGraph", () => {
       "ta->s",
       "tb->s",
     ]);
-    const layout = layoutFlow(g);
-    expect(layout.get("ta")!.x).toBe(layout.get("tb")!.x);
-    expect(layout.get("ta")!.y).not.toBe(layout.get("tb")!.y);
   });
 
   it("keeps the arrows between sequential skills while a subagent still runs (#626)", () => {
@@ -422,40 +418,5 @@ describe("inputField", () => {
     );
     expect(inputField("{}", "skill")).toBe("");
     expect(inputField("garbage", "skill")).toBe("");
-  });
-});
-
-describe("layoutFlow", () => {
-  it("places every node left to right in call order", () => {
-    const g = buildFlowGraph([], noEntries, {
-      calls: [
-        mainCall("s1", "Skill", { started: at(1), ended: at(2) }),
-        mainCall("s2", "Skill", { started: at(5), ended: at(6) }),
-      ],
-      tools: 0,
-    });
-    const p = layoutFlow(g);
-    expect(p.size).toBe(3);
-    expect(p.get("s1")!.x).toBeGreaterThanOrEqual(p.get(MAIN_NODE_ID)!.x + FLOW_NODE_WIDTH);
-    expect(p.get("s2")!.x).toBeGreaterThan(p.get("s1")!.x);
-  });
-});
-
-describe("layoutFlow direction", () => {
-  const g = buildFlowGraph([], noEntries, {
-    calls: [mainCall("s1", "Skill", { started: at(1), ended: at(2) })],
-    tools: 0,
-  });
-
-  it("goes down the page, not across, from top to bottom", () => {
-    const p = layoutFlow(g, "TB");
-    expect(p.get("s1")!.y).toBeGreaterThanOrEqual(p.get(MAIN_NODE_ID)!.y + FLOW_NODE_HEIGHT);
-    expect(p.get("s1")!.x).toBe(p.get(MAIN_NODE_ID)!.x);
-  });
-
-  it("keeps left to right as the default", () => {
-    const p = layoutFlow(g);
-    expect(p.get("s1")!.y).toBe(p.get(MAIN_NODE_ID)!.y);
-    expect(p.get("s1")!.x).toBeGreaterThan(p.get(MAIN_NODE_ID)!.x);
   });
 });

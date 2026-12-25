@@ -6,7 +6,7 @@
   overflow: hidden;
   border-radius: 0 0 5px 5px;
   /* The @foblex/flow theme (angular.json) draws connections and markers from these tokens; the
-     rest keeps the app's look. */
+     rest keeps the app's look. `hx-flow` brings its own styles, overridden below. */
   --ff-flow-background-color: transparent;
   --ff-flow-text-color: var(--h-text-color);
   --ff-flow-font-family: var(--font-ui);
@@ -37,24 +37,59 @@
   --ff-connector-accent-color: var(--h-text-muted-color);
   --ff-connector-disabled-color: var(--h-text-muted-color);
   --ff-connector-disabled-border-color: var(--h-text-muted-color);
-  --ff-background-dot-color: color-mix(in srgb, currentColor 18%, transparent);
-  --ff-minimap-background-color: color-mix(in srgb, currentColor 6%, transparent);
-  --ff-minimap-border-color: var(--h-content-border-color);
-  --ff-minimap-node-color: var(--h-text-muted-color);
-  --ff-minimap-view-color: color-mix(in srgb, var(--h-primary-color) 25%, transparent);
 }
 
 .flow {
   position: absolute;
   inset: 0;
+  height: auto;
+  background-image: radial-gradient(
+    color-mix(in srgb, currentColor 18%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
 }
 
-.minimap {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  width: 140px;
-  height: 80px;
+/* The box of a node is drawn here (`.node`): the one of `hx-flow` only holds it, without its state
+   colors and badge. Its toolbar and the ends of its lines are not shown. */
+:host ::ng-deep hx-flow f-flow {
+  font-size: var(--h-font-size-xs);
+  line-height: normal;
+}
+
+:host ::ng-deep hx-flow .hx-flow-node {
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+
+:host ::ng-deep hx-flow .hx-flow-node:has(.link) {
+  cursor: pointer;
+}
+
+:host ::ng-deep hx-flow .hx-flow-node:has(.link):focus-visible {
+  outline: none;
+}
+
+:host ::ng-deep hx-flow .hx-flow-node:focus-visible .node.link {
+  border-color: var(--h-primary-color);
+}
+
+:host ::ng-deep hx-flow .hx-flow-content {
+  padding: 0;
+  overflow: visible;
+}
+
+:host ::ng-deep hx-flow .hx-flow-badge,
+:host ::ng-deep hx-flow .hx-flow-tools {
+  display: none;
+}
+
+:host ::ng-deep hx-flow .hx-flow-end {
+  opacity: 0;
 }
 
 /* Floating toolbar, as in Ariadne's editor: icon buttons in a pill; more actions (export, ...) go
@@ -92,6 +127,8 @@
 
 .node {
   position: relative;
+  width: 100%;
+  height: 100%;
   text-align: left;
   box-sizing: border-box;
   padding: calc(var(--h-space-1) * 1.5) calc(var(--h-space-1) * 2.5);
@@ -108,10 +145,8 @@
   cursor: pointer;
 }
 
-.node.link:hover,
-.node.link:focus-visible {
+.node.link:hover {
   border-color: var(--h-primary-color);
-  outline: none;
 }
 
 .node.main {
@@ -182,8 +217,7 @@
   min-width: 0;
 }
 
-/* The anchors of the edges: as small as still placeable and muted like the edges, in every state
-   of the theme (connected, disabled, hover). */
+/* Where the edges meet a node: small and muted like the edges. */
 .dot {
   position: absolute;
   top: 50%;

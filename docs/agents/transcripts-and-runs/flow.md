@@ -18,3 +18,7 @@ Read before you touch the Flow tab of the bottom panel or a Flow editor tab, its
 - A worker node can be expanded only for `claude` or `copilot`, on a run of this computer, when a session with the worker's `handle` was recorded.
 - Each expanded worker has its own child injector, so its watch ends on collapse, when the worker leaves the shown run and when the view closes.
   Nothing is stored: a reopened view starts collapsed.
+- `hx-flow` (`@gravionlabs/helix-flow`) fits again whenever a node is added or removed, which would drop the person's zoom and position.
+  It has no input for that or for the zoom limits, so `src/app/bottom-panel/flow-keep-view.ts` replaces members of the instance.
+  A package update can rename them without a type error: `flow-view.spec.ts` is what notices.
+- The style overrides in `flow-view.css` are flat on purpose: Angular does not scope CSS nested under `::ng-deep`, and the rules then do nothing.

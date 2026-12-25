@@ -1,24 +1,26 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   EnvironmentInjector,
   inject,
+  Injector,
   Input,
   output,
   signal,
   untracked,
-  viewChild,
+  ViewChild,
   effect,
 } from "@angular/core";
 import {
-  EFConnectableSide,
-  FCanvasComponent,
-  FFlowModule,
-  FZoomDirective,
-  provideFFlow,
-} from "@foblex/flow";
+  HxFlow,
+  HxFlowNodeTemplate,
+  type HxFlowConnection,
+  type HxFlowNode,
+  type HxFlowState,
+} from "@gravionlabs/helix-flow";
 import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
 import { flowAgentName } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
@@ -43,13 +45,48 @@ import {
 } from "../core/run-flow";
 import type { RunFlowInput } from "./run-events";
 import { TokenTotalsService } from "../core/token-totals";
-import { FLOW_NODE_HEIGHT, FLOW_NODE_WIDTH, layoutFlow } from "../core/flow-layout";
 import { Subagents, formatDuration } from "../core/transcripts";
 import { WorkerFollows } from "../core/worker-follows";
 import { Icon } from "../ui/icon/icon";
+import { FlowKeepView } from "./flow-keep-view";
 import { FlowNodeTokens } from "./flow-node-tokens";
 
-const FIT_PADDING = 24;
+/** A node of the flow as `hx-flow` takes it, with the node of the run or of the agent it draws. */
+type FlowStep = HxFlowNode &
+  ({ run: RunFlowNode; agent?: undefined } | { agent: FlowNode; run?: undefined });
+
+/** `note` is left out where the state already says it: both are read out. */
+function described(state: HxFlowState, text: string): { state: HxFlowState; note?: string } {
+  return text === state ? { state } : { state, note: text };
+}
+
+function runStep(node: RunFlowNode): FlowStep {
+  const state = node.running
+    ? "current"
+    : node.tone === "danger"
+      ? "failed"
+      : node.tone === "success"
+        ? "done"
+        : "open";
+  return {
+    id: node.id,
+    label: node.title,
+    kind: node.kind,
+    ...described(state, node.label),
+    run: node,
+  };
+}
+
+function agentStep(node: FlowNode): FlowStep {
+  const state = node.status === "running" ? "current" : node.status;
+  return {
+    id: node.id,
+    label: node.title,
+    kind: node.kind,
+    ...described(state, flowStatusText(node)),
+    agent: node,
+  };
+}
 
 /**
  * The watch of an expanded worker's transcript. `loading` until the backend first answers: it shows
@@ -58,15 +95,23 @@ const FIT_PADDING = 24;
 type WorkerState = "loading" | "ready" | "waiting" | "failed";
 
 /**
- * The Flow tab: the run of the agent as a graph (main agent, skill calls, subagents), laid out
- * automatically. The graph is rebuilt from the transcripts; the canvas keeps zoom and pan.
+ * The Flow tab: the run of the agent as a graph (main agent, skill calls, subagents), drawn and laid
+ * out by `hx-flow`. The graph is rebuilt from the transcripts; the view keeps zoom and pan.
  * For a script's run the graph is that of its events, and a worker with a session can be expanded
  * into the flow of that session (#1696).
  */
 @Component({
   selector: "app-flow-view",
-  imports: [FFlowModule, FlowNodeTokens, Icon, HxButton, HxMessage, HxTooltip],
-  providers: [provideFFlow()],
+  imports: [
+    FlowKeepView,
+    FlowNodeTokens,
+    HxFlow,
+    HxFlowNodeTemplate,
+    Icon,
+    HxButton,
+    HxMessage,
+    HxTooltip,
+  ],
   templateUrl: "./flow-view.html",
   styleUrl: "./flow-view.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -104,17 +149,9 @@ export class FlowView {
     list: [],
   });
 
-  protected readonly width = FLOW_NODE_WIDTH;
-  protected readonly height = FLOW_NODE_HEIGHT;
   protected readonly direction = this.ui.flowDirection;
-  protected readonly inSide = computed(() =>
-    this.direction() === "LR" ? EFConnectableSide.LEFT : EFConnectableSide.TOP,
-  );
-  protected readonly outSide = computed(() =>
-    this.direction() === "LR" ? EFConnectableSide.RIGHT : EFConnectableSide.BOTTOM,
-  );
-  private readonly canvas = viewChild(FCanvasComponent);
-  private readonly zoom = viewChild(FZoomDirective);
+  @ViewChild(FlowKeepView) private view?: FlowKeepView;
+  private readonly injector = inject(Injector);
 
   private readonly started = computed(() => {
     const paneId = this.subagents.paneId();
@@ -156,14 +193,6 @@ export class FlowView {
     }
     return open;
   });
-  protected readonly runNodes = computed(() => {
-    const positions = this.positions();
-    return (this.runGraph()?.nodes ?? []).map((node) => ({
-      node,
-      position: positions.get(node.id) ?? { x: 0, y: 0 },
-    }));
-  });
-
   protected readonly graph = computed(() => {
     if (this.shownRun()) {
       const open = [...this.workers().values()];
@@ -182,26 +211,16 @@ export class FlowView {
       this.started(),
     );
   });
-  protected readonly edges = computed(() => [
-    ...(this.runGraph()?.edges ?? []),
-    ...this.graph().edges,
+  protected readonly steps = computed<FlowStep[]>(() => [
+    ...(this.runGraph()?.nodes ?? []).map(runStep),
+    ...this.graph().nodes.map(agentStep),
   ]);
-  protected readonly positions = computed(() =>
-    layoutFlow(
-      {
-        nodes: [...(this.runGraph()?.nodes ?? []), ...this.graph().nodes],
-        edges: this.edges(),
-      },
-      this.direction(),
-    ),
+  protected readonly connections = computed<HxFlowConnection[]>(() =>
+    [...(this.runGraph()?.edges ?? []), ...this.graph().edges].map(({ from, to }) => ({
+      from,
+      to,
+    })),
   );
-  protected readonly nodes = computed(() => {
-    const positions = this.positions();
-    return this.graph().nodes.map((node) => ({
-      node,
-      position: positions.get(node.id) ?? { x: 0, y: 0 },
-    }));
-  });
 
   protected tooltip = flowTooltip;
   protected statusText = flowStatusText;
@@ -271,28 +290,26 @@ export class FlowView {
     else if (node.terminalId && !node.closed) this.paneChosen.emit(node.terminalId);
   }
 
-  protected onKey(event: KeyboardEvent, node: FlowNode): void {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    this.open(node);
+  /** A node was chosen by click, Enter or space; a node of a script's run opens nothing. */
+  protected choose(step: FlowStep): void {
+    if (step.agent) this.open(step.agent);
   }
 
-  protected fit(animated = true): void {
-    // Never zoom in past 100%: a lone main node would fill the panel.
-    this.canvas()?.fitToScreen({ x: FIT_PADDING, y: FIT_PADDING }, animated, true, 1);
+  protected fit(): void {
+    this.view?.fit();
   }
 
   protected toggleDirection(): void {
     this.ui.setFlowDirection(this.direction() === "LR" ? "TB" : "LR");
     // Positions change with the direction; refit once the nodes have moved.
-    setTimeout(() => this.fit(false));
+    afterNextRender(() => this.view?.fit(false), { injector: this.injector });
   }
 
   protected zoomIn(): void {
-    this.zoom()?.zoomIn();
+    this.view?.zoomIn();
   }
 
   protected zoomOut(): void {
-    this.zoom()?.zoomOut();
+    this.view?.zoomOut();
   }
 }

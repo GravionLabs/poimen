@@ -95,7 +95,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios
   The Runs tab: `src-tauri/src/deliver.rs` and `src/app/deliver/`.
   The layout resolver is `poimen_core::layout::resolve` and `space_layout::inputs`.
   The bundled color schemes with their values and licenses are in `src/app/themes/`.
-  The Flow tab builds its graph with `@foblex/flow` and `@dagrejs/dagre`, loaded on first use of the tab; it is unit tested but still needs a manual check in the running app.
+  The Flow tab draws its graph with `@gravionlabs/helix-flow` (`@foblex/flow` is its peer dependency), loaded on first use of the tab; it is unit tested but still needs a manual check in the running app.
 - **The orchestration skill.**
   This repository is the source of truth for the text of the skill `poimen mcp` serves (`src-tauri/crates/poimen-console/skills/`, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
 

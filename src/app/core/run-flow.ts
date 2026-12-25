@@ -12,8 +12,8 @@ import { MAIN_NODE_ID, type FlowGraph, type FlowNode } from "./flow-graph";
 // The run of a script as a graph (#1695): the run as root, a node per task and under each task its
 // steps in order, from the core event types only (`task.started`/`task.finished`,
 // `step.started`/`step.finished`), plus a node per worker of the deliver profile (`deliver.worker`)
-// with the agent session `deliver.session` names for it (#1696). Pure; the layout is
-// `flow-layout.ts`, the view `bottom-panel/flow-view.ts`.
+// with the agent session `deliver.session` names for it (#1696). Pure; the view and
+// its layout are `bottom-panel/flow-view.ts`.
 
 export interface RunFlowNode {
   id: string;
