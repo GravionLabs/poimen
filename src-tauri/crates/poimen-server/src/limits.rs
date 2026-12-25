@@ -6,6 +6,8 @@
 //! every account is). It is asked every 5 minutes; a 429 or a network error doubles the wait up
 //! to 30 minutes, a success resets it. A failed request keeps the last reading.
 //!
+//! Codex is asked from nobody either: see [`codex`]. It is neither paused nor signaled.
+//!
 //! The budgets of opencode's providers (#1809) are asked from nobody: see [`spend`]. A running
 //! opencode is on the provider of its last reported message (#1847); the start gate and the signal
 //! act on it, the pause does not.
@@ -20,14 +22,15 @@ use poimen_core::limit_gate::{self, StartGate};
 use poimen_core::usage::{self, Login, Window};
 use poimen_core::{accounts, copilot_quota};
 use poimen_protocol::{
-    AccountLimits, AgentStatus, CLAUDE_AGENT, COPILOT_AGENT, DEFAULT_ACCOUNT, ErrorCode, Event,
-    LimitReading, LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot, OPENCODE_AGENT,
-    Paused, Request, Terminal, TerminalReportAgent, TerminalStatus,
+    AccountLimits, AgentStatus, CLAUDE_AGENT, CODEX_AGENT, COPILOT_AGENT, DEFAULT_ACCOUNT,
+    ErrorCode, Event, LimitReading, LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot,
+    OPENCODE_AGENT, Paused, Request, Terminal, TerminalReportAgent, TerminalStatus,
 };
 
 use crate::hibernate::config_root;
 use crate::{ApiResult, Shared, lock, notify_declared, now_millis, parsed, terminal_mut};
 
+mod codex;
 mod report;
 mod signal;
 mod spend;
@@ -78,6 +81,8 @@ pub(crate) struct Limits {
     /// The windows terminals were interrupted for (#1628). Taken after `Shared::inner`.
     interrupted: Mutex<signal::Interrupted>,
     spend: spend::Spend,
+    /// The session files of Codex read so far. Taken before `Shared::inner`.
+    codex: Mutex<codex::Files>,
     /// The provider of each terminal's opencode, by terminal id. Taken after `Shared::inner`.
     providers: Mutex<Providers>,
     started: Instant,
@@ -92,6 +97,7 @@ impl Limits {
             holds: Mutex::default(),
             interrupted: Mutex::default(),
             spend: spend::Spend::load(state_file),
+            codex: Mutex::default(),
             providers: Mutex::default(),
             started: Instant::now(),
             source: RwLock::new(Arc::new(Endpoint::default())),
@@ -235,7 +241,7 @@ fn logins(shared: &Shared, running: &[Account]) -> Vec<(Account, Login)> {
     out
 }
 
-/// The account a running agent is on: Claude's by name, `default` without one; opencode's is its
+/// The account a running agent is on, for the pause and the signal: Claude's by name, `default` without one; opencode's is its
 /// `provider`, unmapped without one. A named Copilot account is not mapped, and neither is another
 /// harness.
 fn account_of(agent: &str, account: Option<&str>, provider: Option<&str>) -> Option<Account> {
@@ -289,9 +295,10 @@ impl Shared {
         snapshot
     }
 
-    /// The clock the readings of `agent` are dated by: the budgets follow the server's clock.
+    /// The clock the readings of `agent` are dated by: the budgets and the windows of Codex follow
+    /// the server's clock.
     fn reading_clock(&self, agent: &str) -> u64 {
-        if agent == OPENCODE_AGENT {
+        if agent == OPENCODE_AGENT || agent == CODEX_AGENT {
             self.clock_ms()
         } else {
             now_millis()
@@ -346,6 +353,7 @@ impl Shared {
             let result = source.read(account.0, &login, &home);
             changed |= lock(&self.limits.state).apply(&account, result, Instant::now(), read_at);
         }
+        changed |= self.codex_sweep(&home);
         if changed {
             notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
         }

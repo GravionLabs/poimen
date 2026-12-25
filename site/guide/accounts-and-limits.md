@@ -37,9 +37,11 @@ The status bar shows how much of your limits is used, for example `5h 38 % · 7d
 | `7d`, `7d Opus`, `7d Sonnet` | Claude's 7-day windows |
 | `premium` | The monthly premium requests of your Copilot plan |
 | `day budget`, `month budget` | A budget you set for opencode with `limits.budgets`, see [Settings](/guide/settings#agents) |
+| `5h`, `7d` of `Codex default` | The 5-hour and 7-day windows of your default Codex CLI login |
 
 - **Claude**: the server of this computer and of each connected machine asks for the limits of its accounts every 5 minutes, all of them while poimen is open and otherwise those with a running agent. A failed request keeps the last reading. It uses your Claude Code login (`<config directory>/.credentials.json`, else the Keychain on macOS) and asks `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses; the token goes to that endpoint only and is never stored or logged. The endpoint is not a documented public API, so an account whose use it does not report is not shown.
 - **Copilot**: poimen reads the premium requests from GitHub with the token of `gh auth token`, only on a computer that has the Copilot CLI.
+- **Codex**: poimen asks nobody and reads no credential. Codex CLI writes its limits into its session file, and the server reads them there once a Codex agent on its computer is done with a turn. The status bar says for example `Codex default 5h 42 %`. The numbers are as old as that turn, and a window goes once its reset time passed. An account that uses an API key has none. Only the default login (`~/.codex`) is read. There is no pause and no stop for Codex.
 - `usage.claude: false` hides the item. The limits are still read for the start gate and the pause.
 
 From a shell, `poimen limits` (or `--json`) prints the same readings; agents get them through the MCP tool `limit_state`.
@@ -54,13 +56,13 @@ Near a limit, poimen does not start new agents on its own and asks before you do
 | An agent, through [`start_agent`](/guide/mcp) or `prompt_agent` | Refused with the reason |
 | A scheduled run | Skipped with the reason |
 
-The thresholds are `limits.startGate`: `fiveHour` (default 80) for the 5-hour window and `sevenDay` (default 85) for the 7-day windows, Copilot's premium requests and the opencode budgets:
+The thresholds are `limits.startGate`: `fiveHour` (default 80) for the 5-hour window and `sevenDay` (default 85) for the 7-day windows, Copilot's premium requests and the opencode budgets (the 5-hour and 7-day windows of Codex count like Claude's):
 
 ```json
 "limits": { "startGate": { "fiveHour": 80, "sevenDay": 85 } }
 ```
 
-`sevenDay` also holds for the 7-day windows per model. Without a current reading (none, a failed one, or one older than 30 minutes) the start is allowed. Templates, layouts and the resume of a hibernated agent are not checked.
+`sevenDay` also holds for the 7-day windows per model. Without a current reading (none, a failed one, or one older than 30 minutes) the start is allowed; for Codex the reading is as old as the last Codex turn. Templates, layouts and the resume of a hibernated agent are not checked.
 
 ## Pause at a limit
 
@@ -76,7 +78,7 @@ From 90 % of the 5-hour window (`fiveHour`) or 95 % of a 7-day window (`sevenDay
 
 ## Stop before a limit
 
-As a last resort, `"limits": { "signal": { "enabled": true } }` stops a working Claude agent just before the limit does: from 98 % of the 5-hour window (`fiveHour`) or 99 % of a 7-day window (`sevenDay`), poimen presses Esc in its terminal, once until that window resets. The unfinished turn can be lost and is not resumed by itself; the agent and its terminal stay. Other agents need an `interruptInput` in `harnesses` and a limit poimen can read.
+As a last resort, `"limits": { "signal": { "enabled": true } }` stops a working Claude agent just before the limit does: from 98 % of the 5-hour window (`fiveHour`) or 99 % of a 7-day window (`sevenDay`), poimen presses Esc in its terminal, once until that window resets. The unfinished turn can be lost and is not resumed by itself; the agent and its terminal stay. Other agents need an `interruptInput` in `harnesses` and a limit poimen can read; Codex CLI is never stopped.
 
 ## Hibernate idle agents
 

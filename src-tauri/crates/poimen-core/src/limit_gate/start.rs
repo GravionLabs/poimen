@@ -1,4 +1,4 @@
-//! Which account a start is gated on. Claude and Copilot have the account of the start; opencode
+//! Which account a start is gated on. Claude, Copilot and Codex have the account of the start; opencode
 //! (#1847) has the provider of its model, the account of an API-key budget.
 
 use std::path::Path;
@@ -122,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_and_copilot_keep_the_account_of_the_start() {
+    fn claude_copilot_and_codex_keep_the_account_of_the_start() {
         assert_eq!(
             start_account(&["claude", "--model", "a/b"], Some("work")),
             Some(("claude", "work".to_owned()))
@@ -131,7 +131,11 @@ mod tests {
             account_of(&["copilot"]),
             Some(("copilot", "default".to_owned()))
         );
-        assert_eq!(account_of(&["codex", "-m", "a/b"]), None);
+        assert_eq!(
+            account_of(&["codex", "-m", "a/b"]),
+            Some(("codex", "default".to_owned()))
+        );
+        assert_eq!(account_of(&["gemini"]), None);
         assert_eq!(account_of(&[]), None);
     }
 
@@ -165,6 +169,23 @@ mod tests {
             }],
             error: None,
         }
+    }
+
+    #[test]
+    fn a_reached_window_of_codex_is_named_until_the_reading_is_old() {
+        let mut a = budget("five_hour", 0.86);
+        a.agent = "codex".into();
+        a.account = "default".into();
+        a.readings[0].agent = "codex".into();
+        let gate = |now| start_gate(Some(&a), &Thresholds::default(), now, &TimeZone::UTC);
+        assert_eq!(
+            gate(NOW),
+            StartGate::Refused("Codex 5h at 86 %, resets 2027-01-01 00:00".into())
+        );
+        assert!(matches!(
+            gate(NOW + super::super::MAX_AGE_MS + 1),
+            StartGate::Unknown(_)
+        ));
     }
 
     #[test]

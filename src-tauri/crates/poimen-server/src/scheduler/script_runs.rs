@@ -479,7 +479,7 @@ impl Shared {
         self.persist(&inner);
     }
 
-    /// The start gate of a Claude or Copilot script (#1510); a run sets no account, so it is the
+    /// The start gate of a Claude, Copilot or Codex script (#1510); a run sets no account, so it is the
     /// default one.
     fn script_gate(&self, due: &ScriptDue) -> Result<(), String> {
         let Some(agent) = limit_gate::gated_agent(&due.harness) else {
