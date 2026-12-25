@@ -24,6 +24,7 @@ pub mod host;
 pub mod lead;
 mod limits;
 mod machine_check;
+pub mod panic_line;
 mod private_dir;
 mod question;
 mod repo_list;

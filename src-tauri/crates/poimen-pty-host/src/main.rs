@@ -4,6 +4,8 @@
 //!
 //! [`HostStart`]: poimen_protocol::host::HostStart
 
+use std::io::Write;
+
 use poimen_protocol::host::HostMessage;
 use poimen_pty_host::{Host, read_start, version_line, write_message};
 
@@ -19,6 +21,15 @@ fn log(message: &str) {
         "{} poimen-pty-host {message}",
         poimen_protocol::files::utc_now()
     );
+}
+
+/// A panic is one line on stderr, as in `server.log`, in place of Rust's own text; a write that
+/// fails is ignored, so the process ends as before.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let line = poimen_protocol::panic_line::hook_line(info);
+        let _ = writeln!(std::io::stderr(), "{line}");
+    }));
 }
 
 fn main() {
@@ -38,6 +49,7 @@ fn main() {
             std::process::exit(2);
         }
     }
+    install_panic_hook();
     let mut stdout = std::io::stdout();
     let started = read_start(std::io::stdin()).and_then(|start| Host::start(&start));
     let host = match started {
