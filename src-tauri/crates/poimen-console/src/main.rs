@@ -428,9 +428,14 @@ fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
     let state_file = poimen_protocol::files::state_file_path();
     let path = poimen_core::gui_path::child_path();
     let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
+    let hosts = poimen_protocol::terminal_socket_path()
+        .parent()
+        .map(|d| d.join("hosts"))
+        .unwrap_or_default();
     let env = collect::Env {
         client: &client,
         state_file: state_file.clone(),
+        hosts: hosts.clone(),
         bin_dir: std::env::current_exe()
             .ok()
             .and_then(|e| e.parent().map(std::path::Path::to_path_buf)),
@@ -458,10 +463,6 @@ fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
         print!("{}", report.to_text());
     }
     if let Some(out) = bundle {
-        let hosts = poimen_protocol::terminal_socket_path()
-            .parent()
-            .map(|d| d.join("hosts"))
-            .unwrap_or_default();
         let home = std::env::home_dir();
         let value = doctor::bundle::build(&inputs, &state_file, &hosts, home.as_deref());
         match doctor::bundle::write(std::path::Path::new(out), &value) {

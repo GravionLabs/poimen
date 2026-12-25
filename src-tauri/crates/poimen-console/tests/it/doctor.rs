@@ -10,6 +10,7 @@ use poimen_console::doctor::bundle;
 use poimen_console::doctor::collect::{Env, Runner, collect};
 use poimen_console::doctor::{self, Inputs, Status};
 use poimen_core::sandbox_runtime::PINNED_VERSION;
+use poimen_protocol::panic_line::panic_line;
 use poimen_server::{Config, Server};
 
 struct Fixture {
@@ -148,6 +149,7 @@ fn inputs_on(f: &Fixture, os: &'static str, names: &[&str], fake: &Fake) -> Inpu
     let env = Env {
         client: &f.client,
         state_file: f.state_file.clone(),
+        hosts: f.dir.join("run").join("hosts"),
         bin_dir: Some(bin.clone()),
         console: Some(bin.join("poimen")),
         path: bin.display().to_string(),
@@ -244,6 +246,52 @@ fn the_bundle_holds_no_directory_or_name_and_is_private_and_never_overwritten() 
         std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&out).unwrap().permissions());
     assert_eq!(mode & 0o777, 0o600);
     assert!(bundle::write(&out, &value).is_err());
+}
+
+#[test]
+fn the_newest_panic_of_all_logs_is_a_warning_and_the_bundle_lists_them_without_directories() {
+    let f = fixture("panic", false);
+    let state = f.state_file.parent().unwrap();
+    let hosts = f.dir.join("run").join("hosts");
+    std::fs::create_dir_all(state).unwrap();
+    std::fs::create_dir_all(&hosts).unwrap();
+    let panic = |second: u8, message: &str| {
+        let time = format!("2026-01-02T03:04:0{second}Z");
+        panic_line(&time, "main", Some(("src/a.rs", 7)), message)
+    };
+    let check = |i: &Inputs| {
+        let r = doctor::report(i, true);
+        r.checks.into_iter().find(|c| c.id == "panic").unwrap()
+    };
+
+    let log = state.join("server.log");
+    std::fs::write(&log, "2026-01-02T03:04:09Z server started\n").unwrap();
+    let none = check(&inputs(&f, "installed"));
+    assert_eq!(none.status, Status::Ok, "{}", none.detail);
+
+    let rotated = panic(1, "rotated");
+    std::fs::write(state.join("server.log.1"), format!("{rotated}\n")).unwrap();
+    let c = check(&inputs(&f, "installed"));
+    assert_eq!(c.status, Status::Warning);
+    assert!(c.detail.ends_with(&rotated), "{}", c.detail);
+
+    let server = panic(2, &format!("cannot read {}", log.display()));
+    std::fs::write(&log, format!("{server}\n2026-01-02T03:04:09Z server x\n")).unwrap();
+    let host = panic(3, "host gone");
+    std::fs::write(hosts.join("t1.log"), format!("{host}\n")).unwrap();
+    let i = inputs(&f, "installed");
+    let c = check(&i);
+    assert!(c.detail.ends_with(&host), "{}", c.detail);
+    assert_eq!(i.panics, [rotated.clone(), server, host.clone()]);
+    assert_eq!(doctor::report(&i, true).exit_code(), 0);
+
+    let value = bundle::build(&i, &f.state_file, &hosts, Some(&f.dir));
+    let listed = value["panics"].as_array().unwrap();
+    assert_eq!(listed.len(), 3, "{value}");
+    assert_eq!(listed[0], rotated.as_str());
+    assert_eq!(listed[2], host.as_str());
+    assert!(listed[1].as_str().unwrap().contains("cannot read <state>"));
+    assert!(value["report"].to_string().contains("host gone"), "{value}");
 }
 
 fn sandbox_checks(r: &doctor::Report) -> Vec<(&str, Status)> {

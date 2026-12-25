@@ -86,11 +86,13 @@ In the server's state directory, next to its `server.json`:
 | macOS and Linux | `~/.local/state/poimen` (`$XDG_STATE_HOME/poimen` when set) |
 | Windows | `%LOCALAPPDATA%\poimen-server` |
 
-- `server.log`: what the server did (start, terminals that ended, errors). **Settings > Backend > Server** shows its path.
+- `server.log`: what the server did (start, terminals that ended, errors, a panic of the server). **Settings > Backend > Server** shows its path.
 - `hooks.log`: every agent hook that could not report, with the reason.
 - `hosts/<terminal id>.log`: the error output of the process that owns one terminal.
 
-The logs never hold terminal output, input or prompts. For a bug report, `poimen doctor --bundle <file>` writes the result of its checks and the end of these logs into one local file; it holds no names, directories, commands or agent messages from `server.json`.
+A panic (a crash from a bug in poimen) of the server is a line with `panicked at` in `server.log`; one of the process that owns a terminal is such a line in its host log. `poimen doctor` shows the newest one.
+
+The logs never hold terminal output, input or prompts, except for what the message of a panic may quote (it is cut at 500 characters). For a bug report, `poimen doctor --bundle <file>` writes the result of its checks and the end of these logs into one local file; it holds no names, directories, commands or agent messages from `server.json`.
 
 ## Installation
 
