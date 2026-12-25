@@ -1,0 +1,88 @@
+# Review guide
+
+A review guide is a file an agent writes about its change: the order in which the change should be
+read, step by step.
+
+## File
+
+`<worktree>/.agents/state/guide.json`, schema: [`guide.schema.json`](guide.schema.json).
+The command `changes_guide` reads it from the worktree; poimen never writes, creates or deletes it.
+The file must be a regular file below the real directories `.agents` and `state` (symlinks are not
+followed) and at most 1 MiB.
+
+```json
+{
+  "version": 1,
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "source": "write-review-guide",
+  "summary": "Adds a schema for the review guide and uses it in two source files.",
+  "steps": [
+    {
+      "title": "The format",
+      "text": "Start with the schema: it names every field and its limit.\nThe code follows it.",
+      "refs": [
+        {
+          "file": "docs/guide.schema.json"
+        },
+        {
+          "file": "src/a.ts",
+          "line": 12,
+          "endLine": 40
+        }
+      ]
+    },
+    {
+      "title": "The caller",
+      "text": "Then see where the value is used.",
+      "refs": [
+        {
+          "file": "src/b.ts",
+          "line": 3
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Fields
+
+Lengths count characters, not bytes.
+Unknown fields make the file invalid.
+
+Top level (all required):
+
+- `version`: `1`.
+- `sha`: the reviewed commit, full or abbreviated, 7 to 64 hexadecimal digits.
+- `source`: text naming who made the guide, at most 100 characters.
+- `summary`: what the change does, 1 to 2000 characters, not blank.
+- `steps`: 1 to 100 entries, in reading order.
+
+A step (all required):
+
+- `title`: 1 to 120 characters, not blank, one line.
+- `text`: 1 to 2000 characters, not blank.
+- `refs`: 1 to 20 references.
+
+A reference:
+
+- `file`: path relative to the repository root, `/` as separator. Required, not empty, and every
+  segment is a normal name: no leading `/`, no drive prefix, no `.` and no `..` segment.
+- `line`: first line (1-based, new side of the diff). Optional.
+- `endLine`: last line of a range, not before `line`. Optional, needs `line`.
+
+That the referenced files and lines exist is not checked.
+
+## Plain text
+
+`summary`, `title` and `text` are plain text.
+poimen shows them as written, renders no Markdown and no HTML and makes no URL a link.
+The format has no field for an image.
+
+## Invalid and stale files
+
+- Without the file, or when `.agents` or `state` is not a real directory, the answer is `none`.
+- When the file does not parse, breaks a rule, is a symlink or is larger than 1 MiB, the answer is
+  `invalid` with the error.
+- Otherwise the answer is `ok` with the guide, `head` (`HEAD` of the worktree) and `stale`: `sha`
+  is not `HEAD` (compared as prefixes).

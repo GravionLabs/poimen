@@ -69,6 +69,13 @@ fn strings(items: &[&str]) -> Vec<String> {
 /// The key that stops a working turn in Claude Code and Codex CLI.
 const ESC: &str = "\u{1b}";
 
+/// Whether the agent of `kind` reports for the first time when its first turn begins, not when
+/// the program starts: Codex CLI runs its `SessionStart` hooks then, so nothing reports after a
+/// resume until the user sends a prompt.
+pub fn reports_with_first_turn(kind: &str) -> bool {
+    kind == "codex"
+}
+
 /// The built-in harnesses. The Copilot CLI lists no models in `copilot --help` (it documents
 /// `--model <model>` and `auto`, and uses `gpt-5.4` in its examples), so those are the defaults.
 /// opencode names models `provider/model` and which exist depends on the user's providers, so it
@@ -133,8 +140,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             account_env: None,
         },
         // Codex CLI (#1380): the prompt is the positional argument, `exec` is its one-shot mode.
-        // No resume (its `resume` is a subcommand and the hook reports `done` only) and no
-        // skill folder poimen knows.
+        // `resume <id>` is a subcommand, appended to the command like the options of the others.
+        // No skill folder poimen knows.
         Harness {
             id: "codex".into(),
             command: strings(&["codex"]),
@@ -145,7 +152,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             default_model: None,
             exit_input: Some("/exit".into()),
             interrupt_input: Some(ESC.into()),
-            resume_args: Vec::new(),
+            resume_args: strings(&["resume", "{session}"]),
             print_args: strings(&["exec", "-"]),
             print_stdin: true,
             slash_skills: false,

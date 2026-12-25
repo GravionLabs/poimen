@@ -104,6 +104,7 @@ commands! {
         changes_files::changes_findings,
         commit_message::changes_generate_cancel,
         commit_message::changes_generate_message,
+        changes_files::changes_guide,
         changes::changes_list,
         pull_request::changes_pr_state,
         changes_git::changes_push,

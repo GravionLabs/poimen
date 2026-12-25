@@ -26,6 +26,11 @@ Read before you touch line comments, review findings, review threads, sending to
 - A failed read never fails the diff.
 - The path of a thread comes from GitHub: it is shown, never used to read a file.
 
+## Review guide
+
+- The format is `docs/guide.md`.
+- An invalid guide file never fails the diff.
+
 ## Remote links
 
 - "Copy remote URL" points at the pushed commit of `@{upstream}` (a rename is followed) without a fetch.
