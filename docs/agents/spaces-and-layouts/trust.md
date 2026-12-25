@@ -5,7 +5,7 @@ Read before you touch project trust, agent script trust or the schedule consent,
 ## Project trust
 
 - One `trust::Sources` reads the project files once: hash, listed commands and layout all come from that read, so what was trusted is what runs.
-- Any runner of setup, teardown, verify (the server, after a report), commands or presets goes through `trust::gate` with the same `Sources`.
+- Any runner of setup, teardown, verify (the server, after a report or `terminal.verify`), commands or presets goes through `trust::gate` with the same `Sources`.
 - `space.create` asks before it creates anything.
 
 ## Agent script trust

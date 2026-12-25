@@ -12,7 +12,7 @@ use std::thread;
 use std::time::Duration;
 
 use poimen_client::Client;
-use poimen_client::protocol::verify::{Verify, VerifyStatus};
+use poimen_client::protocol::verify::{Verify, VerifyStart, VerifyStarted, VerifyStatus};
 use poimen_client::protocol::{Event, SpaceList, Terminal, TerminalStatus};
 use poimen_core::{sandbox_roots, settings, trust};
 use poimen_server::{Config, PtyHost};
@@ -202,6 +202,12 @@ impl Env {
 
     fn verify_of(&self, id: &str) -> Option<Verify> {
         self.terminal(id).unwrap().verify
+    }
+
+    /// `terminal.verify`.
+    fn demand(&self, id: &str) -> VerifyStarted {
+        let answer = self.request("terminal.verify", json!({"terminal_id": id}));
+        serde_json::from_value(answer).unwrap()
     }
 
     fn report(&self, id: &str, outcome: &str) {
@@ -543,4 +549,123 @@ fn a_server_without_a_home_runs_nothing() {
     env.request("terminal.create", json!({"space_id": spaces.spaces[0].id}));
     let reporter = env.terminals().pop().unwrap();
     nothing_runs(&d, &env, &reporter, "succeeded");
+}
+
+/// Asks for the verify of `id` and checks that `state` is the answer and nothing starts.
+fn demand_starts_nothing(d: &Dirs, env: &Env, id: &str, state: VerifyStart) {
+    let before = (env.terminals().len(), env.verify_of(id), d.runs());
+    let answer = env.demand(id);
+    assert_eq!((answer.state, answer.terminal), (state, None));
+    assert_eq!((env.terminals().len(), env.verify_of(id), d.runs()), before);
+}
+
+#[test]
+fn a_verify_on_demand_runs_like_that_of_a_report_and_stays_when_it_passed() {
+    let d = Dirs::new();
+    let env = d.start();
+    // `return` would send a failed verify of a report back.
+    let text = json!({"verify": d.command(), "verifyPolicy": "return"}).to_string();
+    Dirs::project(&d.repo(), &text);
+    d.trust(&text);
+    d.file("hold", "");
+    let pane = env.space(&d.worktree());
+
+    let answer = env.demand(&pane.id);
+    assert_eq!(answer.state, VerifyStart::Started);
+    let id = answer.terminal.expect("the verify terminal");
+    let verify = env.verify_of(&pane.id).unwrap();
+    assert_eq!(verify.status, VerifyStatus::Running);
+    assert_eq!(verify.terminal.as_ref(), Some(&id));
+    assert!(verify.on_demand && !verify.send_back);
+    assert_eq!(verify.dispatch, None);
+    assert_eq!(verify.timeout_ms, 600_000);
+    let terminal = env.terminal(&id).unwrap();
+    assert_eq!(terminal.name, "verify");
+    assert_eq!(terminal.cwd, d.worktree().display().to_string());
+    assert_eq!(env.leaves(), [pane.id.clone(), id.clone()]);
+    // While it is pending a second request starts nothing.
+    let again = env.demand(&pane.id);
+    assert_eq!((again.state, again.terminal), (VerifyStart::Running, None));
+    assert_eq!(env.terminals().len(), 2);
+
+    d.release();
+    let (_, verify) = env.ended();
+    assert_eq!(verify.status, VerifyStatus::Passed);
+    assert_eq!(env.terminal(&id).unwrap().status, TerminalStatus::Exited);
+    assert_eq!(env.leaves(), [pane.id.clone(), id.clone()]);
+
+    // The next verify of the pane closes it.
+    let next = env.demand(&pane.id).terminal.expect("the next one");
+    assert!(env.terminal(&id).is_none(), "the earlier one is closed");
+    assert_eq!(env.leaves(), [pane.id.clone(), next]);
+}
+
+#[test]
+fn a_verify_on_demand_has_the_dispatch_of_a_report_on_the_latest_one_only() {
+    let d = Dirs::new();
+    let env = d.start();
+    d.verify();
+    let pane = env.space(&d.worktree());
+    let dispatch = || {
+        let answer = env.request("terminal.dispatch", json!({"terminal_id": pane.id}));
+        answer["dispatch"].as_str().unwrap().to_owned()
+    };
+    let demanded = || {
+        assert_eq!(env.demand(&pane.id).state, VerifyStart::Started);
+        let dispatch = env.verify_of(&pane.id).unwrap().dispatch;
+        env.ended();
+        dispatch
+    };
+    let first = dispatch();
+    // A dispatch without a report.
+    assert_eq!(demanded(), None);
+    env.report(&pane.id, "failed");
+    assert_eq!(demanded(), Some(first));
+    // The report is now on an earlier dispatch.
+    dispatch();
+    assert_eq!(demanded(), None);
+}
+
+#[test]
+fn a_verify_on_demand_that_cannot_run_says_why_and_starts_nothing() {
+    let d = Dirs::new();
+    let env = d.start();
+    let pane = env.space(&d.worktree());
+    demand_starts_nothing(&d, &env, &pane.id, VerifyStart::None);
+    Dirs::project(&d.repo(), r#"{"verify": {"windows": "exit 0"}}"#);
+    demand_starts_nothing(&d, &env, &pane.id, VerifyStart::None);
+    Dirs::project(&d.repo(), &json!({ "verify": d.command() }).to_string());
+    demand_starts_nothing(&d, &env, &pane.id, VerifyStart::Untrusted);
+
+    d.verify();
+    let common = d.repo().join(".git");
+    let roots = sandbox_roots::Roots {
+        write: vec![d.worktree(), common.clone()],
+        common: vec![common],
+    };
+    let settings = d.root.join("state/sandbox");
+    sandbox_roots::record(&settings, &d.worktree(), roots, Vec::new()).unwrap();
+    demand_starts_nothing(&d, &env, &pane.id, VerifyStart::Sandboxed);
+}
+
+#[test]
+fn a_verify_on_demand_of_an_unknown_terminal_or_a_failed_start_is_an_error() {
+    let d = Dirs::new();
+    let env = d.start();
+    d.verify();
+    let pane = env.space(&d.worktree());
+    let unknown = env
+        .client
+        .request("terminal.verify", json!({"terminal_id": "t999"}));
+    assert!(unknown.is_err(), "{unknown:?}");
+
+    d.file("no-host", "");
+    let failed = env
+        .client
+        .request("terminal.verify", json!({"terminal_id": pane.id}))
+        .unwrap_err();
+    assert!(failed.to_string().contains("no host"), "{failed}");
+    let verify = env.verify_of(&pane.id).unwrap();
+    assert_eq!(verify.status, VerifyStatus::Failed);
+    assert_eq!(env.terminals().len(), 1);
 }

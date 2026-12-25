@@ -38,7 +38,7 @@ A new space of this repository then gets an agent pane with a test pane on its r
 | `setup` | A command that runs once, visibly, in a tab named `setup` of a newly created space |
 | `setupPolicy` | `"start"` (default): the root pane starts at once, beside the setup. `"wait"`: the root pane's command is typed only after `setup` exited 0 |
 | `teardown` | A command that runs in a worktree before **Clean up merged tasks** removes it, and from *Project: Run teardown* in the palette |
-| `verify` | A command that checks the work in the repository, such as the tests. poimen runs it after an agent reported success ([Verify](#verify)) |
+| `verify` | A command that checks the work in the repository, such as the tests. poimen runs it after an agent reported success, and when you choose *Project: Verify* ([Verify](#verify)) |
 | `verifyPolicy` | What a failed verify does: `"report"` (default) reports the result, `"return"` sends the work back to the agent. For now every failure is only reported |
 | `verifyTimeoutMinutes` | The longest the verify may run: a whole number of minutes from 1 to 120, default 10 |
 | `commands[]` | Palette entries *Project: &lt;name&gt;*: `name` (unique), `command` and `target`. `terminal` opens a tab named after the entry and types the command; `agent` sends the command as a prompt to the space's agent |
@@ -94,16 +94,18 @@ The teardown runs in the worktree through your shell (`$SHELL -lc`; PowerShell o
 
 `verify` runs when an agent reports its task as succeeded. It does not run when the agent reports `failed` or `cancelled`, or after a turn without a report.
 
-poimen starts it in a new terminal named `verify`, in a tab of its own at the end of the reporting agent's space, through your shell (`$SHELL -lc`; PowerShell on Windows) in the top level of the agent's worktree. The command and your trust are those of the project file in the main checkout, so a change of the file in the worktree does not change the check.
+You can also run it yourself, for example after you fixed something by hand or for a pane without a report: *Project: Verify* in the command palette runs it for the active pane, *Run verify* in the tab menu of a pane for that pane. It opens the `verify` tab; when nothing can run, a message says why. A verify you started never goes back to the agent, and its tab stays after it passed, until you close it or the next verify of that pane starts.
+
+poimen starts it in a new terminal named `verify`, in a tab of its own at the end of the pane's space, through your shell (`$SHELL -lc`; PowerShell on Windows) in the top level of the pane's worktree. The command and your trust are those of the project file in the main checkout, so a change of the file in the worktree does not change the check.
 
 | Result | When | The `verify` tab |
 |---|---|---|
-| Passed | the command ends with exit code 0 | closes |
+| Passed | the command ends with exit code 0 | closes; stays when you started it |
 | Failed | the command ends with another code | stays, with the output |
 | Timed out | it runs longer than `verifyTimeoutMinutes` | closes, and the command ends |
 | Failed, without a code | you close the tab, the command is lost over a server restart, or it cannot be started | |
 
-The result and the last lines of the output are stored with the reporting terminal. A later report of the same agent replaces the tab of the earlier verify.
+The result and the last lines of the output are stored with the terminal of the pane. A later verify of the same pane replaces the tab of the earlier one.
 
 Nothing runs when the project has no `verify` for your platform, when you have not [trusted](#trust) the project file of the main checkout, or for a worktree a [sandboxed agent](/guide/sandbox#what-the-sandbox-does-not-cover) could write.
 

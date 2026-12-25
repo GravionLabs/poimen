@@ -192,6 +192,7 @@ export function createPoimenDemo(): DemoBackend {
     terminal_input: null,
     tab_focus: null,
     pane_mark_seen: null,
+    pane_verify: { state: "none" },
     project_entries: { commands: [], presets: [], locked: false },
     terminal_resize: null,
     close_terminal: null,

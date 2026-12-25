@@ -14,7 +14,7 @@ Read before you touch a start by `poimen mcp`, the worktree or cross-space start
 - Focus and mouse reports do not count as typing into a worker's terminal.
 - The verify of a report takes the command and the trust of the main checkout, so a worker cannot weaken its own check.
 - Nothing is verified where a sandboxed process could write: the trust is in the command, not in the files it starts.
-- A passed verify closes its terminal, so it does not hold the cleanup of a finished worktree; a failed one does until its tab is closed.
+- A passed verify closes its terminal, so it does not hold the cleanup of a finished worktree; a failed one, and one asked for with `terminal.verify`, does until its tab is closed.
 - The deadlines of verify terminals whose reporter was closed are kept in memory only, and a reporter that exited is not listed after a restart: such a verify then ends by itself or by hand.
 
 ## Decisions

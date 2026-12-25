@@ -345,6 +345,7 @@ commands! {
         pane_commands::pane_rename,
         terminals::pane_restart,
         terminals::pane_split,
+        pane_commands::pane_verify,
         paste::paste_image,
         remote_files::remote_files_send,
         terminal_colors::set_terminal_colors,

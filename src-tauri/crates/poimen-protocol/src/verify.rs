@@ -1,5 +1,6 @@
 //! The verify of a report (`Terminal.verify`, `terminal.verify_changed`): the server runs the
-//! project's `verify` command after an agent reported `succeeded`.
+//! project's `verify` command after an agent reported `succeeded`, and on the request
+//! `terminal.verify`.
 
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +48,36 @@ pub struct Verify {
     /// It was asked for, not started by a report: its terminal stays when it passes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_demand: bool,
+}
+
+/// Params of `terminal.verify`: run the verify of the project of this terminal now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalVerify {
+    pub terminal_id: String,
+}
+
+/// Whether `terminal.verify` started the verify, or why nothing runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VerifyStart {
+    Started,
+    /// The project has no `verify` for this platform.
+    None,
+    /// The project file is not trusted.
+    Untrusted,
+    /// A sandboxed process could write the worktree.
+    Sandboxed,
+    /// A verify of the terminal is pending.
+    Running,
+}
+
+/// Result of `terminal.verify`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifyStarted {
+    pub state: VerifyStart,
+    /// The id of the verify terminal; only with `started`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
 }
 
 fn is_zero(n: &u32) -> bool {
