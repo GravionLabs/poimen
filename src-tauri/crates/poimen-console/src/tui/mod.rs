@@ -22,7 +22,7 @@
 //! Attention (`attention`, the rules of the app's `core/attention.ts`): a terminal that turns
 //! blocked while not on screen rings in the sidebar, one that turns done counts as unread,
 //! showing the tab clears both; the prefix key `N` lists the notifications and Enter focuses the
-//! terminal of one. poimen sends no system notifications (#676).
+//! terminal of one. The console sends no system notifications (#676).
 //!
 //! `config` reads the prefix and keys, `input` routes keys, `grid` is a pane's emulator,
 //! `sidebar` the row model, `tree` the rectangles of a split tree, `screen` the local terminal

@@ -225,6 +225,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "ssh_config_hosts",
     "subagents_unwatch",
     "subagents_watch",
+    "system_notify",
     "tab_close",
     "tab_focus",
     "tab_rename",
