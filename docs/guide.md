@@ -14,6 +14,13 @@ A reference to a file that is not in the change list is disabled.
 A reference opens the diff of its file at its `line` (with **All files** only at the section of the file).
 A stale or invalid file is noted above the diff.
 
+Each step has a button **Mark viewed**, which reads **Viewed** once pressed and removes the mark when pressed again; the head of the list counts the viewed steps.
+The marks are kept per worktree directory in the local storage of the app.
+`changes_guide` answers a fingerprint of each referenced file in the working tree: the SHA-256 of its content (of the target of a symlink, which is not followed), `size:<bytes>` above 1 MiB, nothing for a file that does not exist or lies behind a symlinked directory.
+A mark is dropped when a later read shows another fingerprint for a file of its step: the file was edited, created or deleted.
+It survives a rewritten guide while a step with the same title and the same files is in it; the mark of a step that is gone is removed.
+Without a guide file the marks of the directory are removed; an invalid file removes none.
+
 ## File
 
 `<worktree>/.agents/state/guide.json`, schema: [`guide.schema.json`](guide.schema.json).

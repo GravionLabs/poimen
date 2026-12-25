@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { TauriBridge } from "../core/tauri";
 import { Changes, type ChangedFile } from "./changes";
 import { shortSha } from "./findings";
+import { GuideViewed, type Fingerprints } from "./guide-viewed";
 
 /** A reference of a step (`GuideRef` of `changes_guide.rs`, `docs/guide.md`). */
 export interface GuideRef {
@@ -27,7 +28,14 @@ export interface GuideFile {
 /** The answer of `changes_guide`. */
 export type GuideResult =
   | { state: "none" }
-  | { state: "ok"; head: string; stale: boolean; guide: GuideFile }
+  | {
+      state: "ok";
+      head: string;
+      stale: boolean;
+      guide: GuideFile;
+      /** Of each referenced file that exists. */
+      fingerprints?: Record<string, string>;
+    }
   | { state: "invalid"; error: string };
 
 const NONE: GuideResult = { state: "none" };
@@ -58,6 +66,7 @@ export function unnamedFiles(files: readonly ChangedFile[], guide: GuideFile): C
 export class Guide {
   private readonly bridge = inject(TauriBridge);
   private readonly changes = inject(Changes);
+  private readonly viewed = inject(GuideViewed);
 
   readonly dir = signal("");
   readonly result = signal<GuideResult>(NONE);
@@ -107,24 +116,40 @@ export class Guide {
     this.dir.set(dir);
   }
 
+  isViewed(step: GuideStep): boolean {
+    return this.viewed.has(this.dir(), step);
+  }
+
+  /** Marks the step as viewed, or removes the mark. */
+  toggleViewed(step: GuideStep): void {
+    const r = this.result();
+    if (r.state !== "ok") return;
+    const prints: Fingerprints = r.fingerprints ?? {};
+    this.viewed.toggle(this.dir(), step, prints);
+  }
+
   /** Reads the file again; a failed read counts as an invalid file, never as a failed diff. */
   async refresh(): Promise<void> {
     const dir = this.dir();
     if (!dir) return;
     const run = ++this.run;
-    let result: GuideResult;
+    let answer: GuideResult | undefined;
     try {
-      result =
-        (await this.bridge.invoke<GuideResult | undefined>("changes_guide", {
-          dir,
-        })) ?? NONE;
+      answer = await this.bridge.invoke<GuideResult | undefined>("changes_guide", { dir });
     } catch (error) {
-      result = { state: "invalid", error: String(error) };
+      answer = { state: "invalid", error: String(error) };
     }
     if (run !== this.run) return;
+    // Only what the backend said drops a mark: an invalid file and a failed read keep them all.
+    if (answer?.state === "ok") this.viewed.prune(dir, answer.guide, answer.fingerprints ?? {});
+    else if (answer?.state === "none") this.viewed.clear(dir);
+    const result = answer ?? NONE;
     // The current reference is a position in the guide: another guide starts over. What was read
     // is kept with the draft, so it also holds across a tab switch.
-    const read = JSON.stringify(result);
+    // An edited file is not another guide.
+    const read = JSON.stringify(
+      result.state === "ok" ? { ...result, fingerprints: undefined } : result,
+    );
     if (read !== this.changes.guideRead()) {
       this.changes.guideAt.set(null);
       this.changes.guideRead.set(read);
