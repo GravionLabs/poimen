@@ -19,7 +19,9 @@ Read before you touch the `az` client, Azure DevOps pull requests or work items.
 - Checks are the policy evaluations of an open pull request.
   The Pull requests page reads them for the newest 20 of a repository only, a few at a time.
 - Review state: any vote of -10 or -5 means changes requested, else any 10 or 5 means approved; a vote of 0 means review requested.
-- The rows are a table of their own, so selection, the detail pane, agent actions and the inbox never see them.
+- The rows are a table of their own, so selection, the detail pane and the inbox never see them.
+  Agent actions reach a row through its `⋯` button and context menu only; palette entries and keys do not.
+- A fork's source branch is not on `origin`, where one of the same name is another branch: an agent action must not read it.
 - An `az` error leaves the sidebar chip empty and is logged once.
 
 ## Work items

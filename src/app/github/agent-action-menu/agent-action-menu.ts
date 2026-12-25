@@ -63,9 +63,9 @@ export class AgentActionMenu {
     effect((onCleanup) => {
       const targets = this.actions.menu()?.targets ?? [];
       this.workflows.set(null);
-      // A workflow runs on one item, in the space of its repository on this machine.
+      // A workflow runs on one item of a GitHub repository, in its space on this machine.
       const [target] = targets;
-      if (targets.length !== 1 || !target) return;
+      if (targets.length !== 1 || !target || target.azure) return;
       const space = this.spaces
         .snapshot()
         .spaces.find((s) => s.machine === undefined && s.cwd === target.root);

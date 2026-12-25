@@ -19,7 +19,7 @@ export interface AzError {
   kind: "az-missing" | "extension-missing" | "not-logged-in" | "offline" | "not-found" | "other";
 }
 
-/** The neutral row (`AzurePull` of `azure_pull_list.rs`): no change counts, no merge state. */
+/** The neutral row (`AzurePull` of `azure_pull_list.rs`): no change counts. */
 export type AzurePull = Pick<
   Pull,
   | "number"
@@ -34,7 +34,7 @@ export type AzurePull = Pick<
   | "reviewRequests"
   | "checks"
   | "isCrossRepository"
-> & { authorLogin: string | null };
+> & { authorLogin: string | null; conflicting: boolean };
 
 /** One repository (`organization/project/name`): its pull requests, or why they are missing. */
 export type AzureRepoPulls = { root: string; repo: string } & (

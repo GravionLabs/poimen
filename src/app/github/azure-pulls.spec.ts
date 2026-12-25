@@ -10,6 +10,7 @@ import { tauri } from "../core/tauri.mock";
 import { specialTabItem } from "../tab-bar-special";
 import { injectGithubTab } from "./github-tab";
 import { RESULT } from "../../testing/github-pulls-fixture";
+import { AgentRuns } from "./agent-runs";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AzurePulls, type AzurePull, type AzurePullsResult } from "./azure-pulls";
 import { AzureWorkItemsSection } from "./azure-work-items-section";
@@ -55,6 +56,7 @@ function row(number: number, over: Partial<AzurePull> = {}): AzurePull {
     reviewDecision: null,
     reviewRequests: [],
     checks: { state: "none", passed: 0, failed: 0, pending: 0 },
+    conflicting: false,
     ...over,
   };
 }
@@ -128,7 +130,7 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
   });
   afterEach(() => TestBed.resetTestingModule());
 
-  it("lists them with draft, checks and votes, without size or agent actions", async () => {
+  it("lists them with draft, checks and votes, without size or selection", async () => {
     const { el, scope } = await render(AZURE);
     expect(tauri.calls("azure_pulls")).toEqual([{ dirs: expect.any(Array) }]);
     scope("all");
@@ -144,7 +146,6 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     const table = el.querySelector("[data-testid=azure-pulls]")!;
     expect(table.textContent).not.toContain("Size");
     expect(table.querySelector("input")).toBeNull();
-    expect(table.querySelector("[data-testid=row-menu]")).toBeNull();
     expect(first.querySelector("[data-testid=check-out]")).not.toBeNull();
     expect(el.querySelector("[data-testid=count-pulls]")!.textContent).toBe("6");
   });
@@ -287,6 +288,106 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     const { el } = await render(new Promise<never>(() => undefined) as never);
     expect(el.querySelectorAll("tbody tr.row").length).toBeGreaterThan(0);
     expect(el.querySelector("[data-testid=azure-pulls]")).toBeNull();
+  });
+
+  describe("agent actions", () => {
+    const ACTIONS = {
+      actions: [
+        { id: "review", label: "Review", on: "pr", prompt: "p", source: "default" },
+        {
+          id: "resolve",
+          label: "Resolve conflicts",
+          on: "pr",
+          prompt: "p",
+          when: { conflicting: true },
+          source: "default",
+        },
+        {
+          id: "fix-checks",
+          label: "Fix checks",
+          on: "pr",
+          prompt: "{log}",
+          when: { checks: "failed" },
+          source: "default",
+        },
+      ],
+    };
+
+    async function open(how: "button" | "contextmenu", pulls = AZURE) {
+      tauri.answer("get_agent_actions", () => ACTIONS);
+      const view = await render(pulls, NO_GITHUB);
+      view.scope("all");
+      await view.fixture.whenStable();
+      view.fixture.detectChanges();
+      const tr = view.el.querySelector<HTMLElement>("tr.azure-row")!;
+      if (how === "button") tr.querySelector<HTMLElement>("[data-testid=row-menu]")!.click();
+      else tr.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      view.fixture.detectChanges();
+      const entries = () =>
+        [...view.el.querySelectorAll<HTMLElement>("[data-testid=menu-action]")].map((e) => [
+          e.querySelector(".label")!.textContent!.trim(),
+          e.getAttribute("title"),
+        ]);
+      return { ...view, tr, entries };
+    }
+
+    it.each(["button", "contextmenu"] as const)(
+      "opens the menu of the row's actions by %s, not the browser",
+      async (how) => {
+        const { entries } = await open(how);
+        expect(entries()).toEqual([
+          ["Review", null],
+          ["Fix checks", "The logs of Azure Pipelines are not read."],
+        ]);
+        expect(tauri.calls("get_agent_actions")).toContainEqual({ root: "/src/site" });
+        expect(tauri.calls("scripts_list")).toEqual([]);
+        expect(opener.openUrl).not.toHaveBeenCalled();
+      },
+    );
+
+    it("puts the button between Check out and the browser button", async () => {
+      const { tr } = await open("button");
+      expect(
+        [...tr.querySelectorAll("td.actions button")].map((b) => b.getAttribute("aria-label")),
+      ).toEqual([null, "Agent actions for #41", "Open #41 in browser"]);
+    });
+
+    it("offers Resolve conflicts for a conflicting pull request", async () => {
+      const conflicting: AzurePullsResult = {
+        viewer: null,
+        repos: [
+          {
+            root: "/src/site",
+            repo: "acme/Web/site",
+            status: "ok",
+            pulls: [row(41, { conflicting: true })],
+          },
+        ],
+      };
+      const { entries } = await open("button", conflicting);
+      expect(entries().map(([label]) => label)).toEqual(["Review", "Resolve conflicts"]);
+    });
+
+    it("shows the badge of a running agent; a click shows its pane", async () => {
+      const { fixture, el } = await render(AZURE, NO_GITHUB);
+      TestBed.inject(GithubPulls).scope.set("all");
+      const runs = TestBed.inject(AgentRuns);
+      const focus = vi.spyOn(runs, "focus").mockImplementation(() => undefined);
+      runs.add({
+        paneId: "p1",
+        repo: "acme/Web/site",
+        numbers: [41],
+        actionId: "review",
+        label: "Review",
+      });
+      runs.observe(new Map([["p1", "working"]]));
+      fixture.detectChanges();
+      const badges = el.querySelectorAll<HTMLElement>("tr.azure-row [data-testid=run-badge]");
+      expect([...badges].map((b) => b.textContent!.trim())).toEqual(["Review running"]);
+      badges[0].click();
+      expect(focus).toHaveBeenCalledWith("p1");
+      expect(opener.openUrl).not.toHaveBeenCalled();
+    });
   });
 
   describe("check out", () => {
