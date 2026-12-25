@@ -43,11 +43,16 @@
   position: absolute;
   inset: 0;
   height: auto;
+  /* The dots move and scale with the canvas (`appFlowDots`): every 20 units, 1 unit in radius. */
+  --flow-dot: calc(var(--flow-scale, 1) * 1px);
+
   background-image: radial-gradient(
-    color-mix(in srgb, currentColor 18%, transparent) 1px,
-    transparent 1px
+    circle,
+    color-mix(in srgb, currentColor 18%, transparent) calc(var(--flow-dot) - 0.5px),
+    transparent calc(var(--flow-dot) + 0.5px)
   );
-  background-size: 20px 20px;
+  background-size: calc(var(--flow-dot) * 20) calc(var(--flow-dot) * 20);
+  background-position: var(--flow-x, 0) var(--flow-y, 0);
 }
 
 /* The box of a node is drawn here (`.node`): the one of `hx-flow` only holds it, without its state

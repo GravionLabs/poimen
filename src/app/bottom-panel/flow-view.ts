@@ -48,6 +48,7 @@ import { TokenTotalsService } from "../core/token-totals";
 import { Subagents, formatDuration } from "../core/transcripts";
 import { WorkerFollows } from "../core/worker-follows";
 import { Icon } from "../ui/icon/icon";
+import { FlowDots } from "./flow-dots";
 import { FlowKeepView } from "./flow-keep-view";
 import { FlowNodeTokens } from "./flow-node-tokens";
 
@@ -103,6 +104,7 @@ type WorkerState = "loading" | "ready" | "waiting" | "failed";
 @Component({
   selector: "app-flow-view",
   imports: [
+    FlowDots,
     FlowKeepView,
     FlowNodeTokens,
     HxFlow,

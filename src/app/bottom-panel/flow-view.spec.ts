@@ -223,4 +223,47 @@ describe("FlowView on hx-flow", () => {
     chosen.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(opened.mock.calls).toEqual([["a"], ["a"]]);
   });
+
+  /** A node that reaches out of the panel to the left, and the centering `hx-flow` asks for. */
+  async function cutNode() {
+    calls.set([]);
+    agents.set([agent("a")]);
+    const rendering = await render();
+    const chosen = rendering.node("Agent a");
+    vi.spyOn(chosen, "getBoundingClientRect").mockReturnValue(new DOMRect(-50, 0, 220, 100));
+    const canvas = rendering.fixture.debugElement.query(By.directive(FCanvasComponent))
+      .componentInstance as FCanvasComponent;
+    const centered = vi.spyOn(canvas, "centerGroupOrNode").mockImplementation(() => undefined);
+    return { ...rendering, chosen, centered };
+  }
+
+  it("keeps the position when a click focuses a node that is partly outside", async () => {
+    const { chosen, centered } = await cutNode();
+    chosen.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    chosen.focus();
+    chosen.click();
+    expect(centered).not.toHaveBeenCalled();
+  });
+
+  it("centers a node that is partly outside on keyboard focus, also after a click", async () => {
+    const { chosen, centered } = await cutNode();
+    chosen.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    chosen.click();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    chosen.focus();
+    expect(centered).toHaveBeenCalledOnce();
+  });
+
+  it("gives the dot background the zoom and position of the canvas", async () => {
+    const { fixture, el, move } = await render();
+    move();
+    const canvas = fixture.debugElement.query(By.directive(FCanvasComponent))
+      .componentInstance as FCanvasComponent;
+    canvas.redraw();
+    await Promise.resolve();
+    const style = el.querySelector<HTMLElement>("hx-flow")!.style;
+    expect(
+      ["--flow-x", "--flow-y", "--flow-scale"].map((name) => style.getPropertyValue(name)),
+    ).toEqual(["-123px", "45px", "0.5"]);
+  });
 });
