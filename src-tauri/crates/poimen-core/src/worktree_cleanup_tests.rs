@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 /// Records `close_space` calls; `fail` makes them fail with `boom`.
 #[derive(Default)]
-struct FakeBackend {
+pub(super) struct FakeBackend {
     snapshot: Mutex<Snapshot>,
     calls: Mutex<Vec<String>>,
     fail: Mutex<bool>,
@@ -38,7 +38,7 @@ impl Spaces for FakeBackend {
 
 impl Fixture {
     /// A task worktree `../app-<nr>` on `feat/<nr>-x`, pushed to origin.
-    fn task(&self, nr: u64) -> PathBuf {
+    pub(super) fn task(&self, nr: u64) -> PathBuf {
         let path = self.base.join(format!("app-{nr}"));
         let branch = format!("feat/{nr}-x");
         run(
@@ -56,7 +56,7 @@ impl Fixture {
         path
     }
 
-    fn merged(nrs: &[u64]) -> Vec<MergedPr> {
+    pub(super) fn merged(nrs: &[u64]) -> Vec<MergedPr> {
         nrs.iter()
             .map(|n| MergedPr {
                 branch: format!("feat/{n}-x"),
@@ -65,11 +65,11 @@ impl Fixture {
             .collect()
     }
 
-    fn branches(&self) -> String {
+    pub(super) fn branches(&self) -> String {
         run(&self.repo, &["branch", "--format=%(refname:short)"])
     }
 
-    fn clean(
+    pub(super) fn clean(
         &self,
         merged: &[MergedPr],
         backend: &FakeBackend,
@@ -236,7 +236,10 @@ fn an_unpushed_commit_removes_the_worktree_but_keeps_the_branch() {
     assert_eq!(report.removed.len(), 1);
     assert!(!report.removed[0].branch_deleted);
     let note = report.removed[0].note.as_deref().unwrap();
-    assert!(note.contains("no remote branch"), "{note}");
+    assert!(
+        note.contains("the head of pull request #107 could not be fetched"),
+        "{note}"
+    );
     assert!(!wt.exists());
     assert!(f.branches().contains("feat/7-x"), "commits are kept");
 }
@@ -657,13 +660,17 @@ fn issue_numbers_come_from_the_branch_name() {
 }
 
 #[test]
-fn merged_pull_requests_are_parsed_and_the_highest_number_wins() {
+fn merged_pull_requests_are_parsed_and_each_is_kept() {
     let json = r#"[{"headRefName":"a","number":3},{"headRefName":"a","number":9},
         {"headRefName":"b","number":4},{"number":5}]"#;
     let got = parse_merged_prs(json).unwrap();
     assert_eq!(
         got,
         vec![
+            MergedPr {
+                branch: "a".into(),
+                number: 3
+            },
             MergedPr {
                 branch: "a".into(),
                 number: 9

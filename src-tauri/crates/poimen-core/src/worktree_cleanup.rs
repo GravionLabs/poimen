@@ -1,19 +1,24 @@
 //! "Clean up merged tasks": the worktrees of merged pull requests and what is removed with them.
 
+use crate::finished_worktree::{adds_nothing, delete_branch};
 use crate::sandbox_roots::{TEARDOWN_NOT_RUN, could_write};
 use crate::snapshot::Snapshot;
 use crate::tasks::TaskVars;
 use crate::typed_line::Shell;
 use crate::worktree::{canonical, git, git_ok, listed_path, parse_worktrees, remove_worktree};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
 
 // ---------------------------------------------------------------------------------------------
 // Clean up merged tasks: remove the worktrees, spaces and local branches of tasks whose pull
 // request is merged. Invariants: never a worktree with uncommitted or untracked changes, the main
 // worktree or the worktree of the focused space; never a protected branch (`main`, `master`,
-// `release/*`, the default branch of `origin`); never a branch with commits on no remote branch.
-// Nothing here forces: `git worktree remove` and `git branch -d` without `--force`/`-D`.
+// `release/*`, the default branch of `origin`); a branch with commits on no remote branch only
+// when its pull request and a base of `origin` hold all of it (`Origin::holds`).
+// Nothing here forces: `git worktree remove` without `--force`; the branch goes with
+// `git branch -d`, or by the commit that was checked (`delete_branch`).
 // ---------------------------------------------------------------------------------------------
 
 /// Why a worktree without a branch stays: nothing can match it to a pull request.
@@ -37,7 +42,8 @@ pub struct MergedPr {
     pub number: u64,
 }
 
-/// Parses `gh pr list --json headRefName,number`; the highest number wins per head branch.
+/// Parses `gh pr list --json headRefName,number`. Every pull request is kept, also those with the
+/// same head branch name (forks often use `main`): a `pr/<number>` worktree is matched by number.
 pub fn parse_merged_prs(json: &str) -> Result<Vec<MergedPr>, String> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|e| format!("unexpected gh answer: {e}"))?;
@@ -48,13 +54,10 @@ pub fn parse_merged_prs(json: &str) -> Result<Vec<MergedPr>, String> {
         else {
             continue;
         };
-        match out.iter_mut().find(|p| p.branch == branch) {
-            Some(p) => p.number = p.number.max(number),
-            None => out.push(MergedPr {
-                branch: branch.to_owned(),
-                number,
-            }),
-        }
+        out.push(MergedPr {
+            branch: branch.to_owned(),
+            number,
+        });
     }
     Ok(out)
 }
@@ -101,6 +104,29 @@ pub fn issue_of_branch(branch: &str) -> Option<u64> {
         return None;
     }
     digits.parse().ok()
+}
+
+/// The number of a `pr/<number>` branch, as [`crate::worktree::pr_worktree`] names it.
+fn pr_of_branch(branch: &str) -> Option<u64> {
+    let rest = branch.strip_prefix("pr/")?;
+    rest.parse().ok().filter(|n: &u64| n.to_string() == rest)
+}
+
+/// The merged pull request whose head branch is `branch`; of several the highest number.
+pub fn merged_head<'a>(merged: &'a [MergedPr], branch: &str) -> Option<&'a MergedPr> {
+    merged
+        .iter()
+        .filter(|p| p.branch == branch)
+        .max_by_key(|p| p.number)
+}
+
+/// The merged pull request of the worktree on `branch`: the one with that head branch, else for
+/// `pr/<number>` the one with that number.
+fn merged_of_branch<'a>(merged: &'a [MergedPr], branch: &str) -> Option<&'a MergedPr> {
+    merged_head(merged, branch).or_else(|| {
+        let number = pr_of_branch(branch)?;
+        merged.iter().find(|p| p.number == number)
+    })
 }
 
 /// The default branch of `origin` (`origin/HEAD`), when known.
@@ -263,7 +289,7 @@ pub trait Spaces {
 pub type Teardown<'a> = dyn Fn(&Path) -> Result<(), String> + 'a;
 
 /// Cleans up the worktrees of the repository at `root` (its main worktree) whose branch is the
-/// head of a merged pull request. Detached worktrees are listed as left. `focused_space` is never
+/// head of a merged pull request, or `pr/<number>` of one. Detached worktrees are listed as left. `focused_space` is never
 /// touched. Spaces with terminals in a
 /// worktree are closed through `spaces` before it is removed.
 pub fn cleanup(
@@ -277,6 +303,7 @@ pub fn cleanup(
     let root = canonical(root);
     let listed = parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?);
     let default = default_branch(&root);
+    let mut origin = Origin::new(&root, FETCH_LIMIT);
     let repo = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -297,7 +324,7 @@ pub fn cleanup(
             });
             continue;
         };
-        let Some(pr) = merged.iter().find(|p| p.branch == branch) else {
+        let Some(pr) = merged_of_branch(merged, &branch) else {
             continue;
         };
         let left = |reason: String| Left {
@@ -344,6 +371,15 @@ pub fn cleanup(
                 continue;
             }
         }
+        // `{nr}` of a task mode is an issue number; the number of `pr/<number>` is a pull request.
+        if matches!(mode, CleanupMode::Command(_))
+            && (pr_of_branch(&branch).is_some() || issue_of_branch(&branch).is_none())
+        {
+            report
+                .left
+                .push(left("the branch name has no issue number".into()));
+            continue;
+        }
         // The project's teardown runs in the worktree before anything is closed or removed; a
         // failure (or timeout) leaves the worktree with the output as the reason.
         if let Some(teardown) = teardown
@@ -355,12 +391,6 @@ pub fn cleanup(
         match mode {
             CleanupMode::Builtin => {}
             CleanupMode::Command(_) => {
-                if issue_of_branch(&branch).is_none() {
-                    report
-                        .left
-                        .push(left("the branch name has no issue number".into()));
-                    continue;
-                }
                 // It runs outside the sandbox and starts git of its own there.
                 if could_write(Path::new(&path)) || could_write(&root) {
                     report.left.push(left(
@@ -385,7 +415,7 @@ pub fn cleanup(
         }
         match mode {
             CleanupMode::Builtin => {
-                match remove_builtin(&root, &path, &branch, default.as_deref()) {
+                match remove_builtin(&mut origin, &path, &branch, pr.number, default.as_deref()) {
                     Ok((branch_deleted, note)) => report.removed.push(Removed {
                         path: path.clone(),
                         branch: branch.clone(),
@@ -429,40 +459,197 @@ pub fn cleanup(
     Ok(report)
 }
 
-/// [`remove_worktree`], then `git branch -d` when every commit of the branch is
-/// on a remote branch. Returns whether the branch was deleted and why not.
+/// How long `origin` may take to answer one question of [`Origin`].
+const FETCH_LIMIT: Duration = Duration::from_secs(60);
+
+/// What one cleanup asks `origin` about the branches it wants to delete. Each call has a time
+/// limit; the branches of `origin` and each base are asked for once.
+pub(crate) struct Origin<'a> {
+    root: &'a Path,
+    limit: Duration,
+    heads: Option<Result<Vec<String>, String>>,
+    bases: HashMap<String, Result<(), String>>,
+}
+
+impl<'a> Origin<'a> {
+    pub(crate) fn new(root: &'a Path, limit: Duration) -> Self {
+        Self {
+            root,
+            limit,
+            heads: None,
+            bases: HashMap::new(),
+        }
+    }
+
+    /// A git command that talks to `origin`.
+    fn ask(&self, args: &[&str]) -> Result<String, String> {
+        let mut cmd = crate::git_command::git(self.root, args)?;
+        cmd.env("GIT_TERMINAL_PROMPT", "0");
+        let out = crate::bounded::full_output_within(cmd, self.limit).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::TimedOut {
+                format!("git {} did not answer in time", args.join(" "))
+            } else {
+                format!("git could not be started: {e}")
+            }
+        })?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        } else {
+            let err = String::from_utf8_lossy(&out.stderr);
+            Err(format!("git {} failed: {}", args.join(" "), err.trim()))
+        }
+    }
+
+    /// The commit of `refs/pull/<number>/head` of `origin`, fetched.
+    fn pull_head(&self, number: u64) -> Result<String, String> {
+        let name = format!("refs/pull/{number}/head");
+        let listed = self.ask(&["ls-remote", "origin", &name])?;
+        let sha = listed
+            .lines()
+            .filter_map(|l| l.split_once('\t'))
+            .find(|(_, r)| *r == name)
+            .map(|(sha, _)| sha.to_owned())
+            .ok_or_else(|| format!("origin has no {name}"))?;
+        // By name, without a local ref: a ref under `refs/remotes` would count as pushed.
+        self.ask(&["fetch", "--no-tags", "origin", &name])?;
+        Ok(sha)
+    }
+
+    fn heads(&mut self) -> Result<Vec<String>, String> {
+        if let Some(heads) = &self.heads {
+            return heads.clone();
+        }
+        let heads = self.ask(&["ls-remote", "--heads", "origin"]).map(|out| {
+            out.lines()
+                .filter_map(|l| l.split_once("refs/heads/"))
+                .map(|(_, name)| name.trim().to_owned())
+                .collect::<Vec<_>>()
+        });
+        self.heads.insert(heads).clone()
+    }
+
+    pub(crate) fn fetch_base(&mut self, base: &str) -> Result<(), String> {
+        if let Some(fetched) = self.bases.get(base) {
+            return fetched.clone();
+        }
+        let spec = format!("+refs/heads/{base}:refs/remotes/origin/{base}");
+        let fetched = self
+            .ask(&["fetch", "--no-tags", "origin", &spec])
+            .map(|_| ())
+            .map_err(|e| format!("origin/{base} could not be fetched: {e}"));
+        self.bases.insert(base.to_owned(), fetched.clone());
+        fetched
+    }
+
+    /// Whether nothing of the branch at `commit` is lost with it: it has no commit that is not in
+    /// the head of merged pull request `number`, and `release/next` or the default branch of
+    /// `origin`, fetched now, has its content (also after a squash merge). `Err` is why it stays.
+    pub(crate) fn holds(
+        &mut self,
+        number: u64,
+        commit: &str,
+        default: Option<&str>,
+    ) -> Result<(), String> {
+        let head = self
+            .pull_head(number)
+            .map_err(|e| format!("the head of pull request #{number} could not be fetched: {e}"))?;
+        let root = self.root;
+        let after = git(root, &["rev-list", "--count", commit, "--not", &head])
+            .ok()
+            .and_then(|n| n.parse::<u64>().ok())
+            .ok_or_else(|| {
+                format!("it could not be compared with the head of pull request #{number}")
+            })?;
+        if after > 0 {
+            return Err(format!(
+                "{after} commit(s) after merged pull request #{number}, on no remote branch"
+            ));
+        }
+        let heads = self
+            .heads()
+            .map_err(|e| format!("the base could not be fetched: {e}"))?;
+        let (mut compared, mut failed) = (false, None);
+        let other = default.filter(|d| *d != "release/next");
+        for base in ["release/next"].into_iter().chain(other) {
+            if !heads.iter().any(|h| h == base) {
+                continue;
+            }
+            if let Err(e) = self.fetch_base(base) {
+                failed = Some(e);
+                continue;
+            }
+            let tracking = format!("refs/remotes/origin/{base}");
+            match has_content(&|args| git(root, args), &tracking, commit) {
+                Some(true) => return Ok(()),
+                Some(false) => compared = true,
+                None => {
+                    failed = Some(format!(
+                        "it could not be compared with origin/{base} (git merge-tree \
+                         --write-tree, git 2.38 or newer)"
+                    ));
+                }
+            }
+        }
+        Err(match failed {
+            Some(reason) => reason,
+            None if compared => "it has a change that is not in the base".into(),
+            None => "origin has no release/next or default branch to compare with".into(),
+        })
+    }
+}
+
+/// Whether `base` has the content of `head` (`finished_worktree::adds_nothing`); `None` when this
+/// git cannot compare.
+pub(crate) fn has_content(
+    git: &dyn Fn(&[&str]) -> Result<String, String>,
+    base: &str,
+    head: &str,
+) -> Option<bool> {
+    if adds_nothing(git, base, head) {
+        return Some(true);
+    }
+    // A conflict fails as well: merging the base into itself tells the two apart.
+    git(&["merge-tree", "--write-tree", base, base])
+        .ok()
+        .map(|_| false)
+}
+
+/// [`remove_worktree`], then the local branch: with `git branch -d` when every commit of it is on
+/// a remote branch, else when [`Origin::holds`] it, at the commit that was checked. Returns whether
+/// the branch was deleted and why not.
 fn remove_builtin(
-    root: &Path,
+    origin: &mut Origin<'_>,
     path: &str,
     branch: &str,
+    number: u64,
     default: Option<&str>,
 ) -> Result<(bool, Option<String>), String> {
+    let root = origin.root;
     remove_worktree(root, path)?;
+    let kept = |reason: String| Ok((false, Some(format!("branch kept: {reason}"))));
     if is_protected(branch, default) {
-        return Ok((false, Some("branch kept: protected".into())));
+        return kept("protected".into());
     }
     let local = format!("refs/heads/{branch}");
-    let unpushed = git(root, &["rev-list", "--count", &local, "--not", "--remotes"])
+    let Ok(sha) = git(
+        root,
+        &["rev-parse", "--verify", &format!("{local}^{{commit}}")],
+    ) else {
+        return kept("its commits could not be checked".into());
+    };
+    let unpushed = git(root, &["rev-list", "--count", &sha, "--not", "--remotes"])
         .ok()
         .and_then(|n| n.parse::<u64>().ok());
-    match unpushed {
-        Some(0) => {}
-        Some(n) => {
-            return Ok((
-                false,
-                Some(format!("branch kept: {n} commit(s) on no remote branch")),
-            ));
-        }
-        None => {
-            return Ok((
-                false,
-                Some("branch kept: its commits could not be checked".into()),
-            ));
-        }
-    }
-    match git(root, &["branch", "-d", branch]) {
-        Ok(_) => Ok((true, None)),
-        Err(e) => Ok((false, Some(format!("branch kept: {e}")))),
+    let deleted = match unpushed {
+        Some(0) => git(root, &["branch", "-d", branch]).map(|_| ()),
+        Some(_) => origin
+            .holds(number, &sha, default)
+            .and_then(|()| delete_branch(root, branch, &sha)),
+        None => return kept("its commits could not be checked".into()),
+    };
+    match deleted {
+        Ok(()) => Ok((true, None)),
+        Err(e) => kept(e),
     }
 }
 
