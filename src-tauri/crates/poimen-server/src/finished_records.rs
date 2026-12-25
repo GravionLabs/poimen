@@ -100,6 +100,7 @@ impl Finished {
     pub(super) fn save(&self, state: &State) -> std::io::Result<()> {
         let text = serde_json::to_vec_pretty(&state.records).map_err(std::io::Error::other)?;
         let tmp = self.file.with_extension("json.tmp");
+        let _writing = crate::sealed::writing(&self.file)?;
         std::fs::write(&tmp, text)?;
         std::fs::rename(&tmp, &self.file)
     }

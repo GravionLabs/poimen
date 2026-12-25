@@ -566,6 +566,7 @@ impl Worker {
     }
 
     fn write(&mut self, id: &str, frame: &[u8]) -> std::io::Result<()> {
+        let _writing = crate::sealed::writing(&self.dir)?;
         if !self.ready {
             prepare_dir(&self.dir)?;
             self.ready = true;
@@ -615,6 +616,9 @@ impl Worker {
 
     /// Drops the oldest records of `id` until it is at most `target` bytes.
     fn shrink(&mut self, id: &str, target: u64) {
+        let Ok(_writing) = crate::sealed::writing(&self.dir) else {
+            return;
+        };
         self.open.remove(id);
         let path = self.dir.join(id);
         let before = self.sizes.get(id).copied().unwrap_or(0);

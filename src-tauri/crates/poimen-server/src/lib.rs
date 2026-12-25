@@ -61,6 +61,7 @@ pub mod safe_outputs;
 pub mod sandbox;
 mod scheduler;
 mod scripts;
+mod sealed;
 mod settings_reread;
 mod shutdown;
 mod space_build;
@@ -561,7 +562,6 @@ impl Server {
     /// [`StartError::AlreadyRunning`] when a server answers, [`StartError::StateInUse`] when one
     /// on another socket holds the state directory.
     pub fn bind(config: Config) -> Result<Self, StartError> {
-        // Held until `server.shutdown` is done (see `lock_file`).
         let locks = lock_file::acquire(&config.socket, &config.state_file)?;
         let stored = store::load_or_refuse(&config.state_file)?;
         match transport::inspect(&config.socket)? {

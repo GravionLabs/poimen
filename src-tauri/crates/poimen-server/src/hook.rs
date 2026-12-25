@@ -115,6 +115,10 @@ pub(crate) fn log_failure(outcome: &Outcome, env: &HookEnv, what: &str) {
         let line = log_line(now_secs(), what, why, env);
         eprintln!("{line}");
         if let Some(log) = &env.log {
+            // A hook can run before any server made the state directory.
+            if let Some(dir) = log.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
             append(log, &line);
         }
     }

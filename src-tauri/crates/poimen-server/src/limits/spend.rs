@@ -207,6 +207,7 @@ impl Spend {
 
     fn save(&self, state: &State) -> std::io::Result<()> {
         let data = serde_json::to_vec(&state.sums).map_err(std::io::Error::other)?;
+        let _writing = crate::sealed::writing(&self.file)?;
         if let Some(dir) = self.file.parent() {
             store::create_private_dir(dir)?;
         }
