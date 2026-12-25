@@ -8,6 +8,7 @@ use std::path::Path;
 
 use crate::changes_class::{Class, annotate};
 use crate::changes_content::{read_content, read_worktree_file};
+use crate::changes_files::{StateFile, read_state_file};
 use crate::changes_stack::resolve;
 use crate::git::run_bytes;
 
@@ -241,10 +242,6 @@ pub fn file(
 
 pub use crate::changes_files::{write_ci_log, write_comments};
 
-/// Largest findings file the app reads.
-const MAX_FINDINGS: u64 = 1024 * 1024;
-const FINDINGS_PATH: [&str; 3] = [".agents", "state", "findings.json"];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -343,35 +340,12 @@ pub fn same_commit(sha: &str, head: &str) -> bool {
     !a.is_empty() && !b.is_empty() && (a.starts_with(&b) || b.starts_with(&a))
 }
 
-/// A path component that must be a real directory, never a symlink.
-fn real_dir(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
-}
-
 fn findings_in(top: &str) -> Result<FindingsResult, String> {
-    let mut path = Path::new(top).to_path_buf();
-    for part in &FINDINGS_PATH[..2] {
-        path.push(part);
-        if !real_dir(&path) {
-            return Ok(FindingsResult::None);
-        }
-    }
-    path.push(FINDINGS_PATH[2]);
-    let meta = match std::fs::symlink_metadata(&path) {
-        Ok(m) => m,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(FindingsResult::None),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    };
     let invalid = |error: String| Ok(FindingsResult::Invalid { error });
-    if !meta.file_type().is_file() {
-        return invalid("findings.json is not a regular file".into());
-    }
-    if meta.len() > MAX_FINDINGS {
-        return invalid("findings.json is too large (limit 1 MiB)".into());
-    }
-    let src = match std::fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) => return invalid(format!("findings.json could not be read: {e}")),
+    let src = match read_state_file(top, "findings.json")? {
+        StateFile::Missing => return Ok(FindingsResult::None),
+        StateFile::Invalid(error) => return invalid(error),
+        StateFile::Text(src) => src,
     };
     match parse_findings(&src) {
         Ok(findings) => {
@@ -398,6 +372,7 @@ pub fn findings(dir: &str, home: Option<&Path>) -> Result<FindingsResult, String
 mod tests {
     use super::*;
     use crate::changes_content::MAX_CONTENT;
+    use crate::changes_files::MAX_STATE_FILE;
     use crate::changes_files::{MAX_COMMENTS, write_ci_log_in, write_comments_in};
     use crate::test_dir::TestDir;
     use std::path::PathBuf;
@@ -851,7 +826,7 @@ mod tests {
         std::fs::remove_file(state.join("findings.json")).unwrap();
         std::fs::write(
             state.join("findings.json"),
-            vec![b' '; MAX_FINDINGS as usize + 1],
+            vec![b' '; MAX_STATE_FILE as usize + 1],
         )
         .unwrap();
         assert!(matches!(
