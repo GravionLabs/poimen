@@ -284,6 +284,34 @@ describe("review guide in the Changes tab", () => {
     expect(changes().classFilter()).toBe("tests");
   });
 
+  it("treats a file the class filter hides as any other open file", async () => {
+    const list: ChangeList = {
+      ...LIST,
+      files: [{ ...file("z.ts"), conflicted: true }, ...LIST.files.slice(1)],
+    };
+    tauri.answer("changes_list", () => structuredClone(list));
+    tauri.answer("changes_findings", () => ({
+      state: "ok",
+      head: "1111111aaaa",
+      stale: false,
+      findings: {
+        version: 1,
+        sha: "1111111aaaa",
+        source: "review",
+        findings: [{ severity: "major", file: "z.ts", line: 1, title: "t", why: "w" }],
+      },
+    }));
+    await render(() => ok());
+    changes().classFilter.set("tests");
+    await openGuide();
+    button("M z.ts")!.click();
+    await until(() => !!root.querySelector("app-conflict-view .stage-file"));
+    expect(root.querySelector("app-findings-panel")).toBeNull();
+    root.querySelector<HTMLButtonElement>("app-conflict-view .stage-file")!.click();
+    await until(() => tauri.calls("changes_stage").length === 1);
+    expect(tauri.calls("changes_stage")).toEqual([{ dir: "/repo", paths: ["z.ts"], stage: true }]);
+  });
+
   it("keeps the guide when the class filter leaves no file", async () => {
     await render(() => ok());
     await openGuide();

@@ -403,7 +403,11 @@ export class ChangesView {
     if (this.all()) selected = null;
     else if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
     else if (path && content) selected = { path, lines: 0 };
-    return mapFindings(this.findings.all(), lineCounts(this.changes.files(), selected));
+    // The guide opens files the class filter hides: the open one keeps its markers.
+    const shown = this.changes.files();
+    const open = selected ? this.changes.selectedFile() : undefined;
+    const files = open && !shown.includes(open) ? [...shown, open] : shown;
+    return mapFindings(this.findings.all(), lineCounts(files, selected));
   });
   protected readonly marks = computed<FindingMark[]>(() => this.marksFor(this.changes.selected()));
   /** The findings of one file as markers (a function: every section of the combined diff asks). */
@@ -617,13 +621,11 @@ export class ChangesView {
 
   /** The open file has an unresolved merge conflict (#1327). */
   protected selectedConflicted(): boolean {
-    const path = this.changes.selected();
-    return this.changes.files().some((f) => f.path === path && f.conflicted);
+    return !!this.changes.selectedFile()?.conflicted;
   }
 
   protected stageSelected(): void {
-    const path = this.changes.selected();
-    const file = this.changes.files().find((f) => f.path === path);
+    const file = this.changes.selectedFile();
     if (file) void this.changes.setStagedMany([file], true);
   }
 
