@@ -20,6 +20,11 @@ Read before you touch line comments, review findings, sending to an agent or the
 - Findings are stale when their `sha` is not a prefix of `HEAD`.
 - Finding lines are never rewritten in storage; they follow edits and reads in the editor only.
 
+## Review guide
+
+- The format is `docs/guide.md`.
+- An invalid guide file never fails the diff.
+
 ## Remote links
 
 - "Copy remote URL" points at the pushed commit of `@{upstream}` (a rename is followed) without a fetch.
