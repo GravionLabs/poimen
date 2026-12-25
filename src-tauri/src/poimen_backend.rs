@@ -46,7 +46,7 @@ pub struct PoimenBackend {
     /// The server of a machine (`machines.rs`): reached over SSH, never started or stopped here.
     remote: bool,
     /// Terminals started without waiting for a report (no hooks, or Codex), prompted without one.
-    unreported: Mutex<HashSet<String>>,
+    unreported: Mutex<HashMap<String, agent::UnreportedStart>>,
     next_id: AtomicU32,
     streams: Arc<Mutex<HashMap<u32, Arc<Stream>>>>,
     /// Terminals whose prompt bar holds text (#1163).
@@ -581,16 +581,18 @@ impl Backend for PoimenBackend {
             Ok(PromptResult::Stalled) => PromptOutcome::Stalled,
             Ok(PromptResult::Blocked) => PromptOutcome::Blocked,
             Ok(PromptResult::Working) => failed("the agent is working; wait until it is idle"),
-            Ok(PromptResult::NoAgent) if lock(&self.unreported).contains(target) => {
-                // An agent without hooks: type the text, there is no status to wait for.
-                match self.client.prompt_unreported(target, text) {
+            Ok(PromptResult::NoAgent) => {
+                let Some(start) = lock(&self.unreported).get(target).cloned() else {
+                    return failed("no agent reported in this terminal");
+                };
+                // An agent that has not reported: type the text, there is no status to wait for.
+                match self.client.prompt_unreported(target, &start, text) {
                     Ok(()) => PromptOutcome::Started {
                         status: "unknown".into(),
                     },
                     Err(e) => failed(&e.to_string()),
                 }
             }
-            Ok(PromptResult::NoAgent) => failed("no agent reported in this terminal"),
             Err(e) => failed(&e.to_string()),
         }
     }

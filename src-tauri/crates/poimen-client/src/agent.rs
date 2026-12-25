@@ -15,7 +15,9 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use poimen_core::typed_line::{Shell, typed};
-use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, TerminalStatus};
+use poimen_protocol::{
+    AgentInfo, AgentStatus, StatusChange, Terminal, TerminalSetDraft, TerminalStatus,
+};
 
 pub use session::{
     Authorized, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError, SessionEvent,
@@ -25,6 +27,11 @@ pub use session::{
 pub use watch::{CANCEL_TICK, Watched, watch_agent, watch_agent_until, watch_exit_until};
 
 use crate::{AttachmentWriter, Client, ClientError, to_value};
+
+/// What the server had recorded for a terminal when an agent was started in it without waiting for
+/// its report: the last entry of its status history, which an earlier agent may have left.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnreportedStart(Option<StatusChange>);
 
 /// How long `start_agent` waits for the `SessionStart` report of the agent.
 pub const START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -357,7 +364,7 @@ impl Client {
         terminal_id: &str,
         program: &str,
         args: &[String],
-    ) -> Result<(), AgentError> {
+    ) -> Result<UnreportedStart, AgentError> {
         self.start_unreported_in(terminal_id, &BTreeMap::new(), program, args)
     }
 
@@ -368,7 +375,7 @@ impl Client {
         env: &BTreeMap<String, String>,
         program: &str,
         args: &[String],
-    ) -> Result<(), AgentError> {
+    ) -> Result<UnreportedStart, AgentError> {
         self.start_unreported_under(terminal_id, env, "", program, args)
     }
 
@@ -380,7 +387,7 @@ impl Client {
         under: &str,
         program: &str,
         args: &[String],
-    ) -> Result<(), AgentError> {
+    ) -> Result<UnreportedStart, AgentError> {
         let terminal = self.find_terminal(terminal_id)?;
         if terminal.agent.is_some() {
             return Err(AgentError::AlreadyRunning);
@@ -392,16 +399,24 @@ impl Client {
         let line = command_line_under(env, under, program, args, kind)
             .ok_or(AgentError::UnsupportedShell)?;
         self.input(terminal_id, &typed(&line))?;
-        Ok(())
+        Ok(UnreportedStart(terminal.status_history.last().cloned()))
     }
 
     /// Types `text` and Enter into a terminal that runs an agent that has not reported (started
-    /// with `start_unreported`): none has no hooks, or it reports only with its first turn. No
-    /// status is waited for. The caller knows the terminal runs such an agent; the server cannot
-    /// tell it from a plain shell. An agent that did report and ended gets nothing typed: its
-    /// shell would run the text.
-    pub fn prompt_unreported(&self, terminal_id: &str, text: &str) -> Result<(), AgentError> {
-        if self.find_terminal(terminal_id)?.agent.is_some() {
+    /// with `start_unreported`, which answered `start`): the agent has no hooks or reports only
+    /// with its first turn. No status is waited for. The caller knows the terminal was started
+    /// that way; the server cannot tell it from a plain shell. Once the status history has moved
+    /// on since `start` without an agent left, the agent reported and ended, and nothing is typed:
+    /// its shell would run the text. The server keeps the history in memory only, so an agent that
+    /// ended before a server restart is not seen.
+    pub fn prompt_unreported(
+        &self,
+        terminal_id: &str,
+        start: &UnreportedStart,
+        text: &str,
+    ) -> Result<(), AgentError> {
+        let terminal = self.find_terminal(terminal_id)?;
+        if terminal.agent.is_some() || terminal.status_history.last() != start.0.as_ref() {
             return Err(AgentError::Gone);
         }
         self.submit(terminal_id, text)

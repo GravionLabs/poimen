@@ -467,7 +467,11 @@ fn nothing_is_typed_into_the_shell_of_a_codex_that_ended() {
             "terminal.list" => {
                 let mut t = term_json("t1", "s1");
                 if gone.load(std::sync::atomic::Ordering::SeqCst) {
-                    t["agent"] = json!({"status": "gone", "agent": "codex"});
+                    // As the server after a `gone` report: no agent, only the history.
+                    t["status_history"] = json!([
+                        {"at": 1, "status": "idle", "source": "codex"},
+                        {"at": 2, "status": "gone"},
+                    ]);
                 }
                 Ok(json!({"terminals": [t]}))
             }

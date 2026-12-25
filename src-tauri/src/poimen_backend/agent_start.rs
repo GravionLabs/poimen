@@ -60,8 +60,8 @@ pub(super) fn start(
     } else {
         client
             .start_unreported_under(terminal_id, &env, under, kind, args)
-            .map(|()| {
-                lock(&backend.unreported).insert(terminal_id.to_owned());
+            .map(|start| {
+                lock(&backend.unreported).insert(terminal_id.to_owned(), start);
             })
     };
     // Nothing was typed: the account must not stay for an agent started by hand later.
