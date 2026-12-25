@@ -40,7 +40,7 @@ pub(super) fn agent_prompt(shared: &Shared, p: AgentPrompt) -> ApiResult {
 
 /// Why the terminal's agent takes no prompt now. A hibernated agent has exited (or is exiting):
 /// the text would reach the shell.
-fn refusal(entry: &TerminalEntry) -> Option<PromptRefusal> {
+pub(crate) fn refusal(entry: &TerminalEntry) -> Option<PromptRefusal> {
     if entry.info.hibernated.is_some() {
         return Some(PromptRefusal::NoAgent);
     }
@@ -54,7 +54,7 @@ fn refusal(entry: &TerminalEntry) -> Option<PromptRefusal> {
 
 /// The terminal's input box holds unsent text: the prompt and CR would be appended to it and
 /// submit it, and a draft that starts with `!` or `/` would make the prompt a command.
-fn draft(entry: &TerminalEntry) -> Option<PromptRefusal> {
+pub(crate) fn draft(entry: &TerminalEntry) -> Option<PromptRefusal> {
     let since = entry
         .info
         .agent
@@ -76,7 +76,7 @@ pub(crate) fn unsent_input(entry: &TerminalEntry, since: u64) -> bool {
 /// C1) would act as keys, an invisible format character (Unicode category Cf: zero-width, bidi
 /// controls, U+FEFF) can hide a command from a reader or from a harness that trims it, and a
 /// leading `!` (shell mode) or `/` (a command) after whitespace is not a prompt.
-fn check_text(text: &str) -> Result<(), &'static str> {
+pub(crate) fn check_text(text: &str) -> Result<(), &'static str> {
     if text.trim().is_empty() {
         return Err("the prompt must not be empty");
     }

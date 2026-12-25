@@ -187,6 +187,7 @@ fn the_verify_of_the_current_dispatch_reaches_the_snapshot() {
             dispatch: of.map(str::to_owned),
             send_back: false,
             returns: 0,
+            return_sent_at: None,
             on_demand: false,
         });
         t

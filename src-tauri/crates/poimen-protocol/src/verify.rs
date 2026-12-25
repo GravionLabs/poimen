@@ -11,7 +11,7 @@ pub enum VerifyStatus {
     Passed,
     Failed,
     TimedOut,
-    /// The failure went back to the agent (no server sets it yet).
+    /// The failure goes back to the agent, whose next report on the dispatch is awaited.
     Returned,
 }
 
@@ -44,6 +44,10 @@ pub struct Verify {
     /// How often a failure went back to the agent.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub returns: u32,
+    /// When the line of the current return was typed into the agent, in milliseconds since the
+    /// epoch; absent until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_sent_at: Option<u64>,
     /// It was asked for, not started by a report: its terminal stays when it passes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_demand: bool,
