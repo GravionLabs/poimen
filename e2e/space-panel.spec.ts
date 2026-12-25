@@ -128,6 +128,7 @@ test.describe("space panel", () => {
       changes_file: { state: "text", old: "one", new: "two" },
       preview_read: { state: "text", text: "two", size: 3, hash: "h1" },
       changes_findings: { state: "none" },
+      changes_guide: null,
       changes_pr_state: { pushed: false, pull: null, base: "release/next", branch: "feat/panel" },
     });
     await openPane(page, "shell");

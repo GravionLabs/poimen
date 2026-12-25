@@ -10,7 +10,8 @@ Read before you touch the task picker, starting a task for an issue or opening a
   An untrusted project file is an error there, and no local path is checked.
 - The issue list and the plan of a remote task stay local.
 - A task from a work item is not offered on a machine because `repo.ensure` locates a clone by GitHub owner and name.
-- A modifier click on an issue link in a terminal opens the picker only when the link belongs to the `origin` of the pane's directory; otherwise it opens in the browser.
+- A modifier click on an issue or work item link in a terminal opens the picker only when the link belongs to the `origin` of the pane's directory; otherwise it opens in the browser.
+  A work item link is compared by organization and project, not by repository, because a work item belongs to a project.
 
 ## Item links
 

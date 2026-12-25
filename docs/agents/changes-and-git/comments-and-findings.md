@@ -30,6 +30,7 @@ Read before you touch line comments, review findings, review threads, sending to
 
 - The format is `docs/guide.md`.
 - An invalid guide file never fails the diff.
+- **Not in the guide** ignores the class filter, so no changed file is hidden.
 
 ## Remote links
 

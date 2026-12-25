@@ -2,6 +2,7 @@
 // A command that is not answered here fails the run with its name (`kit/backend.ts`).
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
+import { GUIDE } from "./guide";
 import { MACHINE_CHECK } from "./machine-check";
 import {
   BRANCH_PULL,
@@ -198,6 +199,7 @@ export function createPoimenDemo(): DemoBackend {
     schedules_alerts: { alerts: [] },
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
+    changes_guide: GUIDE,
     changes_review_threads: { state: "none" },
     worktree_branches: [],
     item_link_parse: ITEM_TARGET,
@@ -207,6 +209,7 @@ export function createPoimenDemo(): DemoBackend {
     // The worktree has a space already: it is only focused.
     create_space: { space_id: SNAPSHOT.spaces[0].space_id, created: false },
     azure_pulls: { viewer: null, repos: [] },
+    azure_repo: null,
     azure_work_items: { projects: [] },
     scripts_watch: null,
     bots_home_dir: HOME,
