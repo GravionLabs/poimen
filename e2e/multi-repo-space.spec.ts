@@ -30,6 +30,7 @@ const answers = () => ({
   close_terminal: null,
   changes_list: { base: "main", scope: "base", from: "abc", files: [] },
   changes_findings: null,
+  changes_guide: null,
   changes_pr_state: { branch: "feat/x", base: "main", pushed: false, existing: null },
   multi_task_cleanup_plan: {
     folder: FOLDER,

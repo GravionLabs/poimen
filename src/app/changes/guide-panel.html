@@ -1,0 +1,50 @@
+<div class="intro">
+  <p class="summary">{{ guide.summary }}</p>
+  <p class="source">{{ guide.source }}</p>
+</div>
+<hx-list aria-label="Review guide">
+  @for (step of guide.steps; track $index) {
+    @let s = $index;
+    <div hxListItem class="step">
+      <button
+        hx-list-row
+        type="button"
+        class="row"
+        [disabled]="!openable(step)"
+        (click)="openStep(s)"
+      >
+        <span class="hx-list-row-label wrap">{{ s + 1 }}. {{ step.title }}</span>
+      </button>
+      <p class="text">{{ step.text }}</p>
+      @for (ref of step.refs; track $index) {
+        <button
+          hx-list-row
+          type="button"
+          class="row ref"
+          [current]="at?.step === s && at?.ref === $index"
+          [disabled]="!changed(ref.file)"
+          (click)="openRef(s, $index)"
+        >
+          <span class="hx-list-row-label wrap">{{ location(ref) }}</span>
+          @if (!changed(ref.file)) {
+            <span class="hx-list-row-meta remark">not changed</span>
+          }
+        </button>
+      }
+    </div>
+  }
+</hx-list>
+@if (unnamed(); as rest) {
+  @if (rest.length) {
+    <h3 class="heading">Not in the guide</h3>
+    <hx-list aria-label="Not in the guide">
+      @for (file of rest; track file.path) {
+        @let parts = split(file.path);
+        <button hx-list-row type="button" (click)="fileOpened.emit(file.path)">
+          <span class="hx-list-row-icon">{{ statusLetter(file.status) }}</span>
+          <span class="hx-list-row-label">{{ parts.name }} {{ parts.dir }}</span>
+        </button>
+      }
+    </hx-list>
+  }
+}

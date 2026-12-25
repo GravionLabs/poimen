@@ -54,6 +54,15 @@ A review, by an agent or a skill such as `code-review`, can leave its findings i
 - Findings without a line, without a file or in a file without a diff are listed under **Other findings**.
 - **Send to agent** on a finding adds it to the pending comments (the button then reads **Added to comments**); it goes out with the next **Send to agent** of the Comments panel.
 
+## Review guide
+
+An agent can write a review guide about its change: the order in which to read it, step by step. It lies in `.agents/state/guide.json` of the worktree. Any agent or skill can write it; poimen only reads it, whenever it reads the changes. The format is in [docs/guide.md](https://github.com/GravionLabs/poimen/blob/main/docs/guide.md).
+
+- With a valid guide a switch **Files** / **Guide** shows above the file list. **Files** is chosen at first; the choice is kept per directory until you quit the app.
+- **Guide** shows the summary, who made the guide and the numbered steps, each with its text and its references (`file`, `file:12` or `file:12-40`). Texts are shown as written: no Markdown, no HTML, no links.
+- Click a reference to open the diff of its file; click a step to open its first one. A reference marked *not changed* points to a file that is not in the change list of the scope.
+- **Not in the guide** lists the changed files that no reference names, so none goes unread.
+
 ## Review threads of the pull request
 
 When the branch has an open pull request on GitHub (github.com or a configured GitHub Enterprise Server host), the panel **Review threads** below the diff lists its unresolved review threads, with the number of the pull request and their count. A thread shows its file and line (*removed lines* for a comment on the old side, *outdated* when the code changed since) and each comment with its author, age and text. **Open on GitHub** opens the thread in the browser.
@@ -99,6 +108,8 @@ The result shows in the status bar, for example *Fetch all: 3 updated, 5 up to d
 | *Pick the agent to send to* | More than one agent runs in the directory: pick one in the Comments panel. |
 | *The findings file is not valid and is ignored* | Fix `findings.json` as the message says; the diff works as usual. |
 | *These findings are for …, but HEAD is …* | The review is older than the last commit. The findings still show; run the review again for current ones. |
+| *The guide file is not valid and is ignored* | Fix `guide.json` as the message says; the file list and the diff work as usual. |
+| *This guide is for …, but HEAD is …* | The guide is older than the last commit. It is still offered; have the agent write it again for a current one. |
 | *Review threads of #… could not be read* | The text after it says why, for example `gh` is not signed in or GitHub is not reachable. The diff and your comments are not affected; **Refresh** reads again. |
 | Pull fails: *The working tree has uncommitted changes* | Commit or stash them first. |
 | Pull fails: *HEAD is detached* | Check out a branch first. |

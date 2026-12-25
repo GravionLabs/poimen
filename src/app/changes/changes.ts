@@ -221,6 +221,18 @@ export class Changes {
     return this.draft().classFilter;
   }
 
+  /** What the list column shows (`ChangesDraft.list`; `list` is the change list here). */
+  get listMode() {
+    return this.draft().list;
+  }
+  /** The current reference of the review guide. */
+  get guideAt() {
+    return this.draft().guideAt;
+  }
+  get guideRead() {
+    return this.draft().guideRead;
+  }
+
   readonly dir = signal("");
   /** The branch the open pull request targets: the base scope compares against it. */
   readonly prBase = signal<string | null>(null);
@@ -582,7 +594,9 @@ export class Changes {
   async abortOperation(): Promise<void> {
     if (this.busy()) return;
     await this.act(async () => {
-      const out = await this.bridge.invoke<string>("changes_abort_operation", { dir: this.dir() });
+      const out = await this.bridge.invoke<string>("changes_abort_operation", {
+        dir: this.dir(),
+      });
       return out || "Aborted.";
     });
   }
