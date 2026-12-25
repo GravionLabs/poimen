@@ -56,6 +56,15 @@ pub(super) fn from_root(root: &Value, warnings: &mut Vec<String>) -> SystemNotif
     out
 }
 
+/// Returns `text` with `notifications.<key>` set to `on`, touching nothing else. `key` is one of
+/// the switches of [`SystemNotifications`], in the spelling of the file.
+pub fn set_text(text: &str, key: &str, on: bool) -> Result<String, String> {
+    if !["enabled", "blocked", "error", "done", "showQuestion"].contains(&key) {
+        return Err(format!("notifications has no switch {key:?}"));
+    }
+    poimen_core::settings::set_path_text(text, &["notifications", key], &on.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +130,33 @@ mod tests {
         let (read_, warnings) = read(json!({ "notifications": false }));
         assert_eq!(read_, SystemNotifications::default());
         assert_eq!(warnings, ["notifications must be an object"]);
+    }
+
+    #[test]
+    fn set_text_writes_only_the_key_and_the_loader_reads_it_back() {
+        let text = "{\n  // mine\n  \"theme\": \"dark\",\n  \"notifications\": { \"blocked\": false }\n}";
+        let out = set_text(text, "done", true).unwrap();
+        assert!(out.contains("// mine"), "{out}");
+        assert!(!out.contains("enabled"), "{out}");
+        let back = resolve(Some(&out), || None);
+        assert_eq!(back.theme, "dark");
+        assert!(!back.system_notifications.blocked);
+        assert!(back.system_notifications.done);
+        let again = set_text(&out, "done", false).unwrap();
+        assert_eq!(again, out.replace("\"done\": true", "\"done\": false"));
+        for key in ["enabled", "blocked", "error", "showQuestion"] {
+            let out = set_text("{}", key, false).unwrap();
+            let read: Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(read, json!({ "notifications": { key: false } }));
+        }
+    }
+
+    #[test]
+    fn set_text_refuses_another_key_and_a_notifications_that_is_no_object() {
+        assert!(set_text("{}", "sound", true).is_err());
+        assert!(set_text("{}", "show_question", true).is_err());
+        let error = set_text("{\"notifications\": false}", "done", true).unwrap_err();
+        assert_eq!(error, "notifications in config.json is not an object");
     }
 
     #[test]

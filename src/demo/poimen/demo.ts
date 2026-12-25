@@ -106,6 +106,7 @@ export function createPoimenDemo(): DemoBackend {
     get_worktree_rule: { mode: "unset", limit: 4, cross_space: false },
     remote_files_send: [],
     set_terminal_colors: null,
+    set_system_notification: null,
     set_source_roots: null,
     account_add: { dir: `${HOME}/.claude-work` },
     account_login: null,

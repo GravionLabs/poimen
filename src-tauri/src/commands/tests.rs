@@ -201,6 +201,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "set_sound",
     "set_source_roots",
     "set_spaces_layout",
+    "set_system_notification",
     "set_space_templates",
     "set_terminal_colors",
     "set_terminal_font_family",

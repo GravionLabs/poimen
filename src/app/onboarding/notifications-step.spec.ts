@@ -26,9 +26,11 @@ async function setup(settings: object = {}, fail = false) {
   const root = fixture.nativeElement as HTMLElement;
   const box = (kind: string) =>
     root.querySelector<HTMLInputElement>(`[data-sound="${kind}"] input`)!;
+  const notification = (key: string) =>
+    root.querySelector<HTMLInputElement>(`[data-notification="${key}"] input`)!;
   const writes = () => bridge.invoke.mock.calls.filter(([c]) => String(c).startsWith("set_"));
   const detect = () => fixture.detectChanges();
-  return { root, box, writes, detect, store };
+  return { root, box, notification, writes, detect, store };
 }
 
 describe("NotificationsStep (#1497)", () => {
@@ -65,6 +67,48 @@ describe("NotificationsStep (#1497)", () => {
     expect(root.querySelector('[data-sound="done"] .detail')!.textContent).toContain("~/ding.wav");
     expect(root.querySelector('[data-sound="blocked"] .detail')).toBeNull();
     expect(writes()).toEqual([]);
+  });
+
+  const KINDS = ["blocked", "error", "done"];
+
+  it("shows the system notifications as set and sends nothing on open (#2589)", async () => {
+    const { notification, writes, root } = await setup({
+      systemNotifications: { enabled: true, blocked: false, error: true, done: false },
+    });
+    expect(notification("enabled").checked).toBe(true);
+    expect(KINDS.map((k) => notification(k).checked)).toEqual([false, true, false]);
+    expect(KINDS.map((k) => notification(k).disabled)).toEqual([false, false, false]);
+    expect(root.textContent!.replace(/\s+/g, " ")).toContain(
+      "Settings > Backend > Notifications has a test button and the option to show the question " +
+        "of the agent.",
+    );
+    expect(writes()).toEqual([]);
+  });
+
+  it("writes only the key of the switched system notification (#2589)", async () => {
+    const { notification, writes, detect } = await setup();
+    for (const key of ["done", "error", "blocked", "enabled"]) {
+      notification(key).click();
+      detect();
+    }
+    expect(writes()).toEqual([
+      ["set_system_notification", { key: "done", on: true }],
+      ["set_system_notification", { key: "error", on: false }],
+      ["set_system_notification", { key: "blocked", on: false }],
+      ["set_system_notification", { key: "enabled", on: false }],
+    ]);
+    expect(KINDS.map((k) => notification(k).disabled)).toEqual([true, true, true]);
+    expect(KINDS.map((k) => notification(k).checked)).toEqual([false, false, true]);
+  });
+
+  it("restores a system notification switch when the write fails (#2589)", async () => {
+    const { notification, detect, store } = await setup({}, true);
+    notification("enabled").click();
+    detect();
+    await vi.waitFor(() => expect(store.writeError()).toContain("denied"));
+    detect();
+    expect(notification("enabled").checked).toBe(true);
+    expect(notification("blocked").disabled).toBe(false);
   });
 
   it("restores the switch when the write fails", async () => {

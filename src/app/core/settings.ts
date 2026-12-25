@@ -575,6 +575,13 @@ export class SettingsStore {
     await this.write({ keepAwake }, "the keep awake option", "set_keep_awake", { on: keepAwake });
   }
 
+  /** Writes `notifications.<key>` of config.json and applies it at once. */
+  async setSystemNotification(key: keyof SystemNotificationSettings, on: boolean): Promise<void> {
+    const systemNotifications = { ...this._settings().systemNotifications, [key]: on };
+    const what = "the system notifications";
+    await this.write({ systemNotifications }, what, "set_system_notification", { key, on });
+  }
+
   /** Writes `terminalPriority` of config.json; it applies to terminals started later. */
   async setLowTerminalPriority(lowTerminalPriority: boolean): Promise<void> {
     await this.write({ lowTerminalPriority }, "the terminal priority", "set_terminal_priority", {

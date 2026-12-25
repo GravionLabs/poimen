@@ -286,6 +286,7 @@ commands! {
         source_roots::set_source_roots,
         settings_write::set_space_templates,
         settings_write::set_spaces_layout,
+        settings_write::set_system_notification,
         settings::set_terminal_font_family,
         settings::set_terminal_font_size,
         agent_settings::set_terminal_history,
