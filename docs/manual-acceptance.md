@@ -55,7 +55,7 @@ still answers is used as it is. A local build shows the version of the last rele
 bar, so the server and the protocol shown there tell which server runs.
 
 Items to run with `tauri dev`: U-1, G-1, the agent and hook items (M-4 to M-7 and their copies on
-Windows and Linux), W-S-9 to W-S-14, M-16, W-S-20, L-D-13 and the checks a release adds. The package items run on the
+Windows and Linux), W-S-9 to W-S-14, M-16, M-17, W-S-20, L-D-13 and the checks a release adds. The package items run on the
 published stable release (above).
 
 ### D-1 The dev app uses the server of `release/next`
@@ -249,6 +249,15 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   one from before (a few more or less), and the sample shows no `NSTimer` and no `deliveredNotifications` on the
   main thread.
 - **Source:** #2555, #676.
+
+### M-17 A failed verify goes back to the agent
+
+- **Steps:** in a repository whose trusted project file has `"verifyPolicy": "return"` and a `verify` that fails once
+  (`test -e .verified || { touch .verified; echo "run it again"; exit 1; }`), let poimen start Claude Code with a small
+  task and wait for its report. Do not type into its terminal.
+- **Expected:** the agent gets the line that starts `poimen: the verify command of this project failed`, fixes the cause
+  and reports again, and the second verify passes.
+- **Source:** #2601.
 
 ## Windows: `-setup.exe`
 

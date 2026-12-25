@@ -132,6 +132,7 @@ fn stored(id: &str) -> StoredTerminal {
             timeout_ms: 600_000,
             dispatch: Some("d1".into()),
             send_back: false,
+            return_sent_at: Some(1_700_000_000_002),
             returns: 0,
             on_demand: false,
         }),

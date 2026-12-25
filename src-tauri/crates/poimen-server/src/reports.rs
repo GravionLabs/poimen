@@ -1,6 +1,6 @@
 //! `terminal.report_done` (#980): the agent of a terminal reports its result once at its end. Each
 //! assignment of a terminal has a dispatch id (`terminal.dispatch`, #1347); only a report on the
-//! latest one is accepted, once. The
+//! latest one is accepted, once (and once more while its verify is `returned`). The
 //! server stores it on the terminal (`Terminal.report`, kept in `server.json`) and tells the agent
 //! that started the terminal (`Terminal.started_by`) with one line typed into it. The line names
 //! the reporting terminal and the outcome, never the summary (the starter reads that with
@@ -19,6 +19,7 @@ use std::time::Duration;
 use poimen_protocol::report::{
     AgentReport, DispatchResult, TerminalDispatch, TerminalReportDone, TerminalReportRead,
 };
+use poimen_protocol::verify::VerifyStatus;
 use poimen_protocol::{AgentStatus, TerminalStatus};
 use serde_json::json;
 
@@ -103,11 +104,18 @@ pub(crate) fn terminal_report_done(shared: &Arc<Shared>, p: TerminalReportDone) 
             )));
         }
         // Without `dispatch` (one more release) the report counts for the latest one.
-        if entry
+        // A `returned` verify asks for one more report on its dispatch.
+        let asked_again = entry
             .info
-            .report
+            .verify
             .as_ref()
-            .is_some_and(|r| r.dispatch == latest)
+            .is_some_and(|v| v.status == VerifyStatus::Returned && v.dispatch == latest);
+        if !asked_again
+            && entry
+                .info
+                .report
+                .as_ref()
+                .is_some_and(|r| r.dispatch == latest)
         {
             return Err(invalid("the terminal has already reported; report once"));
         }
@@ -121,6 +129,9 @@ pub(crate) fn terminal_report_done(shared: &Arc<Shared>, p: TerminalReportDone) 
             dispatch: latest,
         };
         entry.info.report = Some(report.clone());
+        if planned.is_none() {
+            shared.fail_return(&mut inner, &p.terminal_id);
+        }
         // Under the same hold: no list shows this report without its verify.
         let verify =
             planned.and_then(|plan| shared.begin_verify(&mut inner, &p.terminal_id, plan, &report));
