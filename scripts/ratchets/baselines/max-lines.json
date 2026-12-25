@@ -19,7 +19,7 @@
   "src-tauri/src/settings_transfer.rs": 1171,
   "src/app/app.ts": 940,
   "src/app/core/snapshot.spec.ts": 1012,
-  "src/app/core/snapshot.ts": 937,
+  "src/app/core/snapshot.ts": 932,
   "src/app/deliver/deliver-view.spec.ts": 871,
   "src/app/github/issues.ts": 810,
   "src/app/terminal-view/terminal-view.spec.ts": 1258

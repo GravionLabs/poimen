@@ -141,7 +141,7 @@ fn the_verify_is_optional_and_round_trips() {
     let full = serde_json::json!({
         "status":"timed_out","command":"make","exit_code":1,"tail":["x"],"terminal":"t3",
         "started_at":5,"ended_at":8,"timeout_ms":9,"dispatch":"d1","send_back":true,
-        "returns":2,"on_demand":true
+        "returns":2,"return_sent_at":7,"on_demand":true
     });
     let verify: Verify = serde_json::from_value(full.clone()).unwrap();
     assert!(!verify.pending());

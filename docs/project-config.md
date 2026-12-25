@@ -65,8 +65,7 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   the project file of the main checkout is trusted and no sandboxed process could write the
   worktree; the rules are in [`protocol.md`](protocol.md).
 - `verifyPolicy`: what a failed verify does: `"report"` (default) reports the result, `"return"`
-  sends the work back to the agent (no server sends it back yet). Any other value is a warning and
-  counts as `"report"`.
+  sends the work back to the agent. Any other value is a warning and counts as `"report"`.
 - `verifyTimeoutMinutes`: the longest the verify may run, a whole number of minutes from 1 to 120
   (default 10). Any other value is a warning and counts as 10. Without a `verify` for the current
   platform, this key and `verifyPolicy` have no effect.

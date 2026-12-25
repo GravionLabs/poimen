@@ -80,7 +80,7 @@ The Project panel shows the files, the changes and the pull request checks of th
 
 <TabItem label="Flow">
 
-The Output panel reads the session transcripts of Claude Code and GitHub Copilot CLI, read-only. The **Flow** tab draws a run as a graph: the main agent, its subagents and the skills each one called, with status, duration and tokens per node. See [Subagents and the Flow tab](/guide/agents#subagents-and-the-flow-tab).
+The Output panel reads the session transcripts of Claude Code, GitHub Copilot CLI and Codex CLI, read-only (Codex CLI subagents are not shown). The **Flow** tab draws a run as a graph: the main agent, its subagents and the skills each one called, with status, duration and tokens per node. See [Subagents and the Flow tab](/guide/agents#subagents-and-the-flow-tab).
 
 <Screenshot src="flow-subagents-dark.png" light="flow-subagents-light.png" alt="The Flow tab with a run of one main agent, subagents for implementing, reviewing and fixing, and the skills implementation and code-review nested under them, each with status, duration, tool calls and tokens" caption="A run with subagents and skills nested under the agent that called them (running nodes are outlined, follows the site theme)." />
 

@@ -21,6 +21,8 @@ use serde_json::{Value, json};
 use crate::server_dir::ServerDir;
 use crate::test_env;
 
+mod send_back;
+
 const LONG: Duration = Duration::from_secs(30);
 
 /// The directories of one test; they outlive the servers started in it.

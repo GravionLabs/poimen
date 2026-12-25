@@ -372,7 +372,7 @@ fn tools() -> Value {
         wait_any::tool(),
         {
             "name": "report_done",
-            "description": "Call once at the very end of your work when another agent started you: reports the result to the agent that started you (poimen types a line into it when it is idle) and closes your run in the Runs view. Report once per dispatch, with the `dispatch` your prompt names and a summary of at most three sentences. A stale dispatch is refused with the current one: then you were prompted again, report on that prompt.",
+            "description": "Call once at the very end of your work when another agent started you: reports the result to the agent that started you (poimen types a line into it when it is idle) and closes your run in the Runs view. Report once per dispatch, with the `dispatch` your prompt names and a summary of at most three sentences. A stale dispatch is refused with the current one: then you were prompted again, report on that prompt. poimen may ask for a second report: when the verify command of the project fails after `succeeded`, it can type the failure into your terminal; fix the cause and call this again with the same dispatch.",
             "inputSchema": {"type": "object", "properties": {
                 "dispatch": {"type": "string", "description": "The dispatch id your prompt names. Without it the report still works for one release (deprecated)."},
                 "outcome": {"type": "string", "enum": ["succeeded", "failed", "cancelled"]},

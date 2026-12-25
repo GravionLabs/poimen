@@ -47,7 +47,7 @@ export interface RunFlow {
 export const RUN_NODE_ID = "run";
 
 /** The harnesses whose transcripts poimen reads. */
-const FOLLOWED_HARNESSES: readonly string[] = ["claude", "copilot"];
+const FOLLOWED_HARNESSES: readonly string[] = ["claude", "copilot", "codex"];
 
 const ms = (ts: string | null | undefined): number | null => {
   const t = ts ? Date.parse(ts) : NaN;
