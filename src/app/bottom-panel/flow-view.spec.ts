@@ -149,8 +149,7 @@ describe("FlowView on hx-flow", () => {
           .nodes.map((n) => [n.node.id, n.position]),
       );
     /** The node that is read out with a name starting with `title`. */
-    const node = (title: string) =>
-      el.querySelector<HTMLElement>(`[role="button"][aria-label^="${title},"]`)!;
+    const node = (title: string) => el.querySelector<HTMLElement>(`[aria-label^="${title},"]`)!;
     return { fixture, el, settle, rendered, view, move, press, places, node };
   }
 
@@ -222,6 +221,15 @@ describe("FlowView on hx-flow", () => {
     chosen.click();
     chosen.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(opened.mock.calls).toEqual([["a"], ["a"]]);
+  });
+
+  it("makes only a node that opens something a button with a tab stop", async () => {
+    agents.set([agent("a")]);
+    const { node } = await render();
+    const semantics = (title: string) =>
+      ["role", "tabindex"].map((name) => node(title).getAttribute(name));
+    expect(semantics("Agent a")).toEqual(["button", "0"]);
+    expect(semantics("s1")).toEqual(["group", null]);
   });
 
   /** A node that reaches out of the panel to the left, and the centering `hx-flow` asks for. */

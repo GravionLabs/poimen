@@ -50,6 +50,7 @@ import { WorkerFollows } from "../core/worker-follows";
 import { Icon } from "../ui/icon/icon";
 import { FlowDots } from "./flow-dots";
 import { FlowKeepView } from "./flow-keep-view";
+import { FlowNodeRole } from "./flow-node-role";
 import { FlowNodeTokens } from "./flow-node-tokens";
 
 /** A node of the flow as `hx-flow` takes it, with the node of the run or of the agent it draws. */
@@ -106,6 +107,7 @@ type WorkerState = "loading" | "ready" | "waiting" | "failed";
   imports: [
     FlowDots,
     FlowKeepView,
+    FlowNodeRole,
     FlowNodeTokens,
     HxFlow,
     HxFlowNodeTemplate,
@@ -292,7 +294,7 @@ export class FlowView {
     else if (node.terminalId && !node.closed) this.paneChosen.emit(node.terminalId);
   }
 
-  /** A node was chosen by click, Enter or space; a node of a script's run opens nothing. */
+  /** A node was chosen by click, Enter or space; a node of a script's run opens nothing (`appFlowNodeRole`). */
   protected choose(step: FlowStep): void {
     if (step.agent) this.open(step.agent);
   }
