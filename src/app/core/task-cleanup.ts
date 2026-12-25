@@ -10,7 +10,7 @@ import { TauriBridge } from "./tauri";
 import { UiState } from "./ui-state";
 import { multiRepos, type SpaceRepo } from "./space-repos";
 
-/** A worktree the cleanup removed (`Removed` of `worktree.rs`). */
+/** A worktree the cleanup removed (`Removed` of `worktree_cleanup.rs`). */
 export interface CleanupRemoved {
   path: string;
   branch: string;
@@ -19,7 +19,10 @@ export interface CleanupRemoved {
   note: string | null;
 }
 
-/** A worktree the cleanup left (`Left` of `worktree.rs`). */
+/**
+ * A worktree the cleanup left (`Left` of `worktree_cleanup.rs`). A detached one has an empty
+ * `branch` and `command` and `pr` 0.
+ */
 export interface CleanupLeft {
   path: string;
   branch: string;
@@ -54,7 +57,10 @@ export function cleanupSummary(report: CleanupReport, target: CleanupTarget = nu
   return `Clean up merged tasks${onText(target)}: ${counts(report)}`;
 }
 
-/** The lines for the Log tab: the summary, kept branches, and each left worktree with its command. */
+/**
+ * The lines for the Log tab: the summary, kept branches, and each left worktree with its reason and,
+ * when it has one, its command.
+ */
 export function cleanupLog(
   report: CleanupReport,
   target: CleanupTarget = null,
@@ -65,8 +71,9 @@ export function cleanupLog(
     if (r.note) lines.push({ text: `Removed ${r.path}${on} (PR #${r.pr}); ${r.note}` });
   }
   for (const l of report.left) {
-    lines.push({ text: `Left ${l.path}${on} (${l.branch}, PR #${l.pr}): ${l.reason}` });
-    lines.push({ text: `Remove it by hand${on}: ${l.command}`, detail: true });
+    const what = l.branch ? ` (${l.branch}, PR #${l.pr})` : "";
+    lines.push({ text: `Left ${l.path}${on}${what}: ${l.reason}` });
+    if (l.command) lines.push({ text: `Remove it by hand${on}: ${l.command}`, detail: true });
   }
   return lines;
 }
@@ -107,7 +114,7 @@ const reasonOf = (err: unknown): string =>
 
 /**
  * "Clean up merged tasks": removes the worktrees, spaces and local branches of the repository
- * whose pull request is merged (`task_cleanup`, see `worktree.rs` for what is never touched), on
+ * whose pull request is merged (`task_cleanup`, see `worktree_cleanup.rs` for what is never touched), on
  * this Mac and on every connected machine (`machine_task_cleanup`, #284: the merged pull requests
  * come from the local `gh`, the git work runs on the machine's server in its clone). A user
  * action only; the result is one notice with a part per machine, the details are in the Log tab
