@@ -172,10 +172,10 @@ export class GithubView {
     });
     this.loadAll(false);
     effect(() =>
-      this.agentActions.ensureLoaded([
-        ...this.azure.repos().map((r) => r.root),
-        ...this.workItems.roots(),
-      ]),
+      this.agentActions.ensureLoaded(
+        this.azure.repos().map((r) => r.root),
+        this.workItems.roots(),
+      ),
     );
   }
 

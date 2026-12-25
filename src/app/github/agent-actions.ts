@@ -353,15 +353,15 @@ export class AgentActions {
 
   /**
    * The repositories the lists have read, once each; the GitHub view calls this when they change,
-   * with the roots of the Azure DevOps lists in `more`.
+   * the Azure DevOps roots in `more` (pulls) and `tasks` (work items).
    */
-  ensureLoaded(more: readonly string[] = []): void {
+  ensureLoaded(more: readonly string[] = [], tasks: readonly string[] = []): void {
     const roots = [
       ...(this.pulls.result()?.repos ?? []).map((r) => r.root),
       ...(this.issues.result() ?? []).map((r) => r.root),
     ];
-    for (const root of [...roots, ...more]) void this.load(root);
-    void this.issueTasks.load([...roots, ...more]);
+    for (const root of [...roots, ...more, ...tasks]) void this.load(root);
+    void this.issueTasks.load([...roots, ...tasks]);
   }
 
   /** Reads the actions of the repository at `root` (defaults, user and trusted project file). */

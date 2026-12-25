@@ -759,7 +759,7 @@ describe("AgentActions", () => {
     it("reads the task worktrees of the roots given to ensureLoaded", async () => {
       tauri.answer("worktree_branches", () => [{ path: "/src/site-12", branch: "feat/12-x" }]);
       tauri.answer("get_agent_actions", () => ({ actions: [] }));
-      actions.ensureLoaded(["/src/site"]);
+      actions.ensureLoaded([], ["/src/site"]);
       const tasks = TestBed.inject(IssueTasks);
       await vi.waitFor(() => expect(tasks.label("/src/site", 12)).toBe("Open space"));
     });
