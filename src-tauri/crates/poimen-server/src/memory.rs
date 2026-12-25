@@ -18,6 +18,7 @@ use poimen_core::bounded::output_within;
 use poimen_core::gui_path;
 use poimen_protocol::{Event, MemoryKind, Terminal, TerminalList, TerminalStatus};
 
+use crate::device_allow::Role;
 use crate::{ApiResult, Inner, Shared, lock, ports};
 
 /// How old the process table may be before `terminal.list` reads it again.
@@ -228,7 +229,9 @@ fn running(inner: &Inner) -> impl Iterator<Item = (&str, u32)> {
 ///
 /// `processes` is held over the whole list, so lists take turns; `inner` is free while `ps` and
 /// `lsof` run.
-pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
+///
+/// A device gets no `verify`: its command and screen lines are terminal output (ADR 0037).
+pub(crate) fn terminal_list(shared: &Shared, p: TerminalList, role: &Role) -> ApiResult {
     shared.expire_tokens();
     let readers = Arc::clone(&shared.readers.read().unwrap_or_else(|e| e.into_inner()));
     let mut events = Vec::new();
@@ -267,6 +270,9 @@ pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
             .filter(|t| p.space_id.as_ref().is_none_or(|id| &t.info.space_id == id))
             .map(|t| {
                 let mut info = t.info.clone();
+                if matches!(role, Role::Device { .. }) {
+                    info.verify = None;
+                }
                 if info.status == TerminalStatus::Running {
                     let pid = t.host.as_ref().and_then(|h| h.child_pid());
                     let used = pid.and_then(|pid| usage.get(&pid));

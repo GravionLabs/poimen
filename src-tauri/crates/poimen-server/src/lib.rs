@@ -146,7 +146,7 @@ impl Config {
     }
 }
 
-use lookups::{invalid, now_millis, require_name, tab_json, terminal_mut};
+use lookups::{invalid, not_found, now_millis, require_name, tab_json, terminal_mut};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -250,6 +250,7 @@ impl TerminalEntry {
             run: self.info.run.clone(),
             task: self.info.task.clone(),
             report: self.info.report.clone(),
+            verify: self.info.verify.clone(),
             dispatch: self.info.dispatch.clone(),
             account: self.info.account.clone(),
             sandbox: self.info.sandbox.clone(),
@@ -394,6 +395,8 @@ pub(crate) struct Shared {
     transcripts: Mutex<HashMap<(String, String), Followed>>,
     /// The worktrees of workers that are removed when their work is over (#1556).
     finished: finished::Finished,
+    /// The verify terminals nobody waits for any more (their reporting terminal was closed).
+    verify: reports::VerifyOrphans,
     /// The open `agent.confirm` requests (#615): the answer of the app goes to the waiting one.
     confirms: confirm::Confirms,
     next_id: AtomicU64,
@@ -546,10 +549,6 @@ impl Shared {
 
 type ApiResult = Result<Value, (ErrorCode, String)>;
 
-fn not_found(what: &str, id: &str) -> (ErrorCode, String) {
-    (ErrorCode::NotFound, format!("no {what} {id}"))
-}
-
 /// A bound server, ready to [`serve`](Server::serve).
 pub struct Server {
     listener: Listener,
@@ -621,6 +620,7 @@ impl Server {
                 log::line(&log_file, "devices", m);
             })),
             limits: limits::Limits::load(&config.state_file),
+            verify: Default::default(),
             confirms: confirm::Confirms::default(),
             next_id: AtomicU64::new(stored.next_id.max(history.next_id())),
             socket: config.socket,
@@ -822,7 +822,7 @@ fn dispatch_method(
         "space.rename" => space_ops::space_rename(shared, parsed(request)?),
         "space.set_status" => space_ops::space_set_status(shared, parsed(request)?),
         "space.close" => space_ops::space_close(shared, parsed(request)?),
-        "terminal.list" => memory::terminal_list(shared, parsed(request)?),
+        "terminal.list" => memory::terminal_list(shared, parsed(request)?, &conn.role),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         m if m.starts_with("limits.") => limits::dispatch(shared, request),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
