@@ -222,6 +222,19 @@ impl Env {
             .collect()
     }
 
+    /// The next `terminal.verify_changed`.
+    fn changed(&self) -> Verify {
+        loop {
+            if let Event::TerminalVerifyChanged { verify, .. } = self
+                .events
+                .recv_timeout(LONG)
+                .expect("a change of the verify")
+            {
+                return verify;
+            }
+        }
+    }
+
     /// The next `terminal.verify_changed` that ends a verify.
     fn ended(&self) -> (String, Verify) {
         loop {
@@ -269,6 +282,13 @@ fn a_succeeded_report_runs_the_verify_in_the_worktree_and_closes_a_passed_one() 
     let d = Dirs::new();
     let env = d.start();
     let (reporter, id) = running(&d, &env);
+    // Stored as running before the terminal starts, then with its id.
+    let (first, second) = (env.changed(), env.changed());
+    assert_eq!(
+        (first.status, first.terminal),
+        (VerifyStatus::Running, None)
+    );
+    assert_eq!(second.terminal.as_ref(), Some(&id));
 
     let terminal = env.terminal(&id).unwrap();
     assert_eq!(terminal.name, "verify");
@@ -407,6 +427,43 @@ fn a_running_verify_goes_on_after_a_restart() {
     d.release();
     let (_, verify) = env.ended();
     assert_eq!(verify.status, VerifyStatus::Passed);
+}
+
+/// Restarts the server of a running verify with `change` made to its stored form.
+fn restarted_with(d: &Dirs, env: Env, reporter: &str, change: (&str, Value)) -> Env {
+    env.shutdown(true);
+    let path = d.root.join("state/server.json");
+    let mut state: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let terminals = state["terminals"].as_array_mut().unwrap();
+    let stored = terminals.iter_mut().find(|t| t["id"] == reporter).unwrap();
+    stored["verify"][change.0] = change.1;
+    std::fs::write(&path, state.to_string()).unwrap();
+    d.start_with("next", Some(d.home()))
+}
+
+#[test]
+fn a_passed_verify_on_demand_keeps_its_terminal() {
+    let d = Dirs::new();
+    let env = d.start();
+    let (reporter, id) = running(&d, &env);
+    let env = restarted_with(&d, env, &reporter.id, ("on_demand", json!(true)));
+    d.release();
+    let (_, verify) = env.ended();
+    assert_eq!(verify.status, VerifyStatus::Passed);
+    assert_eq!(env.terminal(&id).unwrap().status, TerminalStatus::Exited);
+    assert_eq!(env.leaves(), [reporter.id.clone(), id]);
+}
+
+#[test]
+fn a_verify_terminal_lost_over_a_restart_fails_the_verify() {
+    let d = Dirs::new();
+    let env = d.start();
+    let (reporter, _) = running(&d, &env);
+    let env = restarted_with(&d, env, &reporter.id, ("terminal", json!("t999")));
+    (env.sweep)(env.verify_of(&reporter.id).unwrap().started_at);
+    let (_, verify) = env.ended();
+    assert_eq!(verify.status, VerifyStatus::Failed);
+    assert_eq!(verify.exit_code, None);
 }
 
 /// Reports `outcome` for `reporter`, a shell in the worktree, and checks that nothing runs.
