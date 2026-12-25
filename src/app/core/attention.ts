@@ -1,16 +1,23 @@
 import { Injectable, computed, signal } from "@angular/core";
 import {
   agentKind,
+  isWarning,
   needsAttention,
-  paneWarning,
   type AgentStatus,
   type SpaceNode,
   type Terminal,
 } from "./snapshot";
 
-/** The ids of the panes that are done with a warning (#1152). */
+/**
+ * The ids of the panes that are done with a warning (#1152). Only the agent's own tone: these ring
+ * and are listed in the notification center, which a failed verify is not.
+ */
 export function warningIds(panes: ReadonlyMap<string, Terminal>): Set<string> {
-  return new Set([...panes].filter(([, pane]) => paneWarning(pane)).map(([id]) => id));
+  return new Set(
+    [...panes]
+      .filter(([, pane]) => isWarning(pane.agent_status, pane.agent_tone))
+      .map(([id]) => id),
+  );
 }
 
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>

@@ -14,6 +14,7 @@ import {
   type StateDetails,
   type Terminal,
 } from "../core/snapshot";
+import { paneDetails } from "../core/state-text";
 import { issueChip, issueText, issueTooltip, type IssueChip } from "./issue-chip";
 import { prChip, prText, prTooltip, type PrChip } from "./pr-chip";
 
@@ -349,11 +350,7 @@ export function renderRow(
         return stateLabel(
           status,
           pane
-            ? {
-                kind: pane.pane.agent_kind,
-                progress: pane.pane.agent_progress,
-                tone: pane.pane.agent_tone,
-              }
+            ? paneDetails(pane.pane)
             : space
               ? { ...spaceDetails(space, status), tone: warning ? "warning" : undefined }
               : undefined,

@@ -83,16 +83,19 @@ export class AgentActionMenu {
         .catch(() => undefined);
     });
   }
-  /** The open issue of the menu: it gets "Start task…" or "Open space" above the agent actions. */
+  /** The open issue or work item of the menu: it gets "Start task…" or "Open space" above the agent actions. */
   protected readonly openIssue = computed<ActionTarget | null>(() => {
     const t = this.actions.menu()?.targets ?? [];
     return t.length === 1 && t[0].kind === "issue" && t[0].state === "open" ? t[0] : null;
   });
-  /** The open issues of one repository the menu is for (marked rows, else the row): "Deliver…". */
+  /**
+   * The open issues of one repository the menu is for (marked rows, else the row): "Deliver…".
+   * Not for a work item of Azure DevOps.
+   */
   protected readonly deliverTarget = computed<ActionTarget[] | null>(() => {
     const targets = this.actions.menu()?.targets ?? [];
     const [first] = targets;
-    if (!this.settings.deliverEnabled()) return null;
+    if (!this.settings.deliverEnabled() || first?.azure) return null;
     if (!first || !targets.every((t) => t.kind === "issue" && t.state === "open")) return null;
     if (!targets.every((t) => t.root === first.root)) return null;
     return [...targets];

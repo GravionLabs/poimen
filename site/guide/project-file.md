@@ -107,6 +107,8 @@ poimen starts it in a new terminal named `verify`, in a tab of its own at the en
 
 The result and the last lines of the output are stored with the terminal of the pane. A later verify of the same pane replaces the tab of the earlier one.
 
+The agent that started the reporting one gets the result too: its [`wait_agent` and `wait_any`](/guide/mcp#read-tools) wait for the verify, and the line poimen types into it comes when the verify has ended and says how.
+
 Nothing runs when the project has no `verify` for your platform, when you have not [trusted](#trust) the project file of the main checkout, or for a worktree a [sandboxed agent](/guide/sandbox#what-the-sandbox-does-not-cover) could write.
 
 ## Trust

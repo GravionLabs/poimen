@@ -14,7 +14,8 @@
 //!   blocked, `Stop` done, `Interrupt` idle and `SessionEnd` gone. Codex runs a hook it did not
 //!   ship only after the user trusted it in Codex; poimen never writes that trust.
 //!
-//! Transcripts and models of Codex are not read.
+//! The models of Codex are not read from the hooks; the session file is read as a transcript by
+//! `poimen_core::codex`.
 //!
 //! `notify` takes exactly one program, so a program the user set is never replaced: `install`
 //! refuses and says so. The file is edited as TOML text (`toml_edit`): every other key, every

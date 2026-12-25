@@ -31,4 +31,5 @@ Read before you touch the `az` client, Azure DevOps pull requests or work items.
 - "Assigned to me" is a second query with `@Me`, not a name comparison.
 - The repository filter ignores case, because origins spell a project differently.
 - A parent cycle is cut and still shown.
-- Selection, the detail pane and agent actions never see a work item.
+- Selection and the detail pane never see a work item; agent actions reach it through its `⋯` button and context menu only.
+- The run of a work item is keyed by its project, not a repository: a pull request can have the same number in one.

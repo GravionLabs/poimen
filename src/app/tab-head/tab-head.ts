@@ -42,7 +42,8 @@ export class TabHead {
   /** The state in words, as the space card says it. */
   protected get state(): string {
     const status = this.pane.agent_status;
-    const text = stateText(status, { tone: this.pane.agent_tone }) ?? status;
+    const text =
+      stateText(status, { tone: this.pane.agent_tone, verify: this.pane.verify }) ?? status;
     return `Status: ${text}${this.silent ? ", silent" : ""}`;
   }
 

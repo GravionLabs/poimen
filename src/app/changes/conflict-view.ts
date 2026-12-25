@@ -16,7 +16,7 @@ import { HxButton, HxTheme } from "@gravionlabs/helix-ui";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { diffHighlight, loadLanguage } from "./diff-language";
-import { diffThemeRules } from "./diff-editor";
+import { diffThemeRules } from "./diff-theme";
 import { conflictExtension, conflictThemeRules } from "./conflict-extension";
 import { parseConflicts } from "./conflict-markers";
 import type { DiffJump } from "./changes";

@@ -363,7 +363,7 @@ fn tools() -> Value {
         },
         {
             "name": "wait_agent",
-            "description": "Waits until the agent of a terminal is done, blocked, in error or gone, or the timeout passed. A terminal started with a command (start_shell, a scripted run) that reports no agent status is waited for until its process exits: then `gone` with the `exit_code` (absent when a signal killed it), and `running` on timeout. Returns the status, the `dispatch` it waited for (the latest when the wait started), when blocked the notification text, and the agent's `report_done` report on that dispatch when there is one. A read tool: any space, no confirmation. Uses the server's events, no polling.",
+            "description": "Waits until the agent of a terminal is done, blocked, in error or gone, or the timeout passed. A terminal started with a command (start_shell, a scripted run) that reports no agent status is waited for until its process exits: then `gone` with the `exit_code` (absent when a signal killed it), and `running` on timeout. A wait covers the verify: a `done` whose verify of the reported result still runs does not end it; on timeout it answers `done` with `timed_out` true. Returns the status, the `dispatch` it waited for (the latest when the wait started), when blocked the notification text, and the agent's `report_done` report on that dispatch when there is one, with `verify` (`status` passed, failed, timed_out, running or returned, `exit_code`, `tail`, `command`) when the project's verify checks that report. A read tool: any space, no confirmation. Uses the server's events, no polling.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."},
                 "timeout_s": {"type": "number", "description": "Seconds to wait (default 300, at most 3600). On timeout the current status is returned with timed_out true."}
@@ -382,7 +382,7 @@ fn tools() -> Value {
         },
         {
             "name": "read_agent",
-            "description": "The last assistant message of the agent's transcript in a terminal (Claude Code and Copilot CLI), with the session id. An error when the terminal has no agent transcript. A read tool: any space, no confirmation.",
+            "description": "The last assistant message of the agent's transcript in a terminal (Claude Code, Copilot CLI and Codex CLI), with the session id. An error when the terminal has no agent transcript. A read tool: any space, no confirmation.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."}
             }, "required": ["terminal"]},
@@ -667,7 +667,7 @@ fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
             }
         }
         TranscriptState::NoAgent => Err(Fail::Tool(format!(
-            "terminal {terminal} has no agent with a readable transcript (Claude Code or Copilot CLI with poimen hooks reporting a session)"
+            "terminal {terminal} has no agent with a readable transcript (Claude Code, Copilot CLI or Codex CLI with poimen hooks reporting a session)"
         ))),
         TranscriptState::Missing => Err(Fail::Tool(
             "the agent's transcript file is not there yet; try again later".into(),

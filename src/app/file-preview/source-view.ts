@@ -42,7 +42,7 @@ import {
   type SelectionHandlers,
   type SelectionRange,
 } from "../changes/comment-extension";
-import { diffThemeRules } from "../changes/diff-editor";
+import { diffThemeRules } from "../changes/diff-theme";
 import { replacement } from "../changes/replacement";
 import { diffHighlight, loadLanguage } from "../changes/diff-language";
 import type { NewComment } from "../changes/line-comments";

@@ -127,7 +127,19 @@ describe("registered Backend pages", () => {
       ["Label icons", ["custom:label-icons"]],
       ["Supported agents", ["custom:agent-kinds"]],
     ]);
-    expect(shape("notifications")).toEqual([["", ["custom:notifications"]]]);
+    expect(shape("notifications")).toEqual([
+      [
+        "System notifications",
+        [
+          "toggle:system-notifications",
+          "toggle:system-notification-blocked",
+          "toggle:system-notification-error",
+          "toggle:system-notification-done",
+          "toggle:system-notification-question",
+        ],
+      ],
+      ["Command or URL", ["custom:notifications"]],
+    ]);
     expect(shape("machines")).toEqual([["", ["custom:machines"]]]);
   });
 

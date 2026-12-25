@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use poimen_protocol::verify::Verify;
 use poimen_protocol::{AgentStatus, Event, Terminal, TerminalStatus};
 
 use crate::{Client, ClientError, EventStream};
@@ -36,6 +37,15 @@ pub struct Watched {
     /// The exit code of the process, when its exit ended the wait; only with
     /// [`watch_exit_until`].
     pub exit_code: Option<u32>,
+    /// The verify of a report is open ([`holds_done`]): a `done` is not the end of a wait of
+    /// [`watch_exit_until`] yet. Only set there.
+    pub verifying: bool,
+}
+
+/// Whether `verify` keeps a wait from ending on `done`: its result is open and it checks a
+/// dispatch.
+pub fn holds_done(verify: &Verify) -> bool {
+    verify.pending() && verify.dispatch.is_some()
 }
 
 impl Watched {
@@ -57,6 +67,7 @@ impl Watched {
             timed_out: false,
             running: !exited && t.from_command && agent.is_none(),
             exit_code: t.exit_code,
+            verifying: t.verify.as_ref().is_some_and(holds_done),
         }
     }
 }
@@ -92,7 +103,8 @@ pub fn watch_agent_until(
 }
 
 /// [`watch_agent_until`] for the wait tools: a running terminal started with a command and without
-/// an agent status does not count as `gone` until it exits ([`Watched::of_command_terminal`]).
+/// an agent status does not count as `gone` until it exits ([`Watched::of_command_terminal`]),
+/// and a `done` whose verify is open ([`holds_done`]) does not end the wait until it is closed.
 pub fn watch_exit_until(
     client: &Client,
     terminal: &str,
@@ -137,12 +149,16 @@ fn watch(
                 timed_out: false,
                 running: false,
                 exit_code: None,
+                verifying: false,
             }
         }
     };
+    let ends = |w: &Watched| {
+        !w.running && is_final(w.status) && !(w.verifying && w.status == AgentStatus::Done)
+    };
     let mut last = state_of(t);
     on_status(last.status);
-    if !last.running && is_final(last.status) {
+    if ends(&last) {
         return Ok(Some(last));
     }
     // A deadline that has passed (a poll with `timeout_s` 0) ends the wait here: the stream is
@@ -193,8 +209,18 @@ fn watch(
                         // The agent ended, its command may still run.
                         running: from_command && status == AgentStatus::Gone,
                         exit_code: None,
+                        verifying: last.verifying,
                     };
-                    if !last.running && is_final(status) {
+                    if ends(&last) {
+                        return Ok(Some(last));
+                    }
+                }
+                Event::TerminalVerifyChanged {
+                    terminal_id,
+                    verify,
+                } if follow_command && terminal_id == terminal => {
+                    last.verifying = holds_done(&verify);
+                    if ends(&last) {
                         return Ok(Some(last));
                     }
                 }
@@ -230,7 +256,7 @@ fn watch(
             on_status(now.status);
         }
         last = now;
-        if !last.running && is_final(last.status) {
+        if ends(&last) {
             return Ok(Some(last));
         }
         if deadline.is_some_and(|at| at <= Instant::now()) {
@@ -248,5 +274,6 @@ fn gone(exit_code: Option<u32>) -> Watched {
         timed_out: false,
         running: false,
         exit_code,
+        verifying: false,
     }
 }
