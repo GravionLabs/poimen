@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Prints the fill, then `rate` lines per second until its terminal is gone. */
-const PRINTER = `
+export const PRINTER = `
 use Time::HiRes qw(time);
 my ($fill, $rate, $started, $filled) = @ARGV;
 $| = 1;

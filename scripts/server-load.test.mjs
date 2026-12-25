@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseArgs, percentile } from "./server-load.mjs";
+import { parseArgs, percentile, PRINTER } from "./server-load.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, "server-load.mjs");
@@ -183,4 +183,22 @@ test("the percentile is the nearest rank", () => {
   assert.equal(percentile(values, 50), 30);
   assert.equal(percentile(values, 99), 50);
   assert.equal(percentile([7], 99), 7);
+});
+
+test("a terminal's program fills, then prints at the set rate", async (t) => {
+  const dir = tempDir(t);
+  const marks = [path.join(dir, "started"), path.join(dir, "filled")];
+  const child = spawn("perl", ["-e", PRINTER, "--", "3", "100", ...marks]);
+  t.after(() => child.kill("SIGKILL"));
+  let text = "";
+  let filledAt;
+  // Three lines of fill, then 21 at 100 per second: 20 gaps, 0.2 s.
+  for await (const chunk of child.stdout) {
+    text += chunk;
+    filledAt ??= performance.now();
+    if (text.length >= 24 * 100) break;
+  }
+  assert.ok(performance.now() - filledAt >= 150);
+  assert.equal(text.split("\n")[0].length, 99);
+  assert.ok(marks.every((mark) => fs.existsSync(mark)));
 });
