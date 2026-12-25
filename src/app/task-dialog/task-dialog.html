@@ -1,5 +1,9 @@
 @if (picker.isOpen()) {
-  <app-dialog-shell size="lg" heading="Pick an issue" (cancelled)="picker.cancel()">
+  <app-dialog-shell
+    size="lg"
+    [heading]="picker.kind() === 'work-item' ? 'Pick a work item' : 'Pick an issue'"
+    (cancelled)="picker.cancel()"
+  >
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
     <div class="picker" (keydown)="onKey($event)">
       <div class="head">
@@ -9,11 +13,11 @@
             size="small"
             type="text"
             placeholder="Filter by text or number"
-            aria-label="Filter issues"
+            [attr.aria-label]="'Filter ' + noun() + 's'"
             [value]="picker.query()"
             (input)="input($event)"
         /></hx-field>
-        @if (picker.machines().length > 0) {
+        @if (picker.kind() === "issue" && picker.machines().length > 0) {
           <hx-field class="mode" title="Where the task runs">
             <hx-select
               size="small"
@@ -61,10 +65,18 @@
           >{{ errorText(error) }} You can still type an issue number.</hx-message
         >
       }
-      @if (picker.loading()) {
-        <app-loading-rows [active]="true" label="Loading issues" testId="task-loading" [rows]="5" />
+      @if (picker.notice(); as notice) {
+        <hx-message class="notice" severity="warn" size="small">{{ notice }}</hx-message>
       }
-      <ul class="issues" role="listbox" aria-label="Open issues">
+      @if (picker.loading()) {
+        <app-loading-rows
+          [active]="true"
+          [label]="'Loading ' + noun() + 's'"
+          testId="task-loading"
+          [rows]="5"
+        />
+      }
+      <ul class="issues" role="listbox" [attr.aria-label]="'Open ' + noun() + 's'">
         @for (issue of picker.visible(); track issue.number; let i = $index) {
           <li
             class="issue"
@@ -80,6 +92,9 @@
               <span class="tag">{{ level }}</span>
             }
             <span class="title">{{ issue.title }}</span>
+            @if (picker.kind() === "work-item") {
+              <span class="marker">{{ issue.labels[0] }}</span>
+            }
             @for (m of markers(issue); track m) {
               <span class="marker">{{ m }}</span>
             }
@@ -87,9 +102,14 @@
         }
       </ul>
       @if (picker.typedNumber(); as n) {
-        <p class="hint typed">Enter picks issue #{{ n }}.</p>
-      } @else if (!picker.loading() && !picker.error() && picker.visible().length === 0) {
-        <p class="hint">No matching open issue.</p>
+        <p class="hint typed">Enter picks {{ noun() }} #{{ n }}.</p>
+      } @else if (
+        !picker.loading() &&
+        !picker.error() &&
+        (!picker.notice() || picker.issues().length > 0) &&
+        picker.visible().length === 0
+      ) {
+        <p class="hint">No matching open {{ noun() }}.</p>
       }
       <p class="hint keys">Up/Down move, Enter picks, Tab switches the mode, Esc cancels.</p>
     </div>

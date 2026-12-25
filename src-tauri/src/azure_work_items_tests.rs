@@ -194,3 +194,18 @@ fn errors_name_the_fix_and_no_project_starts_no_az() {
             .is_empty()
     );
 }
+
+#[test]
+fn every_project_names_the_address_of_its_items_whatever_its_status() {
+    let url = "https://dev.azure.com/acme/O%27Brien%20Web/_workitems/edit/";
+    for fake in [
+        az(answers(ITERATION, ITEMS.into())),
+        az(answers("[]", ITEMS.into())),
+        az(|_| output(1, "", "Please run 'az login' to setup account.")),
+    ] {
+        let result = load_projects(&Client::new(&fake), one());
+        assert_eq!(result.projects[0].item_url, url);
+        let wire = serde_json::to_value(&result).unwrap();
+        assert_eq!(wire["projects"][0]["itemUrl"], url);
+    }
+}

@@ -27,7 +27,12 @@ beforeEach(() => {
   tauri.reset();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [{ provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } }],
+    providers: [
+      {
+        provide: UI_STORAGE,
+        useValue: { getItem: () => null, setItem: () => {} },
+      },
+    ],
   });
 });
 
@@ -106,7 +111,10 @@ describe("the other GitHub lists: a load asked for during a load", () => {
     {
       command: "github_pulls",
       store: () => TestBed.inject(GithubPulls),
-      answer: (name: string) => ({ viewer: "jk", repos: [repo(name, "pulls")] }),
+      answer: (name: string) => ({
+        viewer: "jk",
+        repos: [repo(name, "pulls")],
+      }),
       shown: () => TestBed.inject(GithubPulls).repoNames(),
     },
     {
@@ -118,14 +126,26 @@ describe("the other GitHub lists: a load asked for during a load", () => {
     {
       command: "azure_pulls",
       store: () => TestBed.inject(AzurePulls),
-      answer: (name: string) => ({ viewer: "jk", repos: [repo(name, "pulls")] }),
+      answer: (name: string) => ({
+        viewer: "jk",
+        repos: [repo(name, "pulls")],
+      }),
       shown: () => TestBed.inject(AzurePulls).repoNames(),
     },
     {
       command: "azure_work_items",
       store: () => TestBed.inject(AzureWorkItems),
       answer: (name: string) => ({
-        projects: [{ project: name, repos: [], status: "ok", items: [], truncated: false }],
+        projects: [
+          {
+            project: name,
+            repos: [],
+            itemUrl: "",
+            status: "ok",
+            items: [],
+            truncated: false,
+          },
+        ],
       }),
       shown: () =>
         TestBed.inject(AzureWorkItems)
