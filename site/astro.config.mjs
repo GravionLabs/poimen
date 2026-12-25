@@ -65,6 +65,8 @@ export default defineConfig({
       components: { MarkdownContent: "./src/components/MarkdownContent.astro" },
       plugins: [
         helixStarlight({
+          // The amber of the app icon; a darker step on light ground for contrast.
+          brand: { light: "#b45309", dark: "#e9a93f" },
           logo: "./public/logo.png",
           nav: [
             { text: "Guide", link: "/guide" },
@@ -72,7 +74,7 @@ export default defineConfig({
             { text: "Changelog", link: `${REPO_URL}/blob/main/CHANGELOG.md` },
             { text: "GitHub", link: REPO_URL },
           ],
-          footer: "Released under the MIT license.",
+          footer: "Released under the MIT or Apache-2.0 license.",
         }),
         // A link that leads nowhere fails the build. Not checked: the home page keeps its trailing
         // slash, which the check forbids with `trailingSlash: "never"`.

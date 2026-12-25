@@ -21,7 +21,7 @@
     "Cargo.lock",
     "docs",
     "*.md",
-    "LICENSE",
+    "LICENSE-*",
     ".agents",
     ".claude",
     "skills-lock.json",
