@@ -72,7 +72,7 @@
             <td class="kind">{{ row.kind === "agent" ? "Agent " + row.agent : "Terminal" }}</td>
             <td class="status">
               <span class="dot status-{{ row.status }}" [class.warning]="row.warning"></span
-              >{{ row.warning ? "done: warning" : row.status }}
+              >{{ row.state }}
             </td>
             <td class="activity">{{ activity(row.activityAt) }}</td>
             <td class="actions">

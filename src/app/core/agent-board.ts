@@ -3,6 +3,7 @@ import { openQuestion, type AgentQuestion } from "./agent-question";
 import { agentName } from "./backend";
 import { paneKindIcon, paneKindLabel } from "./pane-kind";
 import { plainText } from "./plain-text";
+import { verifyFailed, verifyPhrase } from "./verify-state";
 import type { CloudRepo, CloudRun, CloudState } from "../deliver/cloud-runs";
 import {
   flowSession,
@@ -80,6 +81,9 @@ export interface BoardCard {
   message: string;
   /** A `done` with a warning (#1152). */
   warning: boolean;
+  /** How the verify of a `done` agent stands, in words; `verifyFailed` when it did not pass. */
+  verify?: string;
+  verifyFailed?: boolean;
   enteredAt: number;
   /** The icon of the agent kind, as on the pane tabs (#1215), and its name. */
   icon: IconName;
@@ -268,6 +272,12 @@ export function staleLabel(
   return min < 60 ? `no update for ${min} min` : `no update for ${Math.floor(min / 60)} h`;
 }
 
+/** The verify of a card: of a `done` agent only. */
+function verifyMark(pane: Terminal): Pick<BoardCard, "verify" | "verifyFailed"> {
+  const verify = pane.agent_status === "done" ? verifyPhrase(pane.verify) : undefined;
+  return verify ? { verify, verifyFailed: verifyFailed(pane.verify) } : {};
+}
+
 /** The cards of every lane, newest entry first; every lane is present. */
 export function boardLanes(
   snapshot: Snapshot,
@@ -314,6 +324,7 @@ export function boardLanes(
           }
         : {}),
       warning: pane.agent_status === "done" && pane.agent_tone === "warning",
+      ...verifyMark(pane),
       enteredAt: enteredAt(pane),
     });
   }

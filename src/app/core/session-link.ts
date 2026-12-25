@@ -6,4 +6,6 @@ export interface SessionLink {
   dispatch?: string;
   report?: { outcome: string; summary: string };
   model?: string;
+  /** The check of the report by the project's `verify`; one of an earlier dispatch is left out. */
+  verify?: { status: string; exit_code?: number };
 }

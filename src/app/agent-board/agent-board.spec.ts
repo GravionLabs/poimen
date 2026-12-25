@@ -167,6 +167,26 @@ describe("AgentBoard", () => {
     expect(lane("needs").querySelector(".hint")).toBeNull();
   });
 
+  it("shows the verify after the name, a failed one in the warning style", async () => {
+    const { fixture, lane } = setup(
+      snapshotOf(
+        pane("ok", "done", { agent_status_since: 2, verify: { status: "passed" } }),
+        pane("bad", "done", { agent_status_since: 1, verify: { status: "failed", exit_code: 3 } }),
+        pane("run", "working", { verify: { status: "failed" } }),
+      ),
+    );
+    await fixture.whenStable();
+    const marks = [...lane("done").querySelectorAll(".card-title + .verify")].map((m) => [
+      m.textContent?.trim(),
+      m.classList.contains("warning"),
+    ]);
+    expect(marks).toEqual([
+      ["verify passed", false],
+      ["verify failed (exit 3)", true],
+    ]);
+    expect(lane("working").textContent).not.toContain("verify");
+  });
+
   it("leaves shells out and sorts a lane newest entry first", async () => {
     const { fixture, names } = setup(
       snapshotOf(
