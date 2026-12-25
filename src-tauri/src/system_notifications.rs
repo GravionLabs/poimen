@@ -1,4 +1,5 @@
-//! "Send test" of Settings > Backend > Notifications: one system notification of this computer.
+//! One system notification of this computer: for an agent that turns blocked, failed or done, and
+//! for "Send test" of Settings > Backend > Notifications.
 //!
 //! The app registers no action listener with the plugin, so a send never waits for the user
 //! (`docs/agents/agents-and-hooks/status.md`; `tests/system_notifications_never_wait.rs`).

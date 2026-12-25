@@ -55,7 +55,7 @@ still answers is used as it is. A local build shows the version of the last rele
 bar, so the server and the protocol shown there tell which server runs.
 
 Items to run with `tauri dev`: U-1, G-1, the agent and hook items (M-4 to M-7 and their copies on
-Windows and Linux), W-S-9 to W-S-14 and the checks a release adds. The package items run on the
+Windows and Linux), W-S-9 to W-S-14, M-16, W-S-20, L-D-13 and the checks a release adds. The package items run on the
 published stable release (above).
 
 ### D-1 The dev app uses the server of `release/next`
@@ -228,6 +228,28 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
 - **Expected:** poimen starts and shows the dialog of the issue once.
 - **Source:** #2469.
 
+### M-15 System notification for a blocked agent
+
+- **Steps:** in Settings > Backend > Notifications click **Send test** and open the Notification Center. Start Claude Code in a
+  space, ask for a step that needs permission and bring another app to the front before it asks. Click the
+  notification. Repeat with the poimen window in front. Set `"notifications": { "enabled": false }` in `config.json`
+  and repeat with another app in front.
+- **Expected:** the test notification arrives under the name and icon of poimen. With another app in front one notification
+  "Claude Code is waiting for you" with the space and the terminal appears per block, without the text of the
+  question. None appears with poimen in front, and none with `enabled` off. Note what the click did.
+- **Source:** #2555.
+
+### M-16 Several hundred notifications leave the window responsive
+
+- **Steps:** with another app in front, run in a poimen terminal
+  `for i in $(seq 300); do poimen-server report agent --state blocked --source test --agent test; sleep 1; poimen-server report agent --state working --source test --agent test; sleep 1; done`.
+  During and after the loop switch to poimen, type in a terminal and switch tabs. Note the thread count of the app in
+  Activity Monitor before and after, and run `sample` on the app for 5 seconds after the loop.
+- **Expected:** about 300 notifications arrive, the window keeps updating and input has no delay, the thread count is the
+  one from before (a few more or less), and the sample shows no `NSTimer` and no `deliveredNotifications` on the
+  main thread.
+- **Source:** #2555, #676.
+
 ## Windows: `-setup.exe`
 
 The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats the core flows.
@@ -383,6 +405,18 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
   restart.
 - **Source:** #2469.
 
+### W-S-19 System notification for a blocked agent
+
+- **Steps:** as M-15.
+- **Expected:** as M-15; the toast carries the name and icon of poimen, not of PowerShell.
+- **Source:** #2555.
+
+### W-S-20 Several hundred notifications leave the window responsive
+
+- **Steps:** as M-16 with a PowerShell loop and the thread count of Task Manager.
+- **Expected:** as M-16.
+- **Source:** #2555, #676.
+
 ## Windows: `.msi`
 
 The core flows run again on the `.msi` package. The open M10 checks are covered in the `-setup.exe`
@@ -452,6 +486,12 @@ section.
 - **Steps:** as W-S-18.
 - **Expected:** as W-S-18.
 - **Source:** #2469.
+
+### W-M-11 System notification for a blocked agent
+
+- **Steps:** as W-S-19.
+- **Expected:** as W-S-19.
+- **Source:** #2555.
 
 ## Linux: `.deb`
 
@@ -535,6 +575,19 @@ section.
 - **Expected:** as M-14.
 - **Source:** #2469.
 
+### L-D-12 System notification for a blocked agent
+
+- **Steps:** as M-15 on GNOME.
+- **Expected:** as M-15, and the notification stays until it times out or is dismissed (it does not vanish at once). Note
+  the desktop.
+- **Source:** #2555.
+
+### L-D-13 Several hundred notifications leave the window responsive
+
+- **Steps:** as M-16 with the thread count from `/proc/<pid>/task`.
+- **Expected:** as M-16.
+- **Source:** #2555, #676.
+
 ## Linux: `.rpm`
 
 Run this section on the stable release once it is published.
@@ -609,6 +662,12 @@ Run this section on the stable release once it is published.
 - **Steps:** as L-D-11.
 - **Expected:** as L-D-11.
 - **Source:** #2469.
+
+### L-R-12 System notification for a blocked agent
+
+- **Steps:** as L-D-12.
+- **Expected:** as L-D-12.
+- **Source:** #2555.
 
 ## Linux: `.AppImage`
 
@@ -725,6 +784,12 @@ checks A-7 to A-9 verify that staging.
 - **Steps:** on a system without another poimen package, run the AppImage, then `xdg-mime query default x-scheme-handler/poimen`.
 - **Expected:** the query prints nothing: the AppImage does not register the scheme. **Open Item from Link…** still takes the link.
 - **Source:** #2469.
+
+### A-16 System notification for a blocked agent
+
+- **Steps:** as L-D-12.
+- **Expected:** as L-D-12.
+- **Source:** #2555.
 
 ## Azure DevOps (a real organization)
 

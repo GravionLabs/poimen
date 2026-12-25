@@ -1,4 +1,9 @@
 import { DEFAULT_NOTIFY, parseNotify, type NotifySettings } from "./notify-settings";
+import {
+  DEFAULT_SYSTEM_NOTIFICATIONS,
+  parseSystemNotifications,
+  type SystemNotificationSettings,
+} from "./system-notification-settings";
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { setGithubHosts } from "./github-hosts";
 import { injectMessages, TOAST_ERROR_MS } from "./toast";
@@ -170,6 +175,7 @@ export interface Settings {
   /** `terminalPriority` is `low`: new terminals yield the CPU and the disk when it is busy. */
   lowTerminalPriority: boolean;
   notify: NotifySettings;
+  systemNotifications: SystemNotificationSettings;
   /** The home directory `~` stands for; `null` until the backend knows it. */
   home: string | null;
   warnings: string[];
@@ -312,6 +318,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cloudPollSeconds: 60,
   runners: [],
   notify: DEFAULT_NOTIFY,
+  systemNotifications: DEFAULT_SYSTEM_NOTIFICATIONS,
   home: null,
   warnings: [],
 };
@@ -418,6 +425,7 @@ export function parseSettings(raw: unknown): Settings {
     cloudPollSeconds: parseCloudPoll(r["cloudPollSeconds"]),
     runners: parseRunners(r["runners"]),
     notify: parseNotify(r["notify"]),
+    systemNotifications: parseSystemNotifications(r["systemNotifications"]),
     home: typeof r["home"] === "string" ? r["home"] : null,
     warnings: Array.isArray(r["warnings"])
       ? r["warnings"].filter((w): w is string => typeof w === "string")
