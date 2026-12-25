@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  TRANSCRIPT_AGENTS_LABEL,
   startableKinds,
   statusNote,
   agentName,
@@ -78,11 +79,12 @@ describe("hook agent kinds", () => {
     expect(agentName("aider")).toBe("aider");
     expect(agentSupport("claude")).toBe("status, transcript");
     expect(agentSupport("gemini")).toBe("status");
-    expect(agentSupport("codex")).toBe("status");
+    expect(agentSupport("codex")).toBe("status, transcript");
     expect(agentSupport("aider")).toBe("no status");
     expect(hasTranscripts("copilot")).toBe(true);
+    expect(TRANSCRIPT_AGENTS_LABEL).toBe("Claude Code, GitHub Copilot CLI and Codex CLI");
     expect(hasTranscripts("gemini")).toBe(false);
-    expect(hasTranscripts("codex")).toBe(false);
+    expect(hasTranscripts("codex")).toBe(true);
     expect(hasTranscripts("aider")).toBe(false);
   });
 });

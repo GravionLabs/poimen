@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
 
-use poimen_core::{copilot, transcripts};
+use poimen_core::{codex, copilot, transcripts};
 
 use crate::agent_session::{AgentSession, TranscriptAgent};
 use crate::watches::{FollowHandle, SubagentWatch, TokenWatch};
@@ -17,15 +17,16 @@ use crate::{
 /// A session to follow without a terminal: the worker of a script's run (#1696). Local only.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct WatchSession {
-    /// `claude` or `copilot`.
+    /// `claude`, `copilot` or `codex`.
     harness: String,
     id: String,
     #[serde(default)]
     cwd: String,
 }
 
-/// The transcript directory of `session` below `home`; `None` when there is none.
-fn transcript_dir(home: &Path, session: &AgentSession) -> Option<PathBuf> {
+/// The transcript directory of `session` below `home`, for Codex CLI the session file itself;
+/// `None` when there is none.
+fn transcript_path(home: &Path, session: &AgentSession) -> Option<PathBuf> {
     match session.agent {
         TranscriptAgent::Claude => transcripts::locate_project_dir(
             &transcripts::projects_root(home),
@@ -35,6 +36,7 @@ fn transcript_dir(home: &Path, session: &AgentSession) -> Option<PathBuf> {
         TranscriptAgent::Copilot => {
             copilot::locate_session_dir(&copilot::sessions_root(home), &session.session)
         }
+        TranscriptAgent::Codex => codex::locate(&codex::sessions_root(home), &session.session),
     }
 }
 
@@ -45,24 +47,49 @@ fn follow_session(
     main_entries: bool,
     emit: impl Fn(transcripts::Update) + Send + 'static,
 ) -> Result<Option<FollowHandle>, String> {
-    let Some(dir) = transcript_dir(home, session) else {
+    let Some(path) = transcript_path(home, session) else {
         return Ok(None);
     };
     let handle = match session.agent {
         TranscriptAgent::Claude => Box::new(transcripts::watch_with(
-            &dir,
+            &path,
             &session.session,
             main_entries,
             emit,
         )?) as FollowHandle,
         TranscriptAgent::Copilot => {
-            Box::new(copilot::watch_with(&dir, main_entries, emit)?) as FollowHandle
+            Box::new(copilot::watch_with(&path, main_entries, emit)?) as FollowHandle
+        }
+        TranscriptAgent::Codex => {
+            Box::new(codex::watch_with(&path, main_entries, emit)?) as FollowHandle
         }
     };
     Ok(Some(handle))
 }
 
-/// Starts following the subagent transcripts of the Claude Code or GitHub Copilot CLI agent in
+/// Follows the token usage of `session` below `home`; `None` when it has no transcript (yet) or
+/// it cannot be watched.
+fn follow_usage(
+    home: &Path,
+    session: &AgentSession,
+    emit: impl Fn(transcripts::Totals, Vec<transcripts::Sample>) + Send + 'static,
+) -> Option<FollowHandle> {
+    let path = transcript_path(home, session)?;
+    match session.agent {
+        TranscriptAgent::Claude => transcripts::watch_claude_usage(&path, &session.session, emit)
+            .ok()
+            .map(|h| Box::new(h) as FollowHandle),
+        TranscriptAgent::Copilot => copilot::watch_usage(&path, emit)
+            .ok()
+            .map(|h| Box::new(h) as FollowHandle),
+        TranscriptAgent::Codex => codex::watch_usage(&path, emit)
+            .ok()
+            .map(|h| Box::new(h) as FollowHandle),
+    }
+}
+
+/// Starts following the subagent transcripts of the Claude Code, GitHub Copilot CLI or Codex CLI
+/// (its main agent only) agent in
 /// `terminal_id`, or of `session` when no terminal is given (replacing the previous watch of
 /// `key`); updates arrive as `subagents` events. `false` when there is no such session or its
 /// transcript is not found; nothing is watched then. Read-only. `main_entries` (off when absent)
@@ -86,7 +113,7 @@ pub(crate) async fn subagents_watch(
     let main_entries = main_entries.unwrap_or(false);
     let generation = watch.0.lock().map_err(|e| e.to_string())?.begin(&key);
     // The transcript files of a machine's agent are on that machine: its server reads them
-    // (#698). A remote pane is never looked up in the local `~/.claude` or `~/.copilot` (#693).
+    // (#698). A remote pane is never looked up in the local `~/.claude`, `~/.copilot` or `~/.codex` (#693).
     if let Some(terminal_id) = terminal_id
         .as_deref()
         .filter(|id| machines::split_id(id).0.is_some())
@@ -204,27 +231,9 @@ pub(crate) async fn tokens_watch(
         b.agent_session(id)
     })
     .await?;
-    let handle = session.and_then(|s| {
-        let home = home_dir()?;
-        match s.agent {
-            agent_session::TranscriptAgent::Claude => {
-                let dir = transcripts::locate_project_dir(
-                    &transcripts::projects_root(&home),
-                    &s.cwd,
-                    &s.session,
-                )?;
-                transcripts::watch_claude_usage(&dir, &s.session, emit_for)
-                    .ok()
-                    .map(|h| Box::new(h) as FollowHandle)
-            }
-            agent_session::TranscriptAgent::Copilot => {
-                let dir = copilot::locate_session_dir(&copilot::sessions_root(&home), &s.session)?;
-                copilot::watch_usage(&dir, emit_for)
-                    .ok()
-                    .map(|h| Box::new(h) as FollowHandle)
-            }
-        }
-    });
+    let handle = session
+        .zip(home_dir())
+        .and_then(|(s, home)| follow_usage(&home, &s, emit_for));
     let following = handle.is_some();
     let mut watches = watch.0.lock().map_err(|e| e.to_string())?;
     Ok(watches.store(&key, generation, handle) && following)
@@ -284,6 +293,80 @@ mod tests {
     #[test]
     fn a_session_that_is_no_plain_id_is_not_looked_up() {
         assert!(session(r#"{"harness":"claude","id":"../x","cwd":"/w"}"#).is_none());
-        assert!(session(r#"{"harness":"codex","id":"abc","cwd":"/w"}"#).is_none());
+        assert!(session(r#"{"harness":"gemini","id":"abc","cwd":"/w"}"#).is_none());
+    }
+
+    /// Writes a Codex CLI session file below `home`.
+    fn codex_file(home: &Path, id: &str, text: &str) {
+        let dir = codex::sessions_root(home).join("2026/12/24");
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = format!("rollout-2026-12-24T08-15-02-{id}.jsonl");
+        std::fs::write(dir.join(name), text).unwrap();
+    }
+
+    const CODEX_ID: &str = "019b5c2e-7a10-7c43-9d1e-5f0a6b7c8d90";
+    const ROLLOUT: &str = include_str!("../../crates/poimen-core/fixtures/codex-rollout.jsonl");
+
+    fn codex_session() -> AgentSession {
+        agent_session::session_of(Some("codex"), Some(CODEX_ID), "").unwrap()
+    }
+
+    #[test]
+    fn a_codex_session_is_followed_once_its_file_is_there() {
+        let home = tempfile::tempdir().unwrap();
+        let found = codex_session();
+        assert!(
+            follow_session(home.path(), &found, false, |_| {})
+                .unwrap()
+                .is_none()
+        );
+        assert!(follow_usage(home.path(), &found, |_, _| {}).is_none());
+        codex_file(home.path(), CODEX_ID, ROLLOUT);
+        let (sent, received) = mpsc::channel();
+        let handle = follow_session(home.path(), &found, false, move |update| {
+            let _ = sent.send(update);
+        })
+        .unwrap();
+        assert!(handle.is_some());
+        let update = received.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(update, transcripts::Update::Main { tools: 1, .. }));
+    }
+
+    #[test]
+    fn the_token_watch_of_a_codex_session_sends_totals_and_samples() {
+        let home = tempfile::tempdir().unwrap();
+        codex_file(home.path(), CODEX_ID, ROLLOUT);
+        let (sent, received) = mpsc::channel();
+        let handle = follow_usage(home.path(), &codex_session(), move |totals, samples| {
+            let _ = sent.send((totals, samples));
+        });
+        assert!(handle.is_some());
+        let (totals, samples) = received.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            serde_json::to_value(totals).unwrap(),
+            json!({"input": 200, "cache_read": 1000, "cache_creation": 0, "output": 80})
+        );
+        assert_eq!(samples.len(), 1);
+    }
+
+    #[test]
+    fn a_codex_file_without_usage_sends_no_totals() {
+        let home = tempfile::tempdir().unwrap();
+        let text: String = ROLLOUT
+            .lines()
+            .filter(|l| !l.contains("\"token_usage_record\""))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        codex_file(home.path(), CODEX_ID, &text);
+        let (sent, received) = mpsc::channel();
+        let handle = follow_usage(home.path(), &codex_session(), move |totals, _| {
+            let _ = sent.send(totals);
+        });
+        assert!(handle.is_some());
+        // The first read happens on the watcher's thread; dropping the handle would end it.
+        assert_eq!(
+            received.recv_timeout(Duration::from_millis(500)).err(),
+            Some(mpsc::RecvTimeoutError::Timeout)
+        );
     }
 }

@@ -1,6 +1,6 @@
 // The backend-neutral model of spaces, tabs and terminals (the `snapshot` command, #586) and the
 // pure helpers on it. Every backend maps its own model onto it in Rust (`poimen_core::snapshot`).
-import { HOOK_AGENTS, agentName, hasTranscripts } from "./backend";
+import { TRANSCRIPT_AGENTS_LABEL, agentName, hasTranscripts } from "./backend";
 import type { SessionLink } from "./session-link";
 import type { BranchPull } from "./branch-pull";
 import type { ChildRecord } from "./child-record";
@@ -912,11 +912,6 @@ export function closeWarning(pane: Terminal | undefined): string {
   }
   return `The ${agent} agent in the pane ends.`;
 }
-
-/** The agents named in the empty states of the Output panel and the Flow tab. */
-export const TRANSCRIPT_AGENTS_LABEL = HOOK_AGENTS.filter((a) => a.transcripts)
-  .map((a) => a.name)
-  .join(" and ");
 
 /** Empty-state text of the Output panel and the Flow tab for `pane`; `subject` names the view (`Subagent output`, `The flow`). `block` is why the pane's machine cannot be asked (`machineBlock`); it comes first. It tells apart a pane without a known agent, a known agent that has not reported its session yet, and a session whose transcript is not found yet. */
 export function transcriptEmptyText(

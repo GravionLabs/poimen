@@ -597,10 +597,10 @@ describe("toSnapshot", () => {
 });
 
 describe("transcript empty states", () => {
-  const named = "Claude Code and GitHub Copilot CLI";
+  const named = "Claude Code, GitHub Copilot CLI and Codex CLI";
 
-  it("names both harnesses for a pane that runs no known agent", () => {
-    expect(transcriptEmptyText(pane({ agent: "codex" }), "The flow")).toBe(
+  it("names the harnesses for a pane that runs no known agent", () => {
+    expect(transcriptEmptyText(pane({ agent: "gemini" }), "The flow")).toBe(
       `The flow is available for ${named} agents. This pane does not run one.`,
     );
     expect(transcriptEmptyText(pane({}), "Subagent output")).toBe(
@@ -622,7 +622,7 @@ describe("transcript empty states", () => {
         "mac is offline: timed out",
       ),
     ).toBe("The flow is unavailable: mac is offline: timed out.");
-    expect(transcriptEmptyText(pane({ agent: "codex" }), "Subagent output", null)).toBe(
+    expect(transcriptEmptyText(pane({ agent: "gemini" }), "Subagent output", null)).toBe(
       `Subagent output is available for ${named} agents. This pane does not run one.`,
     );
   });

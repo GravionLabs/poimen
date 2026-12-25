@@ -455,7 +455,7 @@ export class App {
       const { uiFontFamily, uiFontSize } = this.prefs.settings();
       applyUiFont(document.documentElement, uiFontFamily, uiFontSize);
     });
-    // The output panel follows the active tab's agent (Claude Code, Copilot CLI); nothing is watched while it is hidden.
+    // The output panel follows the active tab's agent (Claude Code, Copilot, Codex); nothing is watched while it is hidden.
     effect(() => {
       const target = this.subagentTarget();
       untracked(() => void this.subagents.follow(target?.paneId ?? null, target?.session ?? null));

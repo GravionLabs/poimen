@@ -22,6 +22,7 @@ import {
   type HxFlowState,
 } from "@gravionlabs/helix-flow";
 import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
+import { agentName } from "../core/backend";
 import { flowAgentName } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { UiState } from "../core/ui-state";
@@ -190,7 +191,7 @@ export class FlowView {
         subagents.agents(),
         subagents.entries(),
         subagents.main(),
-        node.session.harness === "copilot" ? "GitHub Copilot CLI" : "Claude Code",
+        agentName(node.session.harness),
       );
       const state = subagents.failed()
         ? "failed"

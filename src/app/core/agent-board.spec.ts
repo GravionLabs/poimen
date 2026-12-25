@@ -182,8 +182,15 @@ describe("boardLanes cards", () => {
     expect(card).toMatchObject({ prompt: "a b", answer: "c", session: "s" });
   });
 
+  it("shows the last prompt and answer of a Codex CLI session", () => {
+    const p = pane("t1", "working", { agent: "codex", agent_session: { value: "s" } });
+    const glances = new Map([["t1", { prompt: "a", answer: "c" }]]);
+    const [card] = boardLanes({ spaces: [], tabs: [], terminals: [p] }, new Map(), glances).working;
+    expect(card).toMatchObject({ prompt: "a", answer: "c", session: "s" });
+  });
+
   it("has no transcript text and no session without a transcript", () => {
-    const [card] = one(pane("t1", "working", { agent: "codex", hook_agent: "codex" })).working;
+    const [card] = one(pane("t1", "working", { agent: "gemini", hook_agent: "gemini" })).working;
     expect(card.session).toBeNull();
     expect(card.prompt).toBeUndefined();
     expect(card.answer).toBeUndefined();
