@@ -24,6 +24,8 @@ export interface WorkItem {
 export type ProjectItems = {
   project: string;
   repos: string[];
+  /** The repository root of each of `repos`, in the same order. */
+  roots: string[];
   /** The address of a work item of the project without its id. */
   itemUrl: string;
 } & (
@@ -41,6 +43,10 @@ export interface WorkItemGroup {
   nodes: WorkItemNode[];
   empty: string | null;
   truncated: boolean;
+  /** Where the menu of a row runs; `null` when the project has several and no filter names one. */
+  root: string | null;
+  /** The ids another item of the project's list has as parent, filtered or not. */
+  parents: ReadonlySet<number>;
 }
 
 export interface WorkItemRow {
@@ -121,7 +127,7 @@ export function filterWorkItems(
 
 /**
  * The open work items of the current iteration of the known Azure DevOps projects
- * (`azure_work_items`, #1848). Read-only; text and repository filter are those of the issues.
+ * (`azure_work_items`, #1848). poimen changes nothing on Azure DevOps; text and repository filter are those of the issues.
  */
 @Injectable({ providedIn: "root" })
 export class AzureWorkItems {
@@ -159,11 +165,23 @@ export class AzureWorkItems {
     this.shown().flatMap((p) => (p.status === "ok" && p.truncated ? [p.project] : [])),
   );
 
+  /** The repository roots of all projects, for their agent actions and task worktrees. */
+  readonly roots = computed(() => (this._projects() ?? []).flatMap((p) => p.roots));
+
+  /** The repository of the filter when it is one of the project, else the project's only one. */
+  private rootOf(project: ProjectItems): string | null {
+    const repo = this.filter.repo()?.toLowerCase();
+    const at = project.repos.findIndex((r) => r.toLowerCase() === repo);
+    if (at >= 0) return project.roots[at] ?? null;
+    return project.repos.length === 1 ? (project.roots[0] ?? null) : null;
+  }
+
   readonly groups = computed<WorkItemGroup[]>(() => {
     const filter = { mine: this.mine(), text: this.issues.text() };
     const filtered = filter.mine || filter.text.trim() !== "";
     return this.shown().flatMap<WorkItemGroup>((p) => {
       if (p.status === "error") return [];
+      const root = this.rootOf(p);
       if (p.status === "no-iteration") {
         return [
           {
@@ -173,6 +191,8 @@ export class AzureWorkItems {
             nodes: [],
             empty: null,
             truncated: false,
+            root,
+            parents: new Set<number>(),
           },
         ];
       }
@@ -193,6 +213,10 @@ export class AzureWorkItems {
           nodes,
           empty,
           truncated: p.truncated,
+          root,
+          parents: new Set(
+            p.items.flatMap((i) => (i.parent === null || i.parent === i.id ? [] : [i.parent])),
+          ),
         },
       ];
     });

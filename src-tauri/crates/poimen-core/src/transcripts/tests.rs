@@ -1,4 +1,5 @@
 use super::*;
+use crate::codex;
 use crate::test_dir::TestDir;
 use std::io::Write;
 
@@ -69,14 +70,40 @@ fn open_follows_a_copilot_session_by_its_id() {
 }
 
 #[test]
+fn open_follows_a_codex_session_found_by_its_id() {
+    let home = temp_dir("open-codex");
+    let id = "019b5c2e-7a10-7c43-9d1e-5f0a6b7c8d90";
+    assert_eq!(open(&home, "codex", id, "").err(), Some(OpenError::Missing));
+    let file = codex::sessions_root(&home)
+        .join("2026/12/24")
+        .join(format!("rollout-2026-12-24T08-15-02-{id}.jsonl"));
+    append(&file, include_str!("../../fixtures/codex-rollout.jsonl"));
+    let Ok(follow) = open(&home, "codex", id, "") else {
+        panic!("expected a follow");
+    };
+    let updates = follow.with_main_entries(true).refresh();
+    assert!(
+        updates
+            .iter()
+            .any(|u| matches!(u, Update::Main { tools: 1, .. }))
+    );
+    assert!(
+        updates
+            .iter()
+            .any(|u| matches!(u, Update::MainEntries { entries, .. } if entries.len() == 5))
+    );
+}
+
+#[test]
 fn open_tells_no_agent_from_missing_and_unreadable() {
     let home = temp_dir("open-errors");
     let no_agent = |agent, session, cwd| open(&home, agent, session, cwd).err();
-    assert_eq!(no_agent("codex", "s-1", "/w"), Some(OpenError::NoAgent));
+    assert_eq!(no_agent("gemini", "s-1", "/w"), Some(OpenError::NoAgent));
     assert_eq!(no_agent("claude", "../x", "/w"), Some(OpenError::NoAgent));
     assert_eq!(no_agent("claude", "s-1", ""), Some(OpenError::NoAgent));
     assert_eq!(no_agent("claude", "s-1", "/w"), Some(OpenError::Missing));
     assert_eq!(no_agent("copilot", "s-1", ""), Some(OpenError::Missing));
+    assert_eq!(no_agent("codex", "../x", ""), Some(OpenError::NoAgent));
     // A directory where the file should be: located by `is_file` it is not, so it is missing.
     let dir = projects_root(&home)
         .join(project_dir_name("/w"))

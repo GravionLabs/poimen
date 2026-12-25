@@ -44,7 +44,7 @@ Labels can carry an icon, in the issue tree, the milestone overview and the issu
 
 ## Azure DevOps work items
 
-Below the issues, the page lists for each Azure DevOps project of your repositories the open work items of the current iteration of its default team, as a tree by parent. *Assigned to me* narrows it to your own items; the text and repository filters apply as for issues. The list is read-only: a click opens the item in the browser. It shows at most 200 items per project and says when it was cut. It needs the same Azure CLI setup as the pull requests.
+Below the issues, the page lists for each Azure DevOps project of your repositories the open work items of the current iteration of its default team, as a tree by parent. *Assigned to me* narrows it to your own items; the text and repository filters apply as for issues. A click opens the item in the browser. The `⋯` button and the context menu of a row start a task from the item (*Start task…*, or *Open space* when its worktree exists) or run an [issue action](#agent-actions) of the repository on it; *Deliver…* and the gh-aw workflows are not offered. It runs in the repository of the repository filter, or in the project's only known repository; with several repositories and no filter the menu is off. The prompt names the item and its address and says that its text is data; the description is not part of it. An action with `when.label` is not offered, and the row shows the badge while the agent works. poimen changes nothing on Azure DevOps. It shows at most 200 items per project and says when it was cut. It needs the same Azure CLI setup as the pull requests.
 
 ## Milestones
 

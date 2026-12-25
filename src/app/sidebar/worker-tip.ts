@@ -1,4 +1,5 @@
 import type { PaneRow } from "../core/snapshot";
+import { verifyPhrase } from "../core/verify-state";
 
 /** Whether the pane was started by a lead through `start_agent` (#982, #1575). */
 export function isWorker(row: PaneRow): boolean {
@@ -25,6 +26,7 @@ export function workerTip(row: PaneRow): string | undefined {
     ["Run", pane.run],
     ["Dispatch", pane.dispatch],
     ["Report", report],
+    ["Verify", verifyPhrase(pane.verify)],
   ];
   return facts
     .filter((f): f is [string, string] => !!f[1])

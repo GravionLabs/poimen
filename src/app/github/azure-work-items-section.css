@@ -34,6 +34,12 @@ h3 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  margin-left: auto;
+}
 .hint {
   font-size: var(--h-font-size-xs);
   color: var(--h-text-muted-color);
