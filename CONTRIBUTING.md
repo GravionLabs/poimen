@@ -147,6 +147,10 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
   A pre-release installs the CLI as `poimen-cli-rc` beside the "Poimen RC" app.
 - **Release flow:** release review of `release/next` -> release PR open at once -> manual test beside it with `pnpm tauri dev` on `release/next` ([`docs/manual-acceptance.md`](docs/manual-acceptance.md), #432; no pre-release is built for it, the test is no gate) -> bugs in the milestone while the release PR is open are fixed on `release/next`, otherwise they go to the next milestone -> human merge of the release PR (the stable release).
 - The installers also carry signed update packages and `latest.json` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `src-tauri/tauri.bundle.conf.json`); the status bar offers **Check for updates**, see [docs/updater.md](docs/updater.md).
+- **1.0 gate.** `pnpm gate --since <date>` prints the state of the release gate of [ADR 0043](docs/adr/0043-poimen-1-0-scope-and-release-gate-from-own-use.md), one line per item: `pass`, `fail` or `unknown`.
+  `<date>` is the start of the stability window to check.
+  It only reads (issues and CI runs with `gh`, the logs of poimen on this machine), so run it on the machine of the own use; `--help` states the number of read calls.
+  A panic of `poimen-server` itself may not show, because its stderr is not logged.
 - Tags are `v<major>.<minor>.<patch>`, as in the other GravionLabs repositories; milestones are named `M<n>` while open and get the version when the release is tagged (`M<n> (x.y.z)`); the milestones up to `v0.7.1` were renumbered in release order (`M1 (0.2.0)` to `M7 (0.7.1)`).
 - The public site (`site/`, Astro Starlight, published to GitHub Pages by `.github/workflows/pages.yml`) is described in "Site" below.
 - The rulesets `main` and `release` are created by `scripts/setup-rulesets.sh`.
