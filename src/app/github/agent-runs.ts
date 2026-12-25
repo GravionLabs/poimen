@@ -63,7 +63,6 @@ export class AgentRuns {
   private readonly injector = inject(Injector);
   private readonly pulls = inject(GithubPulls);
   private readonly issues = inject(GithubIssues);
-  private readonly azurePulls = inject(AzurePulls);
   private readonly _runs = signal<readonly AgentRun[]>([]);
 
   readonly runs = this._runs.asReadonly();
@@ -103,7 +102,8 @@ export class AgentRuns {
     if (finished.length > 0) {
       void this.pulls.load();
       void this.issues.load();
-      void this.azurePulls.load();
+      // Looked up on use, as in `focus`: following the runs needs no Azure DevOps list.
+      void this.injector.get(AzurePulls).load();
     }
   }
 
