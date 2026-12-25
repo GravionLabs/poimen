@@ -40,7 +40,7 @@ import { Schedules } from "./core/schedules";
 import { seedSpaceDefaults } from "./core/seed-defaults";
 import { tabMarks } from "./core/agent-priority";
 import { TokenTotalsService } from "./core/token-totals";
-import { Sounds, soundChanges } from "./core/sounds";
+import { StatusAlerts } from "./core/status-alerts";
 import { Notifications } from "./notifications/notifications";
 import { SpacesStore } from "./core/spaces-store";
 import { closedTabsNotice, followVanishedPanes } from "./core/vanished-panes";
@@ -310,7 +310,7 @@ export class App {
   private readonly center = inject(NotificationCenter);
   protected readonly schedules = inject(Schedules);
   private readonly tokenTotals = inject(TokenTotalsService);
-  private readonly sounds = inject(Sounds);
+  private readonly alerts = inject(StatusAlerts);
   /** Last known state of each open pane, kept when herdr drops the pane. */
   private readonly known = new Map<string, Terminal>();
   /** The clock of the silent marks on tabs; ticks once a minute. */
@@ -412,9 +412,7 @@ export class App {
           (id) => this.tabTitle(id),
           Date.now(),
         );
-        // Remote agents count like local ones, but nothing plays for a pane being viewed or for a
-        // machine that is not connected.
-        this.sounds.notify(soundChanges(observed, viewed, (id) => this.machines.blockedReason(id)));
+        this.alerts.report(observed, viewed);
       });
     });
     effect(() => {

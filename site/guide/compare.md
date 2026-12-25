@@ -90,7 +90,6 @@ poimen is young and has gaps. Another tool may suit you better when:
 - **You use one vendor's agent only.** Claude Code's agent view and desktop app, the Copilot app, Codex and Antigravity are that vendor's own tools for its plans.
 - **You want to dictate your prompts.** poimen has no voice input. Claude Code's agent view [^cc-voice], the Copilot app [^gh-sessions], the Codex desktop app [^cx-prompting], Orca [^orca-mobile], Conductor on recent Apple silicon Macs [^conductor-changelog], Paseo [^paseo-voice], Orchestrator [^ao-status], the Grok Build agents window [^grok-prompting], Antigravity [^ag-voice], T3 Code [^t3-voice], and the phone apps of the Herdr app [^herdr-mobile], Paradev [^paradev-mobile] and cmux [^cmux-privacy] take dictation.
 - **Your repositories are on GitLab.** poimen's issue and pull request views work with GitHub and, read-only, [Azure DevOps](/guide/github#azure-devops-pull-requests), but not GitLab. Orca [^orca-gitlab], Emdash [^emdash-changelog], Paseo [^paseo-forges], Orchestrator [^ao-docs], T3 Code [^t3-source], Paradev (a plugin, GitLab.com only) [^paradev-gitlab], the Grok Build agents window (paid GitLab plans) [^grok-gitlab] and Codex's cloud code review (beta) [^cx-gitlab] work with GitLab.
-- **You want system notifications.** poimen [sends none for agents](/guide/agents#attention). Claude Code desktop [^cc-desktop], the Copilot app [^gh-changelog], Codex [^cx-notifications], Orca [^orca-notifications], the Herdr TUI [^herdr-docs], the Herdr app [^herdr-app-commands], Emdash [^emdash-changelog], Paradev [^paradev-readme], cmux [^cmux-readme], Paseo [^paseo-notifications], Orchestrator [^ao-telemetry], the Antigravity app [^ag-settings] and Antigravity's CLI (off by default) [^ag-agentview] send them.
 - **You want more than the status of Codex sessions.** For Codex, poimen shows the status but no transcript, subagents or token totals. Codex itself [^cx-cli], Paradev [^paradev-sessions] and cmux [^cmux-vault] read or reopen Codex sessions, Orca [^orca-history] and Emdash [^emdash-providers] resume them, Orchestrator imports them [^ao-import] and T3 Code counts their usage [^t3-usage].
 - **You want to search past sessions.** poimen lists the earlier Claude Code, Copilot CLI and Codex CLI sessions of a directory but does not search them. Claude Code's agent view [^cc-agentview], the Copilot app [^gh-slash], Codex [^cx-commands], Orca [^orca-history], Orchestrator [^ao-setup], cmux [^cmux-vault], T3 Code [^t3-sidebar], Antigravity [^ag-search] and the Grok Build agents window [^grok-search] search them.
 - **You want to see what a session costs.** poimen shows tokens and limits, no money. Claude Code's `/usage` [^cc-costs], Orca [^orca-usage], Conductor [^conductor-changelog], Paradev [^paradev-usage], Paseo (`paseo agent inspect`) [^paseo-cli], cmux (for Claude Code, off by default) [^cmux-config], T3 Code [^t3-usage], Orchestrator (when the provider reports it) [^ao-faq] and Antigravity's CLI (as data for a status line) [^ag-statusline] show a cost or an estimate, some per session and some per day or period.
@@ -176,7 +175,6 @@ poimen fits when you want terminals that outlive the app on a server you own, th
 [^cx-projects]: Codex docs, projects: <https://learn.chatgpt.com/docs/projects>
 [^cx-prompting]: Codex docs, prompting: <https://learn.chatgpt.com/docs/prompting>
 [^cx-gitlab]: Codex docs, GitLab: <https://learn.chatgpt.com/docs/third-party/gitlab>
-[^cx-notifications]: Codex docs, notifications: <https://learn.chatgpt.com/docs/notifications>
 [^cx-commands]: Codex docs, commands: <https://learn.chatgpt.com/docs/reference/commands>
 [^orca-agents]: Orca docs, supported agents: <https://orca.dev/docs/agents/supported>
 [^orca-llms]: Orca, summary for language models: <https://orca.dev/llms.txt>
@@ -185,7 +183,6 @@ poimen fits when you want terminals that outlive the app on a server you own, th
 [^orca-chat]: Orca docs, native chat: <https://orca.dev/docs/agents/native-chat>
 [^orca-multirepo]: Orca docs, multi-repo projects: <https://orca.dev/docs/model/multi-repo-projects>
 [^orca-gitlab]: Orca docs, GitHub and GitLab review: <https://orca.dev/docs/review/github>
-[^orca-notifications]: Orca docs, notifications: <https://orca.dev/docs/notifications>
 [^orca-history]: Orca docs, session history: <https://orca.dev/docs/agents/session-history>
 [^conductor-faq]: Conductor docs, FAQ: <https://www.conductor.build/docs/faq>
 [^conductor-security]: Conductor docs, security and permissions: <https://www.conductor.build/docs/reference/security-and-permissions>
@@ -193,7 +190,6 @@ poimen fits when you want terminals that outlive the app on a server you own, th
 [^conductor-privacy]: Conductor docs, privacy: <https://www.conductor.build/docs/reference/privacy>
 [^conductor-antigravity]: Conductor docs, Antigravity harness: <https://www.conductor.build/docs/reference/harnesses/antigravity>
 [^herdr-mobile]: Herdr mobile apps: <https://herdr.dev/mobile>
-[^herdr-app-commands]: Herdr app, commands: <https://github.com/herdrdev/herdr-app/blob/master/docs/commands.md>
 [^emdash-install]: Emdash docs, installation: <https://emdash.com/docs/installation>
 [^emdash-telemetry]: Emdash docs, telemetry: <https://emdash.com/docs/telemetry>
 [^emdash-changelog]: Emdash changelog: <https://emdash.com/changelog>
@@ -229,7 +225,6 @@ poimen fits when you want terminals that outlive the app on a server you own, th
 [^paseo-cli]: Paseo docs, CLI reference: <https://github.com/getpaseo/paseo/blob/main/public-docs/reference/cli.md>
 [^paseo-voice]: Paseo docs, voice: <https://github.com/getpaseo/paseo/blob/main/public-docs/voice.md>
 [^paseo-forges]: Paseo, forge providers: <https://github.com/getpaseo/paseo/blob/main/docs/forge-providers.md>
-[^paseo-notifications]: Paseo, notifications: <https://github.com/getpaseo/paseo/blob/main/docs/notifications.md>
 [^ao-repo]: Agent Orchestrator repository description: <https://github.com/OrchestratorInc/agent-orchestrator>
 [^ao-readme]: Agent Orchestrator README: <https://github.com/OrchestratorInc/agent-orchestrator/blob/main/README.md>
 [^ao-faq]: Orchestrator docs, FAQ: <https://github.com/OrchestratorInc/agent-orchestrator/blob/main/frontend/src/docs/content/faq.mdx>

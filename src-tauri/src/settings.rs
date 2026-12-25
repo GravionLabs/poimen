@@ -92,6 +92,8 @@ pub(crate) mod runs_setting;
 #[path = "settings_spaces.rs"]
 pub(crate) mod spaces_setting;
 use spaces_setting::resolve_spaces;
+#[path = "settings_system_notifications.rs"]
+pub(crate) mod system_notifications_setting;
 #[path = "settings_usage.rs"]
 mod usage_setting;
 pub use file_links::{Open as FileLinksOpen, set_text as set_file_links_open_text};
@@ -255,6 +257,7 @@ pub struct Settings {
     pub terminal_history: poimen_core::terminal_history::TerminalHistory,
     pub low_terminal_priority: bool,
     pub notify: poimen_core::notify::Notify,
+    pub system_notifications: system_notifications_setting::SystemNotifications,
     /// The home directory `~` stands for; set by `load` so the frontend can compare spellings.
     pub home: Option<String>,
     pub warnings: Vec<String>,
@@ -319,6 +322,7 @@ impl Default for Settings {
             file_links_open: Default::default(),
             runs: Default::default(),
             notify: Default::default(),
+            system_notifications: Default::default(),
             silent_after: poimen_core::settings::DEFAULT_SILENT_AFTER_MIN,
             home: None,
             warnings: Vec::new(),
@@ -419,6 +423,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     s.pane_editor_placement = pane_editor::from_root(&root, &mut s.warnings);
     s.file_links_open = file_links::from_root(&root, &mut s.warnings);
     s.runs = runs_setting::from_root(&root, &mut s.warnings);
+    s.system_notifications = system_notifications_setting::from_root(&root, &mut s.warnings);
 
     if let Some(value) = root.get("trustedProjects") {
         s.trusted_projects = parse_trusted_projects(value, &mut s.warnings);
@@ -1372,13 +1377,6 @@ mod tests {
         assert_eq!((s.ui_font_family, s.ui_font_size), (None, 12.5));
         assert!(s.warnings.is_empty());
         assert_eq!(resolve(Some(r#"{"ui":3}"#), || None).warnings.len(), 1);
-    }
-
-    #[test]
-    fn a_leftover_notifications_key_is_ignored_without_a_warning() {
-        // System notifications were removed (#676); an old config keeps working silently.
-        let s = rows(r#"{"notifications":{"blocked":false,"done":"no"}}"#);
-        assert!(s.warnings.is_empty(), "{:?}", s.warnings);
     }
 
     #[test]

@@ -226,8 +226,9 @@ The defaults hold common labels only. If you work with the [GravionLabs skills](
 - `limits.budgets`: what opencode may spend per provider, in US dollars per `day` or `month`, for example `[{ "provider": "anthropic", "amount": 50, "period": "month" }]`. The status bar shows how much of it is used (with `usage.claude` on), from the cost opencode reports per message in poimen terminals; from 85 % of the amount (`limits.startGate.sevenDay`) a start of opencode with a model of that provider needs your confirmation, and agents and schedules are refused. With `limits.signal.enabled` and an `interruptInput` for `opencode` in `harnesses`, a working opencode is also stopped from 99 % on. Needs the current opencode plugin: use *Repair* in **Settings > Backend > Server** if it is offered.
 - `mcp.skills`: `true` lets `poimen mcp` serve its orchestration skill (default `false`), see [MCP server](/guide/mcp#the-orchestration-skill).
 - `notify`: a command or URL for the agent states `blocked` and `done`, see [Notifications on your phone](/guide/installation#notifications-on-your-phone).
+- `notifications`: `{ "enabled": true, "blocked": true, "error": true, "done": false, "showQuestion": false }`, the system notifications of the app while its window is not focused, see [Agents](/guide/agents#attention). `enabled` turns all of them off. A `notifications` key left from a version before 0.17 counts again.
 
-**Feedback.** poimen sends no system notification for agents; the only one is the test of **Backend > Notifications**. A leftover `notifications` key is ignored. Blocked and done agents show as marks on tabs and sidebar rows, in the notification center and as the dock badge, see [Agents](/guide/agents#attention).
+**Feedback.** Blocked and done agents show as marks on tabs and sidebar rows, in the notification center, as system notifications and as the dock badge, see [Agents](/guide/agents#attention).
 
 ### Runners
 
