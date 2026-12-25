@@ -330,7 +330,7 @@ fn create_worktree(shared: &Arc<Shared>, key: &str, mut p: WorktreeCreate) -> Ap
                 write: vec![path.clone()],
                 ..Roots::default()
             };
-            sandbox_roots::record(&settings, &path, roots, Vec::new())
+            crate::sealed::record_roots(&settings, &path, roots, Vec::new())
                 .map_err(|e| failed(format!("the sandbox record cannot be written: {e}")))?;
             change(shared, key, |access| access.worktrees.push(path));
         }

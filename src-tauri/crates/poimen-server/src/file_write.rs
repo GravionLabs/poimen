@@ -144,6 +144,7 @@ fn open(shared: &Shared, root: &Path, p: &FileWrite) -> Result<(String, PathBuf,
 pub(crate) fn file_write(shared: &Arc<Shared>, p: FileWrite) -> ApiResult {
     let data = check_chunk(&p)?;
     let root = shared.files_dir();
+    let _writing = crate::sealed::writing(&root).map_err(|e| failed(&root, &e))?;
     private_dir(&root, true).map_err(|e| failed(&root, &e))?;
     #[cfg(unix)]
     poimen_protocol::check_private_dir(&root, true).map_err(|e| failed(&root, &e))?;

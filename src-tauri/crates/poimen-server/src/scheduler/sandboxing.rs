@@ -114,9 +114,11 @@ fn state_file(dir: &Path, terminal_id: &str) -> PathBuf {
 }
 
 fn persist(dir: &Path, terminal_id: &str, spec: &DenialSpec) {
-    let written = std::fs::create_dir_all(dir)
-        .and_then(|()| serde_json::to_vec(spec).map_err(Into::into))
-        .and_then(|text| store::write_private(&state_file(dir, terminal_id), &text));
+    let written = crate::sealed::writing(dir).and_then(|_writing| {
+        std::fs::create_dir_all(dir)?;
+        let text = serde_json::to_vec(spec)?;
+        store::write_private(&state_file(dir, terminal_id), &text)
+    });
     if let Err(e) = written {
         eprintln!("poimen-server: a restart loses the refused hosts of {terminal_id}: {e}");
     }

@@ -14,6 +14,7 @@ import {
   parseSince,
   readLogs,
   report,
+  runTestDirs,
 } from "./gate.mjs";
 
 const SINCE = "2027-01-10T00:00:00Z";
@@ -331,4 +332,86 @@ test("the command states its read calls and needs --since", () => {
   const bare = spawnSync(process.execPath, [script], { encoding: "utf8" });
   assert.equal(bare.status, 2);
   assert.match(bare.stderr, /--since/);
+});
+
+// A command that makes `made` in its temp directory, then exits with `exit`.
+const makes = (made, exit = 0) => [
+  process.execPath,
+  "-e",
+  `const fs = require("node:fs"), os = require("node:os");
+   for (const name of ${JSON.stringify(made)}) fs.mkdirSync(os.tmpdir() + "/" + name);
+   process.exit(${exit});`,
+];
+
+function withRoot(body) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-root-"));
+  try {
+    body(root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("test-dirs: names the directories a run left, passed or failed, and removes its base", () => {
+  withRoot((root) => {
+    // Another run's directory, which must not count.
+    fs.mkdirSync(path.join(root, "poimen-other-run"));
+    const options = { root, stdio: "ignore" };
+    const left = runTestDirs(makes(["poimen-b", "poimen-a"]), options);
+    assert.deepEqual(left, { status: 0, error: undefined, left: ["poimen-a", "poimen-b"] });
+    const failed = runTestDirs(makes(["poimen-c"], 3), options);
+    assert.deepEqual([failed.status, failed.left], [3, ["poimen-c"]]);
+    assert.deepEqual(runTestDirs(makes([]), options).left, []);
+    assert.deepEqual(fs.readdirSync(root), ["poimen-other-run"]);
+  });
+});
+
+test("test-dirs: the base is short, its own, and named to the tests", () => {
+  withRoot((root) => {
+    const out = path.join(root, "seen");
+    const script = `require("node:fs").writeFileSync(${JSON.stringify(out)},
+      JSON.stringify([process.env.TMPDIR, process.env.TEST_TMPDIR]));`;
+    runTestDirs([process.execPath, "-e", script], { root, stdio: "ignore" });
+    const [tmp, sockets] = JSON.parse(fs.readFileSync(out, "utf8"));
+    assert.equal(tmp, sockets);
+    assert.equal(path.dirname(tmp), root);
+    assert.match(path.basename(tmp), /^pgate-\d+-.{6}$/);
+  });
+});
+
+test(
+  "test-dirs: on Unix the base lies in TEST_TMPDIR",
+  { skip: process.platform === "win32" },
+  () => {
+    withRoot((root) => {
+      const inside = `process.exit(require("node:path").dirname(process.env.TEST_TMPDIR) === ${JSON.stringify(root)} ? 0 : 1)`;
+      const run = spawnSync(
+        process.execPath,
+        [script, "test-dirs", process.execPath, "-e", inside],
+        {
+          env: { ...process.env, TEST_TMPDIR: root },
+        },
+      );
+      assert.equal(run.status, 0);
+    });
+  },
+);
+
+test("test-dirs: the base of a killed run is removed, the one of a live run stays", () => {
+  withRoot((root) => {
+    const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+    fs.mkdirSync(path.join(root, `pgate-${dead}-abcdef`, "poimen-x"), { recursive: true });
+    fs.mkdirSync(path.join(root, `pgate-${process.pid}-abcdef`));
+    runTestDirs(makes([]), { root, stdio: "ignore" });
+    assert.deepEqual(fs.readdirSync(root), [`pgate-${process.pid}-abcdef`]);
+  });
+});
+
+test("test-dirs: the command exits 1 and names what is left", () => {
+  const gate = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  const left = gate("test-dirs", "--", ...makes(["poimen-left"]));
+  assert.equal(left.status, 1);
+  assert.match(left.stderr, /left 1 directories behind:\n {2}poimen-left\n/);
+  assert.equal(gate("test-dirs", ...makes([])).status, 0);
+  assert.equal(gate("test-dirs").status, 2);
 });

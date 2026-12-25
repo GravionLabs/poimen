@@ -140,6 +140,7 @@ pub(super) fn write(dir: &Path, entry: &Entry, now: u64) -> io::Result<()> {
     if data.len() > MAX_FILE {
         return Err(io::Error::other("the preview is too large to keep"));
     }
+    let _writing = crate::sealed::writing(&path)?;
     if !dir.is_dir() {
         create_private_dir(dir)?;
         sync_dir(dir.parent());

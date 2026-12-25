@@ -163,8 +163,9 @@ export function plan(selection, { files = [], rules, all = false, base = root } 
     });
     ran.push({
       name: `cargo nextest run (${selection.crates.join(", ")})`,
-      cmd: "cargo",
-      args: ["nextest", "run", ...pkgs, "--locked"],
+      // Through the gate, which fails when the tests leave directories behind.
+      cmd: "node",
+      args: ["../scripts/gate.mjs", "test-dirs", "cargo", "nextest", "run", ...pkgs, "--locked"],
       cwd,
     });
     ran.push({

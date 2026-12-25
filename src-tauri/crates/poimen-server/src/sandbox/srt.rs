@@ -301,7 +301,7 @@ impl SrtEngine {
             common: trusted,
             write: write.clone(),
         };
-        sandbox_roots::record(&self.settings_dir, &worktree, roots, added.clone())
+        crate::sealed::record_roots(&self.settings_dir, &worktree, roots, added.clone())
             .map_err(unwritten)?;
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
@@ -400,8 +400,11 @@ impl SandboxEngine for SrtEngine {
         let (mut added, mut removed) = (Vec::new(), Vec::new());
         let (settings, secrets) = self.settings(start, home, &mut added, &mut removed)?;
         let file = self.settings_dir.join(format!("{}.json", start.id));
-        std::fs::create_dir_all(&self.settings_dir)
-            .and_then(|()| store::write_private(&file, settings.to_string().as_bytes()))
+        crate::sealed::writing(&file)
+            .and_then(|_writing| {
+                std::fs::create_dir_all(&self.settings_dir)?;
+                store::write_private(&file, settings.to_string().as_bytes())
+            })
             .map_err(|e| format!("the sandbox settings cannot be written: {e}"))?;
         let mut argv = vec![
             srt.to_string_lossy().into_owned(),

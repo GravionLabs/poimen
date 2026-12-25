@@ -78,6 +78,7 @@ pub(crate) fn line(
 /// Appends `lines` to `file`, each with its newline in one write, after moving a file that
 /// `cap` would not hold to `resources.1.jsonl` next to it.
 pub(crate) fn append(file: &Path, cap: u64, lines: &[String]) -> std::io::Result<()> {
+    let _writing = crate::sealed::writing(file)?;
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }

@@ -72,11 +72,13 @@ pub fn tree_end(log: &Path, endpoint: &Path, message: &HostMessage) {
     );
 }
 
-/// Appends `line` to the log, moving a full log to `<name>.1` first. Never fails the caller.
+/// Appends `line` to the log, moving a full log to `<name>.1` first. Never fails the caller. It
+/// creates no directory, so a late line cannot bring back a removed state directory, and writes
+/// nothing once the server of the directory has shut down.
 pub fn append(log: &Path, line: &str) {
-    if let Some(dir) = log.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
+    let Ok(_writing) = crate::sealed::writing(log) else {
+        return;
+    };
     if std::fs::metadata(log).is_ok_and(|m| m.len() >= MAX_LOG) {
         let mut old = log.as_os_str().to_owned();
         old.push(".1");
@@ -125,6 +127,14 @@ mod tests {
 
     fn temp(name: &str) -> TestDir {
         TestDir::new(name)
+    }
+
+    #[test]
+    fn a_line_does_not_bring_back_a_removed_directory() {
+        let dir = temp("removed");
+        let state = dir.join("state");
+        line(&state.join("server.log"), "relay", "left");
+        assert!(!state.exists());
     }
 
     #[test]
