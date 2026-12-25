@@ -16,6 +16,7 @@ pub mod bounded;
 pub mod branch_worktree;
 pub mod budgets;
 pub mod check_log;
+pub mod codex;
 pub mod copilot;
 pub mod copilot_quota;
 pub mod detect;

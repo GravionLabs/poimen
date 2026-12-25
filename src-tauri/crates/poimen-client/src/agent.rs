@@ -38,6 +38,11 @@ const POLL: Duration = Duration::from_millis(50);
 /// its input box (#2041). How long it collects a paste cannot be observed, hence a fixed pause.
 const SUBMIT_GAP: Duration = Duration::from_millis(300);
 
+/// One step of the waits here.
+fn pause() {
+    std::thread::sleep(POLL);
+}
+
 #[derive(Debug)]
 pub enum AgentError {
     Client(ClientError),
@@ -45,6 +50,8 @@ pub enum AgentError {
     NotFound(String),
     /// The terminal already has an agent, so nothing was typed.
     AlreadyRunning,
+    /// The agent of the terminal ended, so nothing was typed.
+    Gone,
     /// The terminal's process ended before the agent reported.
     Exited,
     /// The terminal runs cmd.exe, whose quoting cannot carry arbitrary arguments.
@@ -59,6 +66,7 @@ impl fmt::Display for AgentError {
             AgentError::Client(e) => write!(f, "{e}"),
             AgentError::NotFound(id) => write!(f, "terminal {id} not found"),
             AgentError::AlreadyRunning => write!(f, "the terminal already has an agent"),
+            AgentError::Gone => write!(f, "the agent of this terminal has ended"),
             AgentError::Exited => write!(f, "the terminal ended before the agent started"),
             AgentError::UnsupportedShell => write!(
                 f,
@@ -337,7 +345,7 @@ impl Client {
             if Instant::now() >= deadline {
                 return Err(AgentError::Timeout(timeout));
             }
-            std::thread::sleep(POLL);
+            pause();
         }
     }
 
@@ -387,12 +395,26 @@ impl Client {
         Ok(())
     }
 
-    /// Types `text` and Enter into a terminal that runs an agent without hooks (started with
-    /// `start_unreported`): no status is read, none is waited for. The caller knows the terminal
-    /// runs such an agent; the server cannot tell it from a plain shell.
+    /// Types `text` and Enter into a terminal that runs an agent that has not reported (started
+    /// with `start_unreported`): none has no hooks, or it reports only with its first turn. No
+    /// status is waited for. The caller knows the terminal runs such an agent; the server cannot
+    /// tell it from a plain shell. An agent that did report and ended gets nothing typed: its
+    /// shell would run the text.
     pub fn prompt_unreported(&self, terminal_id: &str, text: &str) -> Result<(), AgentError> {
-        self.find_terminal(terminal_id)?;
-        self.input(terminal_id, &format!("{text}\r"))?;
+        if self.find_terminal(terminal_id)?.agent.is_some() {
+            return Err(AgentError::Gone);
+        }
+        self.submit(terminal_id, text)
+    }
+
+    /// Types `text` and, [`SUBMIT_GAP`] later, its Enter as a write of its own (#2041).
+    fn submit(&self, terminal_id: &str, text: &str) -> Result<(), AgentError> {
+        self.input(terminal_id, text)?;
+        let submit_at = Instant::now() + SUBMIT_GAP;
+        while Instant::now() < submit_at {
+            pause();
+        }
+        self.input(terminal_id, "\r")?;
         Ok(())
     }
 
@@ -421,25 +443,18 @@ impl Client {
             Some(AgentStatus::Blocked) => return Ok(PromptResult::Blocked),
             Some(AgentStatus::Idle | AgentStatus::Done | AgentStatus::Error) => {}
         }
-        // The text and its Enter are two writes, SUBMIT_GAP apart; the wait starts with the Enter.
-        self.input(terminal_id, &text()?)?;
-        let submit_at = Instant::now() + SUBMIT_GAP;
-        let mut deadline = None;
+        // The wait starts with the Enter.
+        self.submit(terminal_id, &text()?)?;
+        let deadline = Instant::now() + wait;
         loop {
-            if deadline.is_none() && Instant::now() >= submit_at {
-                self.input(terminal_id, "\r")?;
-                deadline = Some(Instant::now() + wait);
-            }
-            if let Some(deadline) = deadline {
-                match self.find_terminal(terminal_id)?.agent.map(|a| a.status) {
-                    Some(status @ (AgentStatus::Working | AgentStatus::Blocked)) => {
-                        return Ok(PromptResult::Started(status));
-                    }
-                    _ if Instant::now() >= deadline => return Ok(PromptResult::Stalled),
-                    _ => {}
+            match self.find_terminal(terminal_id)?.agent.map(|a| a.status) {
+                Some(status @ (AgentStatus::Working | AgentStatus::Blocked)) => {
+                    return Ok(PromptResult::Started(status));
                 }
+                _ if Instant::now() >= deadline => return Ok(PromptResult::Stalled),
+                _ => {}
             }
-            std::thread::sleep(POLL);
+            pause();
         }
     }
 }

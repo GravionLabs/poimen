@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use poimen_client::agent;
+use poimen_core::harness::reports_with_first_turn;
 
 use super::{PoimenBackend, lock};
 use crate::backend::AccountChoice;
@@ -35,8 +36,9 @@ fn account_env(
     }
 }
 
-/// Runs the agent in the terminal and returns when its `SessionStart` report arrives (30 s); a kind
-/// without hooks returns once the command is typed (it shows no status).
+/// Runs the agent in the terminal and returns when its `SessionStart` report arrives (30 s). A kind
+/// without hooks (it shows no status) and one that reports only with its first turn (Codex) return
+/// once the command is typed.
 pub(super) fn start(
     backend: &PoimenBackend,
     terminal_id: &str,
@@ -47,8 +49,11 @@ pub(super) fn start(
 ) -> Result<(), String> {
     let env = account_env(backend, terminal_id, kind, account)?;
     let client = &backend.client;
-    // Only a kind with hooks reports `SessionStart`; any other would time out although it runs.
-    let started = if poimen_protocol::HOOK_KINDS.contains(&kind) {
+    // Only a kind with hooks reports `SessionStart`, and Codex not before its first turn; waiting
+    // for any other would time out although it runs.
+    let reports_at_start =
+        poimen_protocol::HOOK_KINDS.contains(&kind) && !reports_with_first_turn(kind);
+    let started = if reports_at_start {
         client
             .start_agent_under(terminal_id, &env, under, kind, args, agent::START_TIMEOUT)
             .map(drop)

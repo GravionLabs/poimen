@@ -2101,7 +2101,7 @@ mod tests {
             matches!(outcome, PromptOutcome::Started { .. }),
             "{outcome:?}"
         );
-        assert_eq!(params_of(&log, "terminal.input")["data"], "hi\r");
+        assert_eq!(more::inputs(&log), ["hi", "\r"]);
     }
 
     #[test]
