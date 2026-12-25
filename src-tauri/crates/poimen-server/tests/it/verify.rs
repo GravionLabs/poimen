@@ -293,7 +293,7 @@ fn a_succeeded_report_runs_the_verify_in_the_worktree_and_closes_a_passed_one() 
     assert!(verify.tail.iter().all(|l| !l.is_empty()));
     env.closed(&id);
     assert!(env.terminal(&id).is_none());
-    assert_eq!(env.leaves(), [reporter.id.clone()]);
+    assert_eq!(env.leaves(), std::slice::from_ref(&reporter.id));
     assert_eq!(env.verify_of(&reporter.id), Some(verify));
     assert_eq!(d.runs().trim(), d.worktree().display().to_string());
 }
@@ -341,7 +341,7 @@ fn the_sweep_times_a_verify_out_after_its_limit() {
     assert_eq!(verify.exit_code, None);
     env.closed(&id);
     assert!(env.terminal(&id).is_none());
-    assert_eq!(env.leaves(), [reporter.id.clone()]);
+    assert_eq!(env.leaves(), std::slice::from_ref(&reporter.id));
     // The exit of the ended process changes nothing.
     env.request("ping", json!({}));
     assert_eq!(env.verify_of(&reporter.id), Some(verify));
