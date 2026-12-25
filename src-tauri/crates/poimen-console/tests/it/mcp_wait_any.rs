@@ -6,7 +6,7 @@ use crate::serve_answered::serve_answered;
 use crate::server_dir::ServerDir;
 use std::path::PathBuf;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
@@ -31,6 +31,10 @@ fn agent_status(client: &Client, terminal: &str, seq: u64, status: AgentStatus) 
 }
 
 fn fixture(name: &str) -> Fixture {
+    fixture_with_queue(name, None)
+}
+
+fn fixture_with_queue(name: &str, queue: Option<usize>) -> Fixture {
     let dir = ServerDir::new(&format!("poimen-mcpw-{name}-"));
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -56,6 +60,9 @@ fn fixture(name: &str) -> Fixture {
         pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
+    if let Some(events) = queue {
+        server.set_subscriber_queue(events);
+    }
     dir.serve(server);
     let client = Client::new(&config.socket);
     let space = client
@@ -444,4 +451,57 @@ fn bad_arguments_are_tool_errors() {
         let r = call(&f, None, None, "wait_any", args.clone());
         assert_eq!(r["isError"], true, "{args}: {r}");
     }
+}
+
+/// Waits until the server has removed `removed` subscribers and the wait has subscribed again.
+fn subscribed_again(f: &Fixture, removed: usize) {
+    let log = f.dir.join("state").join("server.log");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        if text.matches("removed the subscriber").count() >= removed
+            && !f.client.ping().unwrap().clients.is_empty()
+        {
+            return;
+        }
+        assert!(Instant::now() < deadline, "no new subscription:\n{text}");
+        thread::yield_now();
+    }
+}
+
+/// With room for no event, every status report removes the subscription of the wait.
+fn waits_through_removed_subscriptions(name: &str, wait: impl Fn(&Fixture, &str) -> Value + Sync) {
+    let f = fixture_with_queue(name, Some(0));
+    let a = terminal(&f, "a");
+    agent_status(&f.client, &a, 1, AgentStatus::Idle);
+    thread::scope(|scope| {
+        let waiting = scope.spawn(|| wait(&f, &a));
+        subscribed_again(&f, 0);
+        agent_status(&f.client, &a, 2, AgentStatus::Working);
+        subscribed_again(&f, 1);
+        agent_status(&f.client, &a, 3, AgentStatus::Done);
+        let r = waiting.join().unwrap();
+        assert_eq!(r["timed_out"], false, "{r}");
+        let target = if r["fired"].is_object() {
+            &r["fired"]
+        } else {
+            &r
+        };
+        assert_eq!(target["status"], "done", "{r}");
+    });
+}
+
+#[test]
+fn wait_any_subscribes_again_when_its_subscription_is_removed() {
+    waits_through_removed_subscriptions("behind-any", |f, a| {
+        wait(f, json!({"terminals": [a], "timeout_s": 20}))
+    });
+}
+
+#[test]
+fn wait_agent_subscribes_again_when_its_subscription_is_removed() {
+    waits_through_removed_subscriptions("behind-agent", |f, a| {
+        let args = json!({"terminal": a, "timeout_s": 20});
+        call(f, None, None, "wait_agent", args)["structuredContent"].clone()
+    });
 }

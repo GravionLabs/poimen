@@ -2,6 +2,7 @@
 
 use super::*;
 use device_allow::Role;
+use subscribers::Subscription;
 
 /// What the server knows about a connection: set once when it is accepted, never changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,13 +185,13 @@ fn serve_requests(
                 Some(c) if app => c.kind,
                 _ => ClientKind::Unknown,
             };
-            let (tx, rx) = mpsc::channel();
-            let id = shared.add_subscriber(
+            let Subscription { id, replay, events } = shared.add_subscriber(
                 kind,
                 declared,
                 info.run_events && !device,
                 info.confirms && app,
-                tx,
+                // Closed when the subscriber falls behind (#2528).
+                Some(stream.clone()),
             );
             // The client sends nothing more; the end of its side of the connection removes
             // the subscription, which also ends the loop below.
@@ -225,7 +226,7 @@ fn serve_requests(
             }
             // From here the connection only carries events.
             let mut writer = stream;
-            for event in rx {
+            for event in replay.into_iter().chain(events.iter()) {
                 if let Role::Sandbox { key } = &conn.role {
                     if !shared.has_access(key) {
                         break;
@@ -243,6 +244,13 @@ fn serve_requests(
                 }
             }
             shared.remove_subscriber(id);
+            if events.is_full() {
+                // Named pipes have no shutdown: this line tells the client to subscribe again.
+                let _ = send(
+                    &mut writer,
+                    &Response::err(None, ErrorCode::Internal, "the subscription fell behind"),
+                );
+            }
             if devices::revoked(shared, &conn.role) {
                 // The last line: why the events end (a response without an id).
                 let _ = send(

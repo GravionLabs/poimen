@@ -5,6 +5,7 @@
 //! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`).
 //! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
 //! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
+mod accept;
 mod adopt;
 mod agent_answer;
 mod agent_prompt;
@@ -70,6 +71,8 @@ use space_ops::{space_apply_layout, space_create};
 pub mod stdio;
 mod store;
 mod stream;
+mod subscribers;
+use subscribers::{Subscriber, notify_declared};
 mod tab_ops;
 mod terminal_start;
 use terminal_start::{start_terminal, terminal_create};
@@ -88,8 +91,8 @@ use worktree_requests::{worktree_cleanup, worktree_create};
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender, SyncSender, sync_channel};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -373,30 +376,12 @@ struct Inner {
     schedules: scheduler::State,
 }
 
-static NEXT_SUBSCRIBER: AtomicU64 = AtomicU64::new(1);
-
-/// An open event subscription and what its client said it is.
-struct Subscriber {
-    id: u64,
-    kind: ClientKind,
-    /// The client said what it is. Only these get `server.clients_changed`: an older client
-    /// cannot parse the event and would resync in a loop.
-    declared: bool,
-    /// It asked for `run_events` ([`Event::RunEvents`], #692).
-    runs: bool,
-    /// It shows the confirmations of agents' writes (#615).
-    confirms: bool,
-    tx: Sender<Event>,
-}
-
-/// Sends the event to the subscribers that declared a client, dropping the ones that went away.
-fn notify_declared(subs: &mut Vec<Subscriber>, event: &Event) {
-    subs.retain(|s| !s.declared || s.tx.send(event.clone()).is_ok());
-}
-
 pub(crate) struct Shared {
     inner: Mutex<Inner>,
     subscribers: Mutex<Vec<Subscriber>>,
+    /// How many events may wait for a subscriber before it is removed (#2528); tests shorten it
+    /// with [`Server::set_subscriber_queue`].
+    subscriber_queue: AtomicUsize,
     /// The run files followed for the subscriptions with `run_events`. Taken before
     /// `subscribers`, so a new subscription gets the replay and then every later event once.
     runs: Mutex<runs::Runs>,
@@ -483,67 +468,6 @@ impl Shared {
         self.notify_event(&event);
         self.finished.observe(&event);
         lock(&self.subscribers).retain(|s| s.tx.send(event.clone()).is_ok());
-    }
-
-    /// The kinds of the subscribed clients, sorted.
-    fn client_kinds(&self) -> Vec<ClientKind> {
-        let mut kinds: Vec<_> = lock(&self.subscribers).iter().map(|s| s.kind).collect();
-        kinds.sort();
-        kinds
-    }
-
-    /// Registers a subscription and tells the others; the new one learns from `ping`. One that
-    /// asks for `runs` first gets the events of the followed runs from the start.
-    fn add_subscriber(
-        &self,
-        kind: ClientKind,
-        declared: bool,
-        runs: bool,
-        confirms: bool,
-        tx: Sender<Event>,
-    ) -> u64 {
-        let id = NEXT_SUBSCRIBER.fetch_add(1, Ordering::Relaxed);
-        // Held until the subscription is listed, so no run event falls between the two.
-        let followed = runs.then(|| lock(&self.runs));
-        if let Some(followed) = &followed {
-            for event in followed.replay() {
-                let _ = tx.send(event);
-            }
-        }
-        let mut subs = lock(&self.subscribers);
-        self.announce_awake(&tx, declared);
-        let event = Event::ServerClientsChanged {
-            clients: {
-                let mut k: Vec<_> = subs.iter().map(|s| s.kind).collect();
-                k.push(kind);
-                k.sort();
-                k
-            },
-        };
-        notify_declared(&mut subs, &event);
-        subs.push(Subscriber {
-            id,
-            kind,
-            declared,
-            runs,
-            confirms,
-            tx,
-        });
-        id
-    }
-
-    /// Drops a subscription (ending its event loop) and tells the rest.
-    fn remove_subscriber(&self, id: u64) {
-        let mut subs = lock(&self.subscribers);
-        let before = subs.len();
-        subs.retain(|s| s.id != id);
-        if subs.len() == before {
-            return;
-        }
-        let mut clients: Vec<_> = subs.iter().map(|s| s.kind).collect();
-        clients.sort();
-        let event = Event::ServerClientsChanged { clients };
-        notify_declared(&mut subs, &event);
     }
 
     /// Publishes the events of a layout change and saves the layout when there were any.
@@ -687,6 +611,7 @@ impl Server {
                 schedules: scheduler::State::load(stored.schedules),
             }),
             subscribers: Mutex::new(Vec::new()),
+            subscriber_queue: AtomicUsize::new(subscribers::SUBSCRIBER_QUEUE),
             runs: Mutex::default(),
             run_repos: Mutex::default(),
             events_dir: Mutex::new(agent_events::shared_dir_here()),
@@ -767,6 +692,14 @@ impl Server {
         *lock(&self.shared.on_shutdown) = Some(Box::new(f));
     }
 
+    /// How many events may wait for a subscriber before the server removes it and closes its
+    /// connection (4096 without this; tests use a small number).
+    pub fn set_subscriber_queue(&self, events: usize) {
+        self.shared
+            .subscriber_queue
+            .store(events, Ordering::Relaxed);
+    }
+
     /// Accepts connections forever, one thread each.
     pub fn serve(self) {
         let shared = Arc::clone(&self.shared);
@@ -800,16 +733,18 @@ impl Server {
                 runs.follow_runs();
             }
         });
-        for stream in self.listener.incoming() {
-            match stream {
-                Ok(stream) => {
-                    let shared = Arc::clone(&self.shared);
-                    let local = ConnectionContext::LOCAL;
-                    thread::spawn(move || connection::handle_connection(&shared, stream, &local));
-                }
-                Err(e) => self.shared.log("server", &format!("accept failed: {e}")),
-            }
-        }
+        let mut incoming = self.listener.incoming();
+        accept::run(
+            || incoming.next(),
+            |stream| {
+                let shared = Arc::clone(&self.shared);
+                let local = ConnectionContext::LOCAL;
+                thread::spawn(move || connection::handle_connection(&shared, stream, &local));
+            },
+            Instant::now,
+            thread::sleep,
+            |line| self.shared.log("server", line),
+        );
     }
 }
 
