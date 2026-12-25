@@ -20,7 +20,8 @@ pub(crate) struct Followed {
 
 /// `agent.transcript` (#698): the updates the agent transcript of a terminal gained since this
 /// follower's last request, read from the files of this machine (`Config.home`) through
-/// `poimen_core::transcripts`. The agent and session are those the hooks reported; Claude Code
+/// `poimen_core::transcripts`. The agent (Claude Code, Copilot CLI or Codex CLI) and session are
+/// those the hooks reported; Claude Code
 /// also needs the terminal's directory. `not_found` for an unknown terminal; every other miss is
 /// a `state` of the result, so a client can tell it from a failed request.
 pub(crate) fn agent_transcript(shared: &Shared, p: AgentTranscript) -> ApiResult {

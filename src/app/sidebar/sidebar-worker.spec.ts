@@ -90,6 +90,19 @@ describe("a worker pane shows one line (#1575)", () => {
     );
   });
 
+  it("names the verify after the report", () => {
+    const node = rowsOf([
+      pane("w3", "s1", {
+        started_by: "gone",
+        report: { outcome: "succeeded", summary: "ok" },
+        verify: { status: "failed", exit_code: 3 },
+      }),
+    ]);
+    expect(workerTip(node.rows[0])).toContain(
+      "Report: succeeded: ok\nVerify: verify failed (exit 3)",
+    );
+  });
+
   it("leaves out what is not known and names a starter that is gone by its id", () => {
     const node = rowsOf([pane("w2", "s1", { started_by: "gone", agent: undefined })]);
     expect(workerTip(node.rows[0])).toBe("Directory: /work/api\nStarted by: gone");

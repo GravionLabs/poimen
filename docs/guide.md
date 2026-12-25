@@ -2,6 +2,8 @@
 
 A review guide is a file an agent writes about its change: the order in which the change should be
 read, step by step.
+The built-in agent action *Write review guide* of a pull request, or any agent or skill that follows
+this document, writes the file.
 
 ## What the tab shows
 
@@ -9,6 +11,7 @@ The [Changes tab](../site/guide/changes.md#review-guide) reads the file whenever
 With a valid guide, also a stale one, a switch **Files** / **Guide** shows above the file list.
 **Guide** shows the summary, the source and the steps with their references in place of the file list, and below them the changed files no reference names.
 A reference to a file that is not in the change list is disabled.
+A reference opens the diff of its file at its `line` (with **All files** only at the section of the file).
 A stale or invalid file is noted above the diff.
 
 ## File

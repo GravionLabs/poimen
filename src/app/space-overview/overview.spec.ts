@@ -15,6 +15,17 @@ const space = (rows: PaneRow[]): SpaceNode => ({
 });
 
 describe("overviewRows", () => {
+  it("words a done pane with its warning or verify", () => {
+    const states = overviewRows(
+      space([
+        row("a", {}, { agent_status: "done" }),
+        row("b", {}, { agent_status: "done", agent_tone: "warning" }),
+        row("c", {}, { agent_status: "done", verify: { status: "failed", exit_code: 2 } }),
+      ]),
+    ).map((r) => r.state);
+    expect(states).toEqual(["done", "done: warning", "done, verify failed (exit 2)"]);
+  });
+
   it("lists kind, label, status and activity per pane", () => {
     const rows = overviewRows(
       space([
@@ -34,6 +45,7 @@ describe("overviewRows", () => {
         label: "shell",
         status: "idle",
         warning: false,
+        state: "idle",
         activityAt: undefined,
       },
       {
@@ -43,6 +55,7 @@ describe("overviewRows", () => {
         label: "claude",
         status: "working",
         warning: false,
+        state: "working",
         activityAt: 5,
       },
     ]);

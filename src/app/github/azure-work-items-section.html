@@ -78,7 +78,11 @@
           (selectionChange)="open(tree, group.nodes, $event)"
         >
           <ng-template hxTreeNode let-node>
-            <span class="entry" data-testid="work-item">
+            <span
+              class="entry"
+              data-testid="work-item"
+              (contextmenu)="openMenu($event, group, node.data)"
+            >
               <span class="hint">{{ node.data.type }}</span>
               <span class="hint">#{{ node.data.id }}</span>
               <span
@@ -91,6 +95,48 @@
               @if (node.data.assignee) {
                 <span class="hint">{{ node.data.assignee }}</span>
               }
+              <!-- The buttons keep their clicks and keys from the tree, which would open the item. -->
+              <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+              <span
+                class="row-actions"
+                (click)="$event.stopPropagation()"
+                (keydown.enter)="$event.stopPropagation()"
+                (keydown.space)="$event.stopPropagation()"
+              >
+                @if (runs.badge(group.project, node.data.id); as run) {
+                  <button
+                    type="button"
+                    hx-button
+                    variant="text"
+                    size="small"
+                    [severity]="run.state === 'running' ? 'primary' : 'warn'"
+                    data-testid="run-badge"
+                    hx-tooltip="Show the agent"
+                    (click)="runs.focus(run.paneId)"
+                  >
+                    {{ run.text }}
+                  </button>
+                }
+                <button
+                  type="button"
+                  hx-button
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  data-testid="work-item-menu"
+                  data-action-menu-button
+                  [attr.aria-label]="'Actions for work item #' + node.data.id"
+                  [hx-tooltip]="
+                    group.root === null
+                      ? 'Choose a repository in the filter: the project has several.'
+                      : 'Actions'
+                  "
+                  [disabled]="group.root === null"
+                  (click)="openMenu($event, group, node.data)"
+                >
+                  ⋯
+                </button>
+              </span>
             </span>
           </ng-template>
         </hx-tree>

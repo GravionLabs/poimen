@@ -32,6 +32,13 @@ export type GuideResult =
 
 const NONE: GuideResult = { state: "none" };
 
+/** A reference the keys can reach: its position in the guide and its file. */
+export interface GuideStop {
+  step: number;
+  ref: number;
+  file: string;
+}
+
 /** `file`, `file:12` or `file:12-40`. */
 export function refLocation(ref: GuideRef): string {
   if (ref.line === undefined) return ref.file;
@@ -71,7 +78,30 @@ export class Guide {
     return `This guide is for ${shortSha(r.guide.sha)}, but HEAD is ${shortSha(r.head)}.`;
   });
 
+  /** The references that have a diff, in the order of the guide. */
+  readonly stops = computed<GuideStop[]>(() => {
+    const changed = new Set(this.changes.allFiles().map((f) => f.path));
+    return (this.file()?.steps ?? []).flatMap((s, step) =>
+      s.refs.flatMap((r, ref) => (changed.has(r.file) ? [{ step, ref, file: r.file }] : [])),
+    );
+  });
+
   private run = 0;
+
+  /**
+   * The stop after (`1`) or before (`-1`) the current reference, clamped at both ends; the first
+   * one without a current reference.
+   */
+  move(delta: 1 | -1): GuideStop | null {
+    const stops = this.stops();
+    const at = this.changes.guideAt();
+    if (!at) return stops[0] ?? null;
+    // By order, not by identity: the current file may have left the change list since.
+    const order = (s: GuideStop) => s.step - at.step || s.ref - at.ref;
+    const next =
+      delta > 0 ? stops.find((s) => order(s) > 0) : stops.filter((s) => order(s) < 0).at(-1);
+    return next ?? (delta > 0 ? stops.at(-1) : stops[0]) ?? null;
+  }
 
   follow(dir: string): void {
     this.dir.set(dir);

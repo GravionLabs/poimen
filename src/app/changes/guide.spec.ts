@@ -22,6 +22,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  // jsdom has no layout, which CodeMirror asks for when a reference scrolls the diff.
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 });
 
 function file(path: string, cls: ChangedFile["class"] = "source"): ChangedFile {

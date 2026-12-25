@@ -336,6 +336,26 @@ mod tests {
         }
     }
 
+    /// The prompt of *Write review guide* tells the agent the limits the parser enforces.
+    #[test]
+    fn the_prompt_of_the_action_has_the_limits_of_the_parser() {
+        let prompt = crate::agent_actions::defaults()
+            .into_iter()
+            .find(|s| s.id == "write-review-guide")
+            .unwrap()
+            .prompt;
+        // The summary and the text of a step share one wording, so each is found by its field.
+        for limit in [
+            format!("where to start reading, at most {MAX_SUMMARY} characters"),
+            format!("what to check, at most {MAX_TEXT} characters"),
+            format!("title (one line, at most {MAX_TITLE} characters)"),
+            format!("1 to {MAX_STEPS} steps"),
+            format!("1 to {MAX_REFS} references"),
+        ] {
+            assert!(prompt.contains(&limit), "{limit}");
+        }
+    }
+
     fn git(dir: &Path, args: &[&str]) -> String {
         let out = crate::test_env::command("git", dir)
             .arg("-C")

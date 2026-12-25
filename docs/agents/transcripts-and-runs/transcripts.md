@@ -4,6 +4,9 @@ Read before you touch transcript reading, the Output tab, main agent messages or
 
 - Transcripts are only read, and the format belongs to the agent's CLI: unknown entry types and fields are skipped, and missing or malformed usage is `None`, never an error.
 - GitHub Copilot CLI is mapped onto the same wire types as Claude Code, so the frontend has no Copilot-specific code.
+- The session file of Codex CLI is parsed from its source at tag `rust-v0.180.0`, not from a real file: a shape that differs shows as a missing message.
+  A prompt and an answer are written twice (`response_item` and `event_msg`); only one copy of each is read, and which holds the prompt depends on the history mode.
+  Tokens come from `token_usage_record` only: a `token_count` line repeats running totals and has no response id to count it once.
 - For a pane on a machine, an offline machine is an error, never the local files (`docs/protocol.md` "Agent transcripts").
 - Messages of the main agent are off by default.
   They are an update of their own because `UsageSum::apply` counts `Update::Entries` as a subagent's.

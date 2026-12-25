@@ -140,6 +140,7 @@ describe("the other GitHub lists: a load asked for during a load", () => {
           {
             project: name,
             repos: [],
+            roots: [],
             itemUrl: "",
             status: "ok",
             items: [],

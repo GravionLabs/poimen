@@ -292,6 +292,34 @@ describe("stale cards (#1372)", () => {
   });
 });
 
+describe("the verify on a card", () => {
+  const cardOf = (status: AgentStatus, verify?: Terminal["verify"]) => {
+    const lanes = boardLanes({
+      spaces: [],
+      tabs: [],
+      terminals: [pane("t1", status, verify ? { verify } : {})],
+    });
+    return Object.values(lanes).flat()[0]!;
+  };
+
+  it("is the phrase of a done agent, marked when it failed", () => {
+    expect(cardOf("done", { status: "passed" })).toMatchObject({
+      verify: "verify passed",
+      verifyFailed: false,
+      warning: false,
+    });
+    expect(cardOf("done", { status: "timed_out" })).toMatchObject({
+      verify: "verify timed out",
+      verifyFailed: true,
+    });
+  });
+
+  it("is left out without a verify and for another status", () => {
+    expect(cardOf("done").verify).toBeUndefined();
+    expect(cardOf("working", { status: "failed" }).verify).toBeUndefined();
+  });
+});
+
 describe("the filter of the board (#1372)", () => {
   const card = (extra: Partial<BoardCard>): BoardCard =>
     ({

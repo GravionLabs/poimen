@@ -382,7 +382,7 @@ fn tools() -> Value {
         },
         {
             "name": "read_agent",
-            "description": "The last assistant message of the agent's transcript in a terminal (Claude Code and Copilot CLI), with the session id. An error when the terminal has no agent transcript. A read tool: any space, no confirmation.",
+            "description": "The last assistant message of the agent's transcript in a terminal (Claude Code, Copilot CLI and Codex CLI), with the session id. An error when the terminal has no agent transcript. A read tool: any space, no confirmation.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."}
             }, "required": ["terminal"]},
@@ -667,7 +667,7 @@ fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
             }
         }
         TranscriptState::NoAgent => Err(Fail::Tool(format!(
-            "terminal {terminal} has no agent with a readable transcript (Claude Code or Copilot CLI with poimen hooks reporting a session)"
+            "terminal {terminal} has no agent with a readable transcript (Claude Code, Copilot CLI or Codex CLI with poimen hooks reporting a session)"
         ))),
         TranscriptState::Missing => Err(Fail::Tool(
             "the agent's transcript file is not there yet; try again later".into(),

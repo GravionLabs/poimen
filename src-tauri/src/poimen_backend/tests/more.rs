@@ -1,5 +1,6 @@
 use super::*;
 use poimen_client::protocol::AgentInfo;
+use poimen_client::protocol::verify::{Verify, VerifyStatus};
 
 #[test]
 fn error_progress_kind_and_title_reach_the_pane_and_its_event() {
@@ -166,6 +167,50 @@ fn the_model_dispatch_and_report_of_a_worker_reach_the_snapshot() {
     assert_eq!(snapshot["terminals"][1]["model"], "sonnet");
     for key in ["model", "dispatch", "report"] {
         assert!(snapshot["terminals"][2].get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn the_verify_of_the_current_dispatch_reaches_the_snapshot() {
+    let verified = |id: &str, dispatch: Option<&str>, of: Option<&str>, status, exit_code| {
+        let mut t = terminal(id, "s1", id);
+        t.dispatch = dispatch.map(str::to_owned);
+        t.verify = Some(Verify {
+            status,
+            command: "make check".into(),
+            exit_code,
+            tail: vec![],
+            terminal: None,
+            started_at: 1,
+            ended_at: None,
+            timeout_ms: 1000,
+            dispatch: of.map(str::to_owned),
+            send_back: false,
+            returns: 0,
+            on_demand: false,
+        });
+        t
+    };
+    let snapshot = snap(
+        &[space("s1", "api")],
+        &[
+            verified("t1", Some("d2"), Some("d2"), VerifyStatus::Failed, Some(3)),
+            verified("t2", Some("d2"), None, VerifyStatus::TimedOut, None),
+            verified("t3", Some("d2"), Some("d1"), VerifyStatus::Passed, Some(0)),
+            verified("t4", None, Some("d1"), VerifyStatus::Passed, Some(0)),
+            terminal("t5", "s1", "e"),
+        ],
+    );
+    assert_eq!(
+        snapshot["terminals"][0]["verify"],
+        json!({"status": "failed", "exit_code": 3})
+    );
+    assert_eq!(
+        snapshot["terminals"][1]["verify"],
+        json!({"status": "timed_out"})
+    );
+    for i in [2, 3, 4] {
+        assert!(snapshot["terminals"][i].get("verify").is_none(), "{i}");
     }
 }
 

@@ -24,6 +24,8 @@ import {
 } from "./agent-actions";
 import type { Issue } from "./issues";
 import type { PullRow } from "./pulls";
+import { AZURE_WORK_ITEM_SUFFIX, workItemTarget } from "./azure-targets";
+import { IssueTasks } from "./issue-task";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -688,5 +690,78 @@ describe("AgentActions", () => {
     actions.cancelDialog();
     expect(actions.dialog()).toBeNull();
     expect(tauri.calls("agent_start")).toEqual([]);
+  });
+
+  describe("Azure DevOps work items", () => {
+    const item = (hasChildren = false) =>
+      workItemTarget(
+        {
+          id: 12,
+          type: "Feature",
+          title: "Sign in",
+          state: "Active",
+          assignee: null,
+          parent: null,
+          mine: false,
+          url: "https://dev.azure.com/acme/Web/_workitems/edit/12",
+        },
+        "acme/Web",
+        "/src/site",
+        hasChildren,
+      );
+
+    it("offers the issue actions that match the type, the children and the open state", async () => {
+      tauri.answer("get_agent_actions", () => ({
+        actions: [
+          { id: "plan", when: { level: ["feature"], noChildren: true, state: ["open"] } },
+          { id: "any" },
+          { id: "labeled", when: { label: ["pbi"] } },
+          { id: "epic", when: { level: ["epic"] } },
+          { id: "closed", when: { state: ["closed"] } },
+          { id: "review", on: "pr" },
+        ].map((a) => ({ label: a.id, on: "issue", prompt: "p", source: "default", ...a })),
+      }));
+      await actions.load("/src/site");
+      const ids = (target: ActionTarget) => actions.offered([target]).map((o) => o.action.id);
+      expect(ids(item())).toEqual(["plan", "any"]);
+      expect(ids(item(true))).toEqual(["any"]);
+    });
+
+    it("plans with the project, the item and the data note, in the task worktree", async () => {
+      tauri.answer("get_task_modes", () => ({
+        modes: [{ name: "agent", worktree: true, branch: "feat/{nr}" }],
+      }));
+      tauri.answer("task_worktree", () => ({ path: "/src/site-12" }));
+      tauri.answer("snapshot", () => ({
+        spaces: [],
+        tabs: [],
+        terminals: [{ terminal_id: "root1", space_id: "w1" }],
+      }));
+      const plan = action({ id: "plan", label: "Plan", run: "worktree" });
+      await actions.request(plan, [item()], false);
+      const url = "https://dev.azure.com/acme/Web/_workitems/edit/12";
+      expect(tauri.calls("agent_action_plan")).toEqual([
+        {
+          root: "/src/site",
+          id: "plan",
+          repo: "acme/Web",
+          items: [{ nr: 12, title: "Sign in", url, branch: "", base: "", log: "" }],
+          harness: null,
+          model: null,
+          suffix: AZURE_WORK_ITEM_SUFFIX,
+        },
+      ]);
+      expect(tauri.calls("task_worktree")).toEqual([
+        { repoDir: "/src/site", issue: { nr: 12, title: "Sign in", url }, mode: "agent" },
+      ]);
+    });
+
+    it("reads the task worktrees of the roots given to ensureLoaded", async () => {
+      tauri.answer("worktree_branches", () => [{ path: "/src/site-12", branch: "feat/12-x" }]);
+      tauri.answer("get_agent_actions", () => ({ actions: [] }));
+      actions.ensureLoaded([], ["/src/site"]);
+      const tasks = TestBed.inject(IssueTasks);
+      await vi.waitFor(() => expect(tasks.label("/src/site", 12)).toBe("Open space"));
+    });
   });
 });

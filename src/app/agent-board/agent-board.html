@@ -84,6 +84,11 @@
                     @if (card.warning) {
                       <span class="warning">with a warning</span>
                     }
+                    @if (card.verify) {
+                      <span class="verify" [class.warning]="card.verifyFailed">{{
+                        card.verify
+                      }}</span>
+                    }
                   </span>
                   @if (stale(card); as late) {
                     <span class="card-stale">{{ late }}</span>

@@ -186,8 +186,48 @@ fn a_transcript_that_cannot_be_opened_is_unreadable_with_the_reason() {
 fn a_terminal_without_a_followable_agent_has_no_agent() {
     let env = Env::new("noagent", true);
     assert_eq!(env.read("panel", false).state, TranscriptState::NoAgent);
-    env.report(1, "codex", SESSION);
+    env.report(1, "gemini", SESSION);
     assert_eq!(env.read("panel", false).state, TranscriptState::NoAgent);
+}
+
+#[test]
+fn a_codex_session_is_missing_until_its_file_is_there_and_is_then_followed() {
+    let env = Env::new("codex", true);
+    env.report(1, "codex", SESSION);
+    assert_eq!(env.read("panel", false).state, TranscriptState::Missing);
+
+    let dir = env.home.join(".codex/sessions/2026/12/24");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("rollout-2026-12-24T08-15-02-{SESSION}.jsonl"));
+    std::fs::write(
+        &file,
+        include_str!("../../../poimen-core/fixtures/codex-rollout.jsonl"),
+    )
+    .unwrap();
+
+    let first = env.read("panel", false);
+    assert_eq!(first.state, TranscriptState::Ok);
+    assert_eq!(first.session.as_deref(), Some(SESSION));
+    assert!(first.fresh);
+    assert_eq!(tools(&first), vec![1]);
+    // What `read_agent` returns.
+    assert_eq!(
+        first.updates[0]["last_message"],
+        "Two entries: Cargo.toml and src."
+    );
+    let quiet = env.read("panel", false);
+    assert!(!quiet.fresh && quiet.updates.is_empty());
+
+    let mut out = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&file)
+        .unwrap();
+    writeln!(
+        out,
+        r#"{{"type":"response_item","payload":{{"type":"function_call","call_id":"call_2","name":"shell","arguments":"{{}}"}}}}"#
+    )
+    .unwrap();
+    assert_eq!(tools(&env.read("panel", false)), vec![2]);
 }
 
 #[test]

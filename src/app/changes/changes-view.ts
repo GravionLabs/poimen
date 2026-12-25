@@ -445,6 +445,21 @@ export class ChangesView {
   protected readonly shownGuide = computed(() =>
     this.changes.listMode() === "guide" ? this.guide.file() : null,
   );
+  /** The current reference of the guide; reading the same guide again does not change it. */
+  private readonly currentRef = computed(
+    () => {
+      const at = this.changes.guideAt();
+      return at ? this.guide.file()?.steps[at.step]?.refs[at.ref] : undefined;
+    },
+    { equal: (a, b) => a?.file === b?.file && a?.line === b?.line },
+  );
+  /** The line the diff of the selected file scrolls to; a new object each time it is chosen. */
+  protected readonly reveal = computed(() => {
+    // Also a click on the current reference reveals it again.
+    this.changes.guideAt();
+    const ref = this.currentRef();
+    return ref && ref.file === this.changes.selected() ? { line: ref.line ?? 1 } : null;
+  });
   protected readonly classes = FILE_CLASSES;
   protected readonly classRules = CLASS_RULES;
   protected readonly split = splitPath;
@@ -679,18 +694,30 @@ export class ChangesView {
     }
   }
 
-  /** `n` and `p` jump to the next and previous change of the open diff. */
+  /**
+   * `n` and `p` walk the references of the guide while it is shown, else they jump to the next and
+   * previous change of the open diff.
+   */
   @HostListener("keydown", ["$event"])
   protected onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("button, input, select, textarea")
-    )
-      return;
-    if (event.key === "n") this.jump.set({ step: "next" });
-    else if (event.key === "p") this.jump.set({ step: "previous" });
-    else return;
+    if (event.key !== "n" && event.key !== "p") return;
+    if (event.target instanceof HTMLElement && takesKeys(event.target)) return;
     event.preventDefault();
+    const forward = event.key === "n";
+    if (!this.shownGuide()) {
+      this.jump.set({ step: forward ? "next" : "previous" });
+      return;
+    }
+    const stop = this.guide.move(forward ? 1 : -1);
+    if (stop) this.openRef(stop);
   }
+}
+
+/** A text field, or a button other than a row of the guide list: `n` and `p` are not for the tab. */
+function takesKeys(target: HTMLElement): boolean {
+  if (target.closest("input, select, textarea")) return true;
+  // The new side of an editable diff is a text field too.
+  if (target.closest('[contenteditable="true"]:not([aria-readonly="true"])')) return true;
+  return !!target.closest("button") && !target.closest("app-guide-panel");
 }

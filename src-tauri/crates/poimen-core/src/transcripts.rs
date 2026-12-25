@@ -14,7 +14,6 @@
 //! The watcher is event driven (`notify`); files are tailed from the last read offset.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
@@ -29,6 +28,8 @@ use crate::copilot;
 mod glance;
 pub use glance::assistant_text;
 use glance::user_prompt;
+mod follow;
+pub use follow::{Follow, OpenError, open};
 mod main_entries;
 pub(crate) use main_entries::MainEntries;
 mod tailer;
@@ -1023,66 +1024,6 @@ pub fn watch_claude_usage(
         move |p| p == file || p.starts_with(&session_dir),
         emit,
     )
-}
-
-/// Why [`open`] found no transcript to follow.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OpenError {
-    /// Not an agent whose transcript can be read (or an unusable session id).
-    NoAgent,
-    /// The agent reported a session but its transcript file is not there (yet).
-    Missing,
-    /// The transcript is there but cannot be opened; carries the reason.
-    Unreadable(String),
-}
-
-/// A followed session of either agent, read incrementally with [`Follow::refresh`].
-pub enum Follow {
-    Claude(Tracker),
-    Copilot(copilot::Tracker),
-}
-
-impl Follow {
-    /// What the files gained since the last call; empty when nothing changed.
-    pub fn refresh(&mut self) -> Vec<Update> {
-        match self {
-            Follow::Claude(t) => t.refresh(),
-            Follow::Copilot(t) => t.refresh(),
-        }
-    }
-}
-
-/// Locates the transcript of the `agent` (`claude` or `copilot`) session `session` below `home`
-/// (`cwd` is the directory it ran in; Claude Code groups its transcripts by it) and prepares to
-/// follow it. This is what a server does for the panes of its machine, with the files of its own
-/// home.
-pub fn open(home: &Path, agent: &str, session: &str, cwd: &str) -> Result<Follow, OpenError> {
-    if !is_safe_session_id(session) {
-        return Err(OpenError::NoAgent);
-    }
-    let (follow, file) = match agent {
-        "claude" => {
-            if cwd.is_empty() {
-                return Err(OpenError::NoAgent);
-            }
-            let dir =
-                locate_project_dir(&projects_root(home), cwd, session).ok_or(OpenError::Missing)?;
-            let tracker = Tracker::new(&dir, session).ok_or(OpenError::NoAgent)?;
-            (
-                Follow::Claude(tracker),
-                dir.join(format!("{session}.jsonl")),
-            )
-        }
-        "copilot" => {
-            let dir = copilot::locate_session_dir(&copilot::sessions_root(home), session)
-                .ok_or(OpenError::Missing)?;
-            let file = dir.join(copilot::EVENTS);
-            (Follow::Copilot(copilot::Tracker::new(&dir)), file)
-        }
-        _ => return Err(OpenError::NoAgent),
-    };
-    File::open(&file).map_err(|e| OpenError::Unreadable(format!("{}: {e}", file.display())))?;
-    Ok(follow)
 }
 
 #[cfg(test)]
