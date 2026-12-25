@@ -6,10 +6,13 @@ import { TauriBridge } from "../core/tauri";
 
 type Status = "blocked" | "done";
 
+/** What "Send test" of the system notification ended with. */
+type SystemResult = { sent: boolean } | { error: string };
+
 /**
  * Settings page "Notifications": the `notify` hooks of config.json (#1017) and a Test button per
  * status. The server runs the hooks, also with the app closed; Test runs the same code here with a
- * sample message.
+ * sample message. Above them, "Send test" shows one system notification of this computer.
  */
 @Component({
   selector: "app-notifications-page",
@@ -33,6 +36,9 @@ export class NotificationsPage {
     error: string | null;
   } | null>(null);
 
+  protected readonly sendingSystem = signal(false);
+  protected readonly systemResult = signal<SystemResult | null>(null);
+
   protected hook(status: Status): NotifyHook {
     return this.notify()[status];
   }
@@ -40,6 +46,22 @@ export class NotificationsPage {
   protected configured(status: Status): boolean {
     const h = this.hook(status);
     return h.command !== null || h.url !== null;
+  }
+
+  protected async testSystem(): Promise<void> {
+    this.sendingSystem.set(true);
+    this.systemResult.set(null);
+    try {
+      const sent = await this.bridge.invoke<boolean>("system_notify", {
+        title: "poimen",
+        body: "This is a test notification.",
+      });
+      this.systemResult.set({ sent });
+    } catch (e) {
+      this.systemResult.set({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      this.sendingSystem.set(false);
+    }
   }
 
   protected async test(status: Status): Promise<void> {

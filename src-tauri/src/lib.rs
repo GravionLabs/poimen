@@ -83,6 +83,7 @@ mod space_create;
 mod space_status;
 mod spaces;
 mod stream_commands;
+mod system_notifications;
 mod task_start;
 mod terminal_colors;
 mod terminal_resources;
@@ -191,7 +192,8 @@ pub fn run() {
         .plugin(navigation::guard())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init());
     // An rc build never updates itself (no updater artifacts, no endpoint in tauri.rc.conf.json),
     // nor does a build with `POIMEN_UPDATES=off`.
     let builder = if updater::enabled_here() {

@@ -80,4 +80,53 @@ describe("NotificationsPage", () => {
     await settle();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("not found");
   });
+
+  const system = (host: HTMLElement) =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="Send test system notification"]')!;
+
+  it("shows the system notification row above the hook rows", () => {
+    const { host } = setup({});
+    const first = host.querySelector(".row-item")!;
+    expect(first.textContent).toContain("System notification");
+    expect(first.textContent).toContain("On macOS a banner appears only while another");
+    expect(system(host).textContent).toContain("Send test");
+  });
+
+  it("Send test shows a system notification, is disabled meanwhile and says so", async () => {
+    const { fixture, host, settle } = setup({});
+    let answer!: (sent: boolean) => void;
+    tauri.answer("system_notify", () => new Promise<boolean>((resolve) => (answer = resolve)));
+    system(host).click();
+    fixture.detectChanges();
+    expect(system(host).disabled).toBe(true);
+    answer(true);
+    await settle();
+    expect(tauri.calls("system_notify")).toEqual([
+      { title: "poimen", body: "This is a test notification." },
+    ]);
+    expect(system(host).disabled).toBe(false);
+    expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe("Sent.");
+  });
+
+  it("says that a notification was not sent when too many were", async () => {
+    const { host, settle } = setup({});
+    tauri.answer("system_notify", () => false);
+    system(host).click();
+    await settle();
+    expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+      "Not sent: too many notifications in a short time.",
+    );
+  });
+
+  it("shows the error of a system notification that failed", async () => {
+    const { host, settle } = setup({});
+    tauri.answer("system_notify", () => {
+      throw new Error("no notification service");
+    });
+    system(host).click();
+    await settle();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("no notification service");
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(system(host).disabled).toBe(false);
+  });
 });

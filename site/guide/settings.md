@@ -227,7 +227,7 @@ The defaults hold common labels only. If you work with the [GravionLabs skills](
 - `mcp.skills`: `true` lets `poimen mcp` serve its orchestration skill (default `false`), see [MCP server](/guide/mcp#the-orchestration-skill).
 - `notify`: a command or URL for the agent states `blocked` and `done`, see [Notifications on your phone](/guide/installation#notifications-on-your-phone).
 
-**Feedback.** poimen sends no system notifications (on macOS they froze the window after a few hours); a leftover `notifications` key is ignored. Blocked and done agents show as marks on tabs and sidebar rows, in the notification center and as the dock badge, see [Agents](/guide/agents#attention).
+**Feedback.** poimen sends no system notification for agents; the only one is the test of **Backend > Notifications**. A leftover `notifications` key is ignored. Blocked and done agents show as marks on tabs and sidebar rows, in the notification center and as the dock badge, see [Agents](/guide/agents#attention).
 
 ### Runners
 
