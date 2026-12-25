@@ -15,7 +15,7 @@ Read before you touch the release steps, pre-releases, the Homebrew cask, the AU
 - `release-next-version` merges the tag into `release/next` (`scripts/release-carry.mjs`): GitVersion only counts from tags in the history of a branch, and the stable tags sit on commits of `main`.
 - After a conflict the job fails and has carried only the version files and the protocol table.
   Merge by hand: branch from `release/next`, `git fetch --tags origin && git merge --no-ff v<version>`, PR into `release/next`, merged with a **merge commit** (a squash loses the tag again).
-  Until then a dispatch of `release.yml` there, and on branches cut from it, is refused.
+  Until then rc and beta versions count from the older release; a dispatch whose version is not above the latest one is refused.
 - A branch cut before the merge keeps the old base: update it from `release/next` before a beta.
 
 ## Pre-releases
