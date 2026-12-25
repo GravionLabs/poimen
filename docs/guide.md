@@ -2,6 +2,8 @@
 
 A review guide is a file an agent writes about its change: the order in which the change should be
 read, step by step.
+The built-in agent action *Write review guide* of a pull request, or any agent or skill that follows
+this document, writes the file.
 
 ## What the tab shows
 

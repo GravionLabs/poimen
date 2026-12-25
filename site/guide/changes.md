@@ -56,7 +56,7 @@ A review, by an agent or a skill such as `code-review`, can leave its findings i
 
 ## Review guide
 
-An agent can write a review guide about its change: the order in which to read it, step by step. It lies in `.agents/state/guide.json` of the worktree. Any agent or skill can write it; poimen only reads it, whenever it reads the changes. The format is in [docs/guide.md](https://github.com/GravionLabs/poimen/blob/main/docs/guide.md).
+An agent can write a review guide about its change: the order in which to read it, step by step. It lies in `.agents/state/guide.json` of the worktree. The [agent action](/guide/github#agent-actions) *Write review guide* of a pull request, or any agent or skill that follows [docs/guide.md](https://github.com/GravionLabs/poimen/blob/main/docs/guide.md), writes it; poimen only reads it, whenever it reads the changes. The format is in that file.
 
 - With a valid guide a switch **Files** / **Guide** shows above the file list. **Files** is chosen at first; the choice is kept per directory until you quit the app.
 - **Guide** shows the summary, who made the guide and the numbered steps, each with its text and its references (`file`, `file:12` or `file:12-40`). Texts are shown as written: no Markdown, no HTML, no links.
