@@ -45,7 +45,7 @@ describe("ProjectVerify", () => {
     const pane = await verify.run("t1");
     expect(tauri.calls("pane_verify")).toEqual([{ terminalId: "t1" }]);
     expect(pane?.terminal_id).toBe("t2");
-    expect(lastToast(injector)).toBeUndefined();
+    expect(lastToast(injector)).toBeNull();
   });
 
   it.each([

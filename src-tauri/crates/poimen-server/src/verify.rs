@@ -13,9 +13,7 @@ use poimen_core::project_verify::{
 };
 use poimen_core::sandbox_roots;
 use poimen_protocol::report::AgentReport;
-use poimen_protocol::verify::{
-    TerminalVerify, Verify, VerifyStart, VerifyStarted, VerifyStatus,
-};
+use poimen_protocol::verify::{TerminalVerify, Verify, VerifyStart, VerifyStarted, VerifyStatus};
 use poimen_protocol::{ErrorCode, Event, Terminal, TerminalCreate, TerminalStatus};
 use serde_json::json;
 
@@ -213,7 +211,10 @@ impl Shared {
         };
         let reporter = &pending.reporter;
         self.log("verify", &format!("terminal {reporter}: not started: {e}"));
-        Err(format!("{NOT_STARTED}: {}", clean(&e.replace(['\r', '\n'], " "))))
+        Err(format!(
+            "{NOT_STARTED}: {}",
+            clean(&e.replace(['\r', '\n'], " "))
+        ))
     }
 
     /// The tab of the started verify terminal, and its id in the reporter's verify.
