@@ -45,7 +45,7 @@ When a run you saw unfinished fails, or finishes and has created a pull request,
 
 - The agent's icon and the name of its terminal, in bold while it changed and nobody looked. A done card that ended with a warning says **with a warning**. A done card of verified work also says how the verify stands after the name, for example **verify passed**; a failed or timed-out verify is shown in the warning style.
 - **no update for 12 min** on a Working or Needs you card whose agent has sent nothing for `agents.silentAfter` minutes (default 10).
-- For Claude Code and GitHub Copilot CLI: your last prompt (**You:** …) and the agent's last answer, one line each, read from the session transcript. Other agents show their last message.
+- For Claude Code, GitHub Copilot CLI and Codex CLI (whose subagents are not shown): your last prompt (**You:** …) and the agent's last answer, one line each, read from the session transcript. Other agents show their last message.
 - The question of a blocked agent, in a box of its own, with a button per choice when it can be [answered on the card](#answer-a-question-on-its-card).
 - Below: the repository, the machine (`local` for this computer), the branch with **(worktree)** for a linked worktree, the pull request of the branch, and how long the card has been in its lane.
 
@@ -80,7 +80,7 @@ The chips are kept for the window. The search is not.
 
 ## The chat tab
 
-**Open as chat** in the tab menu of a Claude Code or GitHub Copilot CLI pane (right-click the tab) opens an editor tab **Chat:** and the name of the pane. It shows the agent's session as a conversation:
+**Open as chat** in the tab menu of a Claude Code, GitHub Copilot CLI or Codex CLI pane (right-click the tab) opens an editor tab **Chat:** and the name of the pane. It shows the agent's session as a conversation:
 
 | Part | Shows |
 |---|---|
@@ -105,12 +105,12 @@ The chat takes no controller and the terminal runs on as it is. When the agent a
 | What you see | What to do |
 |---|---|
 | An agent has no card | It has not reported yet, or its hooks are missing: install them under **Settings > Backend > Server**, then restart the agent. An agent on a machine that is not connected has no card either |
-| A card shows no prompt and no answer | Only Claude Code and GitHub Copilot CLI sessions are read. Others show their last message |
+| A card shows no prompt and no answer | Only Claude Code, GitHub Copilot CLI and Codex CLI sessions are read. Others show their last message |
 | **Something was typed into the terminal after the question** | The board no longer knows which dialog the terminal shows. Click the card, **Take control** and answer there |
 | **The server on** … **is too old to take an answer here** | Update `poimen-server` on that machine, see [Install or update the server](/guide/remote-machines#install-or-update-the-server), or answer in the terminal |
 | **The answer was not confirmed** | The connection was lost while the answer was on its way. Click the card to see what the terminal shows |
 | A card stays in **Done** | Open the card or look at the agent's tab |
-| **Open as chat** is missing in the tab menu | The pane does not run Claude Code or GitHub Copilot CLI |
+| **Open as chat** is missing in the tab menu | The pane does not run Claude Code, GitHub Copilot CLI or Codex CLI |
 | **Waiting for the agent to report its session.** | The agent has not reported its session yet. It appears after its first hook report |
 | **The conversation could not be read** | **Retry** reads it again |
 | **The chat is unavailable: the server of** … **needs an update.** | Update `poimen-server` on that machine, see [Install or update the server](/guide/remote-machines#install-or-update-the-server) |

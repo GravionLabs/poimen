@@ -19,7 +19,7 @@ import { BottomPanel } from "./bottom-panel";
 import { FlowView } from "./flow-view";
 import { choose, optionLabels, shown } from "../../testing/select";
 
-const named = "Claude Code and GitHub Copilot CLI";
+const named = "Claude Code, GitHub Copilot CLI and Codex CLI";
 
 const pane = (over: Partial<Terminal>): Terminal => ({
   terminal_id: "w1:p1",
@@ -146,8 +146,8 @@ describe("BottomPanel empty states", () => {
     expect(send(new MouseEvent("pointermove", { clientY: 900 }))).toBe(80);
   });
 
-  it("names Claude Code and GitHub Copilot CLI on the Output tab", () => {
-    const panel = render("output", pane({ agent: "codex" }), false);
+  it("names the harnesses on the Output tab", () => {
+    const panel = render("output", pane({ agent: "gemini" }), false);
     expect(panel.text()).toBe(
       `Subagent output is available for ${named} agents. This pane does not run one.`,
     );
@@ -167,7 +167,7 @@ describe("BottomPanel empty states", () => {
     expect(panel.subagents.pick.mock.calls).toEqual([["a2"]]);
   });
 
-  it("names both harnesses on the Flow tab", () => {
+  it("names the harnesses on the Flow tab", () => {
     const panel = render("flow", pane({}), false);
     panel.show("flow");
     expect(panel.text()).toBe("No agent in Alpha to follow");
@@ -333,6 +333,39 @@ describe("BottomPanel empty states", () => {
         { key: watches[0]!["key"] },
         { key: watches[1]!["key"] },
       ]);
+    });
+
+    it.each([
+      ["claude", "Claude Code"],
+      ["copilot", "GitHub Copilot CLI"],
+      ["codex", "Codex CLI"],
+    ])("labels a worker of %s with the name of its harness", async (harness, name) => {
+      const cards = signal([
+        card([
+          ev("task.started", "t1"),
+          ev("deliver.worker", "t1", {
+            worker: { name: "w-one", role: "implement", handle: "w-one" },
+          }),
+          ev("deliver.session", "t1", {
+            workerSession: { handle: "w-one", harness, id: "s-1", cwd: "/w" },
+          }),
+        ]),
+      ]);
+      const panel = render("flow", pane({ cwd: "/repo" }), false, cards, [], [], {
+        invoke: () => Promise.resolve(true),
+        listen: () => Promise.resolve(() => undefined),
+      });
+      const [block] = await panel.fixture.getDeferBlocks();
+      await block!.render(DeferBlockState.Complete);
+      const view = panel.fixture.debugElement.query(By.directive(FlowView))
+        .componentInstance as unknown as {
+        runGraph: () => RunFlow;
+        workers: () => ReadonlyMap<string, { main: { type: string } | null }>;
+        toggleWorker: (node: RunFlowNode) => void;
+      };
+      const node = view.runGraph().nodes.find((n) => n.kind === "worker")!;
+      view.toggleWorker(node);
+      expect(view.workers().get(node.id)?.main?.type).toBe(name);
     });
 
     it("offers a retry when the watch of a worker fails (#1696)", async () => {

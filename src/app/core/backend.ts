@@ -103,9 +103,14 @@ export const HOOK_AGENTS = [
   { kind: "claude", name: "Claude Code", transcripts: true, monogram: "CC" },
   { kind: "copilot", name: "GitHub Copilot CLI", transcripts: true, monogram: "CP" },
   { kind: "gemini", name: "Gemini CLI", transcripts: false, monogram: "GM" },
-  { kind: "codex", name: "Codex CLI", transcripts: false, monogram: "CX" },
+  { kind: "codex", name: "Codex CLI", transcripts: true, monogram: "CX" },
   { kind: "opencode", name: "OpenCode", transcripts: false, monogram: "OC" },
 ] as const;
+
+const TRANSCRIPT_NAMES = HOOK_AGENTS.filter((a) => a.transcripts).map((a) => a.name);
+
+/** The agents named in the empty states of the Output panel and the Flow tab. */
+export const TRANSCRIPT_AGENTS_LABEL = `${TRANSCRIPT_NAMES.slice(0, -1).join(", ")} and ${TRANSCRIPT_NAMES.at(-1)}`;
 
 /**
  * Monograms of the harnesses of the registry that have no hooks (#1215), next to `HOOK_AGENTS`.

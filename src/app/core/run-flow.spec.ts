@@ -192,9 +192,14 @@ describe("workers of a run (#1696)", () => {
     expect(second!.session).toBeUndefined();
   });
 
+  it("gives a worker of Codex CLI its session", () => {
+    const [first] = workers([...events.slice(0, 4), session("t1", "codex")]);
+    expect(first!.session?.harness).toBe("codex");
+  });
+
   it("gives no session to a worker of a remote run or of an unread harness", () => {
     expect(workers(events, true).some((n) => n.session)).toBe(false);
-    expect(workers([...events.slice(0, 4), session("t1", "codex")]).some((n) => n.session)).toBe(
+    expect(workers([...events.slice(0, 4), session("t1", "gemini")]).some((n) => n.session)).toBe(
       false,
     );
   });
