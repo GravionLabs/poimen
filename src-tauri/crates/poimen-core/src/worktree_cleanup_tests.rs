@@ -2,7 +2,8 @@
 
 use super::tests::{Fixture, run};
 use super::*;
-use crate::snapshot::{Space, Terminal};
+use crate::snapshot::{Snapshot, Space, Terminal};
+use crate::worktree_cleanup::default_branch;
 use std::sync::Mutex;
 
 /// Records `close_space` calls; `fail` makes them fail with `boom`.
@@ -120,6 +121,38 @@ fn a_worktree_whose_pull_request_is_not_merged_is_untouched() {
     assert_eq!(report.removed.len(), 1);
     assert!(wt.exists() && !other.exists());
     assert!(f.branches().contains("feat/7-x"));
+}
+
+#[test]
+fn a_detached_worktree_is_left_with_the_reason_and_not_removed() {
+    let f = Fixture::new(true);
+    let merged_wt = f.task(7);
+    let detached = f.base.join("review");
+    run(
+        &f.repo,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            detached.to_str().unwrap(),
+            "feat/7-x",
+        ],
+    );
+    // A detached main worktree is not a candidate and is not listed.
+    run(&f.repo, &["checkout", "--detach"]);
+    let report = f.clean(&Fixture::merged(&[7]), &FakeBackend::default(), None);
+    assert_eq!(
+        report.left,
+        vec![Left {
+            path: detached.to_string_lossy().into_owned(),
+            branch: String::new(),
+            pr: 0,
+            reason: "kept: no branch, so no merged pull request can be matched".into(),
+            command: String::new(),
+        }]
+    );
+    assert_eq!(report.removed.len(), 1);
+    assert!(detached.exists() && !merged_wt.exists());
 }
 
 #[test]
