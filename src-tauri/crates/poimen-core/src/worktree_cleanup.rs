@@ -614,9 +614,9 @@ pub(crate) fn has_content(
         .map(|_| false)
 }
 
-/// [`remove_worktree`], then the local branch: with `git branch -d` when every commit of it is on
-/// a remote branch, else when [`Origin::holds`] it, at the commit that was checked. Returns whether
-/// the branch was deleted and why not.
+/// [`remove_worktree`], then the local branch, at the commit that was checked: when every commit
+/// of it is on a remote branch, or [`Origin::holds`] it. Returns whether the branch was deleted and
+/// why not.
 fn remove_builtin(
     origin: &mut Origin<'_>,
     path: &str,
@@ -640,14 +640,14 @@ fn remove_builtin(
     let unpushed = git(root, &["rev-list", "--count", &sha, "--not", "--remotes"])
         .ok()
         .and_then(|n| n.parse::<u64>().ok());
-    let deleted = match unpushed {
-        Some(0) => git(root, &["branch", "-d", branch]).map(|_| ()),
-        Some(_) => origin
-            .holds(number, &sha, default)
-            .and_then(|()| delete_branch(root, branch, &sha)),
+    // Not `git branch -d` for the pushed one: it compares with `HEAD` of the main worktree, and
+    // the fetch of an earlier branch's base decides which of the two cases a branch is.
+    let checked = match unpushed {
+        Some(0) => Ok(()),
+        Some(_) => origin.holds(number, &sha, default),
         None => return kept("its commits could not be checked".into()),
     };
-    match deleted {
+    match checked.and_then(|()| delete_branch(root, branch, &sha)) {
         Ok(()) => Ok((true, None)),
         Err(e) => kept(e),
     }

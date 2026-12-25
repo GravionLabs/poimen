@@ -138,6 +138,37 @@ fn a_squash_merged_branch_is_deleted_for_both_bases() {
 }
 
 #[test]
+fn every_branch_of_several_merge_commits_is_deleted_before_the_base_is_fetched() {
+    let f = Fixture::new(true);
+    let pulls = [f.task_pull(7), f.task_pull(8)];
+    let seed = f.base.join("seed");
+    run(&seed, &["fetch", "-q", "origin"]);
+    let base = "release/next";
+    run(
+        &seed,
+        &["checkout", "-q", "-B", base, "origin/release/next"],
+    );
+    for (_, sha) in &pulls {
+        run(&seed, &["merge", "--no-ff", "-m", "merged", sha]);
+    }
+    run(&seed, &["push", "origin", base]);
+    // The clone has not fetched the merges and has no remote branch of the two.
+    for nr in [7, 8] {
+        let tracking = format!("refs/remotes/origin/feat/{nr}-x");
+        run(&f.repo, &["update-ref", "-d", &tracking]);
+        let branch = format!("feat/{nr}-x");
+        run(&seed, &["push", "origin", "--delete", &branch]);
+    }
+    let report = f.clean(&Fixture::merged(&[7, 8]), &FakeBackend::default(), None);
+    assert_eq!(report.removed.len(), 2, "{report:?}");
+    for removed in &report.removed {
+        assert_eq!(removed.note, None, "{report:?}");
+        assert!(removed.branch_deleted, "{report:?}");
+    }
+    assert!(!f.branches().contains("feat/"));
+}
+
+#[test]
 fn a_branch_with_a_commit_after_the_merged_pull_request_is_kept() {
     let f = Fixture::new(true);
     let (wt, sha) = f.task_pull(7);
