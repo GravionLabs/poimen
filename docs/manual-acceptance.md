@@ -740,6 +740,14 @@ They do not depend on the package: run them once per release with `pnpm tauri de
 
 **Source:** #2554
 
+### AZ-2 Check out a pull request
+
+- **Steps:** on the Pull requests page click **Check out** on an active pull request of the repository; close the space
+  and click **Open space** on the same row.
+- **Expected:** a worktree on the source branch exists and tracks `origin`; the space opens on it both times; nothing
+  changed on Azure DevOps.
+- **Source:** #2554.
+
 ## CLI archives (all platforms)
 
 ### C-1 Standalone archive

@@ -1,9 +1,17 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
+import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
 import { pullGroups } from "./pull-groups";
-import { GithubPulls, REFRESH_MIN_MS, filterPulls, isPullUrl, type Pull } from "./pulls";
+import {
+  GithubPulls,
+  REFRESH_MIN_MS,
+  filterPulls,
+  isPullUrl,
+  type Pull,
+  type WorktreeInfo,
+} from "./pulls";
 import { queuedRead } from "./queued-read";
 
 /** A failed `az` read (`AzError` of `azure_devops.rs`). */
@@ -25,6 +33,7 @@ export type AzurePull = Pick<
   | "reviewDecision"
   | "reviewRequests"
   | "checks"
+  | "isCrossRepository"
 > & { authorLogin: string | null };
 
 /** One repository (`organization/project/name`): its pull requests, or why they are missing. */
@@ -69,8 +78,8 @@ export function azureErrors(
 
 /**
  * The active pull requests of the known Azure DevOps repositories (`azure_pulls`, #1718), read
- * beside the GitHub ones so neither waits for the other. Read-only; the filters are those of the
- * GitHub list.
+ * beside the GitHub ones so neither waits for the other. Nothing is changed on Azure DevOps (a
+ * check out is local); the filters are those of the GitHub list.
  */
 @Injectable({ providedIn: "root" })
 export class AzurePulls {
@@ -78,10 +87,12 @@ export class AzurePulls {
   private readonly github = inject(GithubPulls);
   private readonly filter = inject(GithubFilter);
   private readonly ui = inject(UiState);
+  private readonly spaces = inject(SpaceActions);
 
   private readonly _result = signal<AzurePullsResult | null>(null);
   private readonly _loading = signal(false);
   private readonly _failed = signal(false);
+  private readonly _worktrees = signal<ReadonlyMap<string, readonly WorktreeInfo[]>>(new Map());
   private last = 0;
 
   readonly loading = this._loading.asReadonly();
@@ -139,10 +150,58 @@ export class AzurePulls {
         await this.bridge.invoke<AzurePullsResult>("azure_pulls", { dirs: this.github.dirs() }),
       );
       this._failed.set(false);
+      await this.loadWorktrees();
     } catch (err) {
       console.error("azure_pulls failed", err);
       this._failed.set(true);
     }
+  }
+
+  /** The worktree that has the source branch of `row` checked out; none for a fork. */
+  worktreeFor(row: AzurePullRow): WorktreeInfo | null {
+    if (row.isCrossRepository) return null;
+    const worktrees = this._worktrees().get(row.root) ?? [];
+    return worktrees.find((w) => w.branch === row.headRef) ?? null;
+  }
+
+  /** Reads the worktrees of the readable repositories; a failure only leaves them blank. */
+  private async loadWorktrees(): Promise<void> {
+    const found = new Map<string, readonly WorktreeInfo[]>();
+    await Promise.all(
+      this.repos().map(async (r) => {
+        if (r.status !== "ok") return;
+        try {
+          found.set(
+            r.root,
+            await this.bridge.invoke<WorktreeInfo[]>("worktree_branches", { dir: r.root }),
+          );
+        } catch {
+          // No worktree marks for this repository.
+        }
+      }),
+    );
+    this._worktrees.set(found);
+  }
+
+  /** Focuses or creates the space of the worktree that has the source branch of `row`. */
+  async openSpace(row: AzurePullRow): Promise<void> {
+    const wt = this.worktreeFor(row);
+    if (wt) await this.spaces.create(wt.path, `#${row.number}`);
+  }
+
+  /** Creates or reuses the worktree of the source branch of `row`, then its space. */
+  async checkout(row: AzurePullRow): Promise<void> {
+    try {
+      const wt = await this.bridge.invoke<{ path: string }>("pr_worktree", {
+        repoDir: row.root,
+        nr: row.number,
+        headRef: row.headRef,
+      });
+      await this.spaces.create(wt.path, `#${row.number}`);
+    } catch (err) {
+      this.spaces.fail(`Pull request #${row.number}: ${String(err)}`);
+    }
+    await this.loadWorktrees();
   }
 
   toggleRepo(repo: string, collapsed: boolean): void {

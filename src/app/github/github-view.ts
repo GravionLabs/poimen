@@ -54,7 +54,7 @@ import { selectOptions } from "../ui/select/select-options";
 
 /**
  * The GitHub pull request view as an editor tab: open pull requests of the known repositories,
- * those of Azure DevOps in a read-only list of their own (#1718).
+ * those of Azure DevOps in a list of their own, which changes nothing there (#1718).
  */
 @Component({
   selector: "app-github-view",

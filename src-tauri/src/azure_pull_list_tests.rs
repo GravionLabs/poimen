@@ -141,6 +141,30 @@ fn rows_of_the_active_pull_requests_newest_first() {
 }
 
 #[test]
+fn a_fork_source_marks_a_cross_repository_pull_request() {
+    let list = serde_json::json!([
+        {"pullRequestId": 1, "forkSource": {"name": "refs/heads/feat/a"}},
+        {"pullRequestId": 2, "forkSource": null},
+        {"pullRequestId": 3},
+    ]);
+    let f = az(answers(list.to_string()));
+    let result = load_repos(&Client::new(&f), roots(&["web"]));
+    let wire = serde_json::to_value(&result).unwrap();
+    let rows = wire["repos"][0]["pulls"].as_array().unwrap();
+    let mut marked: Vec<(u64, bool)> = rows
+        .iter()
+        .map(|r| {
+            (
+                r["number"].as_u64().unwrap(),
+                r["isCrossRepository"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    marked.sort_unstable();
+    assert_eq!(marked, [(1, true), (2, false), (3, false)]);
+}
+
+#[test]
 fn a_negative_vote_wins_over_an_approval() {
     let cases: [(&[i64], Option<&str>); 6] = [
         (&[10, -10], Some("CHANGES_REQUESTED")),

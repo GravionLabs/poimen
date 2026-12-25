@@ -190,6 +190,10 @@ mod cleanup_tests;
 mod cleanup_branch_tests;
 
 #[cfg(test)]
+#[path = "pr_worktree_tests.rs"]
+mod pr_worktree_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::test_dir::TestDir;
