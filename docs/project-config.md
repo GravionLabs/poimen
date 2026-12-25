@@ -60,10 +60,13 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   instead. It has no effect without a `setup`, in an untrusted project or for later panes. Any
   other value is a warning and counts as `"start"`.
 - `teardown`: a command. It runs in the worktree through your shell (`$SHELL -lc`; on Windows `pwsh`, else `powershell.exe`, with `-NoProfile -Command`) before "Clean up merged tasks" removes a worktree (and before "Clean up task…" removes the worktrees of a multi-repo task, where a failing teardown keeps the whole task), and from the palette entry "Project: Run teardown" (in the directory of the focused space). Timeout 5 minutes, output capped at 1 MB. A failing or timed-out teardown stops the removal of that worktree and shows its output; it does not run when a space closes. In an untrusted project it does not run; the cleanup then asks whether to remove without it.
-- `verify`: a command that checks the work in the repository, such as the tests. poimen reads it and
-  asks for trust for it, but does not run it yet.
+- `verify`: a command that checks the work in the repository, such as the tests. The server
+  runs it after an agent reported `succeeded` (`terminal.report_done`), in a `verify` tab, only when
+  the project file of the main checkout is trusted and no sandboxed process could write the
+  worktree; the rules are in [`protocol.md`](protocol.md).
 - `verifyPolicy`: what a failed verify does: `"report"` (default) reports the result, `"return"`
-  sends the work back to the agent. Any other value is a warning and counts as `"report"`.
+  sends the work back to the agent (no server sends it back yet). Any other value is a warning and
+  counts as `"report"`.
 - `verifyTimeoutMinutes`: the longest the verify may run, a whole number of minutes from 1 to 120
   (default 10). Any other value is a warning and counts as 10. Without a `verify` for the current
   platform, this key and `verifyPolicy` have no effect.

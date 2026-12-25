@@ -21,3 +21,23 @@
   }
 </ul>
 <p>Settings &gt; Appearance can set a sound file of your own and test it.</p>
+<ul class="rows" aria-label="System notifications">
+  @for (item of notifications; track item.id) {
+    <li [attr.data-notification]="item.id">
+      <label class="name">
+        <input
+          hx-switch
+          type="checkbox"
+          [checked]="settings().systemNotifications[item.id]"
+          [disabled]="item.id !== 'enabled' && !settings().systemNotifications.enabled"
+          (change)="setNotification(item.id, $event)"
+        />
+        {{ item.label }}
+      </label>
+    </li>
+  }
+</ul>
+<p>
+  Settings &gt; Backend &gt; Notifications has a test button and the option to show the question of
+  the agent.
+</p>

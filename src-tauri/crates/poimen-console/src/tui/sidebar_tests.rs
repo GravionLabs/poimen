@@ -27,6 +27,7 @@ fn term(id: &str, space: &str, name: &str, cwd: &str) -> Terminal {
         run: None,
         task: None,
         report: None,
+        verify: None,
         dispatch: None,
         agent_source: None,
         hook_agent: None,

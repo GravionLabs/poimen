@@ -1,4 +1,5 @@
 import { agentKind, paneWarning, type AgentStatus, type SpaceNode } from "../core/snapshot";
+import { paneDetails, stateText } from "../core/state-text";
 
 /** One pane of a space as the overview lists it. */
 export interface OverviewRow {
@@ -12,6 +13,8 @@ export interface OverviewRow {
   status: AgentStatus;
   /** `done` with the tone `warning` (#1152). */
   warning: boolean;
+  /** The status in words; a `done` one with its warning and verify. */
+  state: string;
   /** Epoch ms of the latest agent notification; `undefined` when none was reported. */
   activityAt?: number;
 }
@@ -27,6 +30,9 @@ export function overviewRows(space: SpaceNode): OverviewRow[] {
       label: row.name,
       status: row.pane.agent_status,
       warning: paneWarning(row.pane),
+      state:
+        (row.pane.agent_status === "done" && stateText("done", paneDetails(row.pane))) ||
+        row.pane.agent_status,
       activityAt: row.pane.agent_message_at,
     };
   });

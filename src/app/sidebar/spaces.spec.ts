@@ -83,6 +83,29 @@ describe("error, progress and the kind of a block (#682)", () => {
   });
 });
 
+describe("the verify of a done pane", () => {
+  const lines = [[{ token: "state_icon" }, { token: "name" }, { token: "state_text" }]];
+  const render = (pane: Partial<Terminal>) => {
+    const r = row({ pane });
+    return renderRow("agent", lines, r, spaceContext(space([r])))[0];
+  };
+
+  it("is in the state text and marks the dot when it failed", () => {
+    const failed = render({ agent_status: "done", verify: { status: "failed" } });
+    expect(failed.map((s) => s.text)).toContain("done, verify failed");
+    expect(failed[0].warning).toBe(true);
+    const passed = render({ agent_status: "done", verify: { status: "passed" } });
+    expect(passed.map((s) => s.text)).toContain("done, verify passed");
+    expect(passed[0].warning).toBeFalsy();
+  });
+
+  it("is not shown for another status", () => {
+    const working = render({ agent_status: "working", verify: { status: "failed" } });
+    expect(working.map((s) => s.text)).toContain("working");
+    expect(working[0].warning).toBeFalsy();
+  });
+});
+
 describe("paneDetail and subline", () => {
   it("prefers the deliver_step token over the terminal title", () => {
     const r = row({

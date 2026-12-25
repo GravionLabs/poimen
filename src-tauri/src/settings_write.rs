@@ -73,6 +73,15 @@ pub fn set_explorer_show_hidden(show: bool) -> Result<(), String> {
     crate::settings::save_explorer_show_hidden(&home, show)
 }
 
+/// Writes only `notifications.<key>`; the settings watcher emits the change.
+#[tauri::command]
+pub fn set_system_notification(key: String, on: bool) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        crate::settings::system_notifications_setting::set_text(text, &key, on)
+    })
+}
+
 /// Writes only `fileLinks.open` (#1404); the settings watcher emits the change.
 #[tauri::command]
 pub fn set_file_links_open(open: crate::settings::FileLinksOpen) -> Result<(), String> {

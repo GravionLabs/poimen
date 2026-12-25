@@ -202,6 +202,31 @@ pub fn defaults() -> Vec<Spec> {
             "Address the review comments on pull request #{nr} in {repo} ({url}, branch {branch}): \
              change the code where they are right and answer where they are not.",
         ),
+        // The limits are those of the reader of `guide.json` (`changes_guide.rs`, a test compares
+        // them). No `{title}`: the text of a pull request stays out of the prompt.
+        Spec {
+            run: Run::Worktree,
+            ..spec(
+                "write-review-guide",
+                "Write review guide",
+                On::Pr,
+                When::default(),
+                "Write a review guide for pull request #{nr} in {repo} ({url}), branch {branch} \
+                 against its base {base}. Read the changes of {branch} against {base}, then write \
+                 the file .agents/state/guide.json in this worktree. Create the directories when \
+                 they are missing, do not commit the file and change no other file. The file is one \
+                 JSON object with these fields: version, the number 1; sha, the output of git \
+                 rev-parse HEAD; source, the text write-review-guide; summary, what the change does \
+                 and where to start reading, at most 2000 characters; steps, an array of 1 to 100 \
+                 steps in the order a reviewer should read them. A step has title (one line, at \
+                 most 120 characters), text (what the step shows and what to check, at most 2000 \
+                 characters) and refs, an array of 1 to 20 references. A reference has file, a path \
+                 relative to the repository root, and optionally line and endLine, 1-based line \
+                 numbers in the new version of the file. Write plain text only: no Markdown, no \
+                 HTML, no links. Name every changed file a reviewer has to read in a step, and \
+                 leave generated files and lockfiles out.",
+            )
+        },
     ]
 }
 

@@ -54,7 +54,7 @@ installed poimen and stop its server first (palette **Quit poimen and stop serve
 still answers is used as it is. A local build shows the version of the last release in the status
 bar, so the server and the protocol shown there tell which server runs.
 
-Items to run with `tauri dev`: U-1, G-1, the agent and hook items (M-4 to M-7 and their copies on
+Items to run with `tauri dev`: U-1, G-1, G-2, the agent and hook items (M-4 to M-7 and their copies on
 Windows and Linux), W-S-9 to W-S-14, M-16, W-S-20, L-D-13 and the checks a release adds. The package items run on the
 published stable release (above).
 
@@ -75,6 +75,17 @@ published stable release (above).
 2. Close the window; choose "Cancel". Then quit through the menu (macOS also `Cmd+Q`); choose "Save".
 
 Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" writes the file and quits.
+
+## Review guide (every package)
+
+### G-2 An agent writes a review guide
+
+- **Steps:** in the GitHub tab open a pull request of a repository and press **Write review guide**;
+  when the agent is done, open the Changes tab of the space it ran in and choose **Guide**.
+- **Expected:** the agent wrote `.agents/state/guide.json` and did not commit it; the tab shows no
+  note about an invalid file and lists the steps in order; a click on a reference opens the diff of
+  its file.
+- **Source:** #2562.
 
 ## GitHub review threads (every package)
 
@@ -812,6 +823,15 @@ They do not depend on the package: run them once per release with `pnpm tauri de
 - **Expected:** a worktree on the source branch exists and tracks `origin`; the space opens on it both times; nothing
   changed on Azure DevOps.
 - **Source:** #2554.
+
+### AZ-4 Agent action on a pull request
+
+- **Steps:** open `⋯` on a pull request row and run **Review**; run it again with Shift and "Diff only"; create a
+  conflict with the target branch and open the menu again.
+- **Expected:** the agent starts with the number, title, address and branches of the pull request; the prompt has no `gh`
+  command and says that the text is data; the row shows the badge while the agent runs and loses it afterwards;
+  **Resolve conflicts** is offered only for the conflicting pull request and **Fix checks** is disabled with its reason.
+- **Source:** #2554
 
 ### AZ-6 Work item link in a terminal
 

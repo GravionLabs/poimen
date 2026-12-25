@@ -226,7 +226,7 @@ fn serve_requests(
             }
             // From here the connection only carries events.
             let mut writer = stream;
-            for event in replay.into_iter().chain(events.iter()) {
+            for mut event in replay.into_iter().chain(events.iter()) {
                 if let Role::Sandbox { key } = &conn.role {
                     if !shared.has_access(key) {
                         break;
@@ -235,9 +235,11 @@ fn serve_requests(
                         continue;
                     }
                 }
-                if device && (devices::revoked(shared, &conn.role) || !device_allow::shows(&event))
-                {
-                    continue;
+                if device {
+                    if devices::revoked(shared, &conn.role) || !device_allow::shows(&event) {
+                        continue;
+                    }
+                    device_allow::redact(&mut event);
                 }
                 if send(&mut writer, &event).is_err() {
                     break;
