@@ -18,11 +18,7 @@ import {
 import type { AgentStatus, SpaceNode, Snapshot, Terminal } from "./snapshot";
 import type { CloudState } from "../deliver/cloud-runs";
 
-function pane(
-  id: string,
-  status: AgentStatus,
-  extra: Partial<Terminal> = {},
-): Terminal {
+function pane(id: string, status: AgentStatus, extra: Partial<Terminal> = {}): Terminal {
   return {
     terminal_id: id,
     tab_id: "tab1",
@@ -48,9 +44,7 @@ describe("laneOf", () => {
   it("moves a done agent to Idle once the server acknowledged it", () => {
     const done = { agent_status_since: 1000 };
     expect(laneOf(pane("t1", "done", done))).toBe("done");
-    expect(laneOf(pane("t1", "done", { ...done, agent_seen_at: 1500 }))).toBe(
-      "idle",
-    );
+    expect(laneOf(pane("t1", "done", { ...done, agent_seen_at: 1500 }))).toBe("idle");
   });
 
   it("counts an acknowledgement of an earlier turn as unseen", () => {
@@ -63,42 +57,30 @@ describe("laneOf", () => {
   });
 
   it("treats an acknowledgement at the very time of the change as unseen", () => {
-    expect(
-      laneOf(
-        pane("t1", "done", { agent_status_since: 1000, agent_seen_at: 1000 }),
-      ),
-    ).toBe("done");
+    expect(laneOf(pane("t1", "done", { agent_status_since: 1000, agent_seen_at: 1000 }))).toBe(
+      "done",
+    );
   });
 
   it("keeps a done agent with a warning in Done", () => {
-    expect(
-      laneOf(
-        pane("t1", "done", { agent_tone: "warning", agent_status_since: 1 }),
-      ),
-    ).toBe("done");
+    expect(laneOf(pane("t1", "done", { agent_tone: "warning", agent_status_since: 1 }))).toBe(
+      "done",
+    );
   });
 
   it("has no lane for a shell, also one with a program status, nor for an unknown status", () => {
-    expect(
-      laneOf(pane("t1", "working", { hook_agent: undefined })),
-    ).toBeUndefined();
+    expect(laneOf(pane("t1", "working", { hook_agent: undefined }))).toBeUndefined();
     expect(laneOf(pane("t1", "unknown"))).toBeUndefined();
   });
 });
 
 describe("enteredAt", () => {
   it("is the status change, or the acknowledgement of a seen done agent", () => {
-    expect(enteredAt(pane("t1", "working", { agent_status_since: 500 }))).toBe(
-      500,
+    expect(enteredAt(pane("t1", "working", { agent_status_since: 500 }))).toBe(500);
+    expect(enteredAt(pane("t1", "done", { agent_status_since: 500, agent_seen_at: 900 }))).toBe(
+      900,
     );
-    expect(
-      enteredAt(
-        pane("t1", "done", { agent_status_since: 500, agent_seen_at: 900 }),
-      ),
-    ).toBe(900);
-    expect(enteredAt(pane("t1", "done", { agent_status_since: 500 }))).toBe(
-      500,
-    );
+    expect(enteredAt(pane("t1", "done", { agent_status_since: 500 }))).toBe(500);
   });
 
   it("falls back to the last report, then to zero", () => {
@@ -183,15 +165,10 @@ describe("boardLanes", () => {
 });
 
 describe("boardLanes cards", () => {
-  const one = (
-    p: Terminal,
-    ...rest: [Map<string, never>?, Map<string, never>?]
-  ) =>
+  const one = (p: Terminal, ...rest: [Map<string, never>?, Map<string, never>?]) =>
     boardLanes(
       {
-        spaces: [
-          { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
-        ],
+        spaces: [{ space_id: "s1", label: "api", number: 1, agent_status: "idle" }],
         tabs: [],
         terminals: [p],
       },
@@ -201,11 +178,7 @@ describe("boardLanes cards", () => {
   it("takes prompt and answer from the transcript and the session from the pane", () => {
     const p = pane("t1", "working", { agent_session: { value: "s" } });
     const glances = new Map([["t1", { prompt: "a\n b", answer: "c" }]]);
-    const [card] = boardLanes(
-      { spaces: [], tabs: [], terminals: [p] },
-      new Map(),
-      glances,
-    ).working;
+    const [card] = boardLanes({ spaces: [], tabs: [], terminals: [p] }, new Map(), glances).working;
     expect(card).toMatchObject({ prompt: "a b", answer: "c", session: "s" });
   });
 
@@ -216,27 +189,19 @@ describe("boardLanes cards", () => {
       agent_session: { value: "s" },
     });
     const glances = new Map([["t1", { prompt: "a", answer: "c" }]]);
-    const [card] = boardLanes(
-      { spaces: [], tabs: [], terminals: [p] },
-      new Map(),
-      glances,
-    ).working;
+    const [card] = boardLanes({ spaces: [], tabs: [], terminals: [p] }, new Map(), glances).working;
     expect(card).toMatchObject({ prompt: "a", answer: "c", session: "s" });
   });
 
   it("has no transcript text and no session without a transcript", () => {
-    const [card] = one(
-      pane("t1", "working", { agent: "gemini", hook_agent: "gemini" }),
-    ).working;
+    const [card] = one(pane("t1", "working", { agent: "gemini", hook_agent: "gemini" })).working;
     expect(card.session).toBeNull();
     expect(card.prompt).toBeUndefined();
     expect(card.answer).toBeUndefined();
   });
 
   it("moves a blocked text to the question", () => {
-    const [card] = one(
-      pane("t1", "blocked", { agent_message: "Allow?" }),
-    ).needs;
+    const [card] = one(pane("t1", "blocked", { agent_message: "Allow?" })).needs;
     expect(card).toMatchObject({ question: "Allow?", message: "" });
   });
 
@@ -247,9 +212,7 @@ describe("boardLanes cards", () => {
   });
 
   it("is unseen until acknowledged", () => {
-    expect(
-      one(pane("t1", "done", { agent_status_since: 5 })).done[0].unseen,
-    ).toBe(true);
+    expect(one(pane("t1", "done", { agent_status_since: 5 })).done[0].unseen).toBe(true);
     expect(one(pane("t1", "blocked")).needs[0].unseen).toBe(true);
     expect(one(pane("t1", "working")).working[0].unseen).toBe(false);
   });
@@ -268,11 +231,7 @@ describe("laneCounts", () => {
     const lanes = boardLanes({
       spaces: [],
       tabs: [],
-      terminals: [
-        pane("t1", "blocked"),
-        pane("t2", "idle"),
-        pane("t3", "idle"),
-      ],
+      terminals: [pane("t1", "blocked"), pane("t2", "idle"), pane("t3", "idle")],
     });
     expect(laneCounts(lanes)).toBe("1 needs you · 0 working · 0 done · 2 idle");
   });
@@ -281,17 +240,12 @@ describe("laneCounts", () => {
 type BoardLaneName = "needs" | "working" | "done" | "idle";
 
 describe("a terminal whose process ended (#1372)", () => {
-  it.each<AgentStatus>(["working", "blocked", "done", "unknown"])(
-    "puts %s in Idle",
-    (status) => {
-      expect(laneOf(pane("t1", status, { ended: true }))).toBe("idle");
-    },
-  );
+  it.each<AgentStatus>(["working", "blocked", "done", "unknown"])("puts %s in Idle", (status) => {
+    expect(laneOf(pane("t1", status, { ended: true }))).toBe("idle");
+  });
 
   it("still gives a shell no lane", () => {
-    expect(
-      laneOf(pane("t1", "idle", { ended: true, hook_agent: undefined })),
-    ).toBeUndefined();
+    expect(laneOf(pane("t1", "idle", { ended: true, hook_agent: undefined }))).toBeUndefined();
   });
 });
 
@@ -330,12 +284,8 @@ describe("stale cards (#1372)", () => {
 
   it("counts from the last report, not from the server's mark", () => {
     const now = 20 * 60_000;
-    expect(staleLabel(now - 60_000, now - 11 * 60_000, now)).toBe(
-      "no update for 11 min",
-    );
-    expect(staleLabel(now - 60_000, undefined, now)).toBe(
-      "no update for 1 min",
-    );
+    expect(staleLabel(now - 60_000, now - 11 * 60_000, now)).toBe("no update for 11 min");
+    expect(staleLabel(now - 60_000, undefined, now)).toBe("no update for 1 min");
   });
 
   it("carries the last report on the card", () => {
@@ -433,13 +383,9 @@ describe("the filter of the board (#1372)", () => {
 
   it("filters by the chips of a group, any value of it, and all groups together", () => {
     const c = card({ machine: "box" });
-    expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web", "api"] })).toBe(
-      true,
-    );
+    expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web", "api"] })).toBe(true);
     expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web"] })).toBe(false);
-    expect(
-      matchesFilter(c, { ...NO_FILTER, repos: ["poimen"], machines: ["box"] }),
-    ).toBe(true);
+    expect(matchesFilter(c, { ...NO_FILTER, repos: ["poimen"], machines: ["box"] })).toBe(true);
     expect(
       matchesFilter(c, {
         ...NO_FILTER,
@@ -456,29 +402,17 @@ describe("the filter of the board (#1372)", () => {
       done: [],
       idle: [],
     };
-    expect(
-      filterLanes(lanes, { ...NO_FILTER, spaces: ["web"] }).working,
-    ).toEqual([]);
-    expect(
-      filterLanes(lanes, { ...NO_FILTER, spaces: ["web"] }).needs,
-    ).toHaveLength(1);
+    expect(filterLanes(lanes, { ...NO_FILTER, spaces: ["web"] }).working).toEqual([]);
+    expect(filterLanes(lanes, { ...NO_FILTER, spaces: ["web"] }).needs).toHaveLength(1);
     expect(filterLanes(lanes, NO_FILTER)).toBe(lanes);
-    expect(chipValues(lanes, "spaceName", ["gone"])).toEqual([
-      "api",
-      "gone",
-      "web",
-    ]);
+    expect(chipValues(lanes, "spaceName", ["gone"])).toEqual(["api", "gone", "web"]);
     expect(chipValues(lanes, "machine", [])).toEqual(["box", "local"]);
   });
 });
 
 describe("cloud runs on the board", () => {
   const now = Date.parse("2026-12-17T12:00:00Z");
-  const run = (
-    state: CloudState,
-    startedAt: string,
-    durationSecs: number | null = null,
-  ) => ({
+  const run = (state: CloudState, startedAt: string, durationSecs: number | null = null) => ({
     id: 4,
     attempt: 1,
     workflow: "triage",
@@ -504,15 +438,9 @@ describe("cloud runs on the board", () => {
 
   it("keeps a finished run in Done for 24 h after its end, a failed one in Needs you", () => {
     // Ended exactly 24 h ago, and one second earlier.
-    expect(cloudLane(run("success", "2026-12-16T11:00:00Z", 3600), now)).toBe(
-      "done",
-    );
-    expect(
-      cloudLane(run("success", "2026-12-16T11:00:00Z", 3599), now),
-    ).toBeUndefined();
-    expect(cloudLane(run("failure", "2026-12-01T11:00:00Z", 60), now)).toBe(
-      "needs",
-    );
+    expect(cloudLane(run("success", "2026-12-16T11:00:00Z", 3600), now)).toBe("done");
+    expect(cloudLane(run("success", "2026-12-16T11:00:00Z", 3599), now)).toBeUndefined();
+    expect(cloudLane(run("failure", "2026-12-01T11:00:00Z", 60), now)).toBe("needs");
   });
 
   it("keys a card by repository and run id and names the repository like the pane cards", () => {
@@ -547,11 +475,7 @@ describe("cloud runs on the board", () => {
   it("shows only the newest runs of each workflow on the board, whatever their state", () => {
     // Eleven failed runs of one workflow, newest first, and one failed run of another workflow.
     const failed = (id: number, day: number) => ({
-      ...run(
-        "failure",
-        `2026-12-${String(day).padStart(2, "0")}T11:00:00Z`,
-        60,
-      ),
+      ...run("failure", `2026-12-${String(day).padStart(2, "0")}T11:00:00Z`, 60),
       id,
     });
     const other = { ...failed(99, 1), workflow: "report" };
@@ -560,10 +484,7 @@ describe("cloud runs on the board", () => {
       name: "o/r",
       root: "/src/clone",
       error: null,
-      runs: [
-        ...Array.from({ length: 11 }, (_, i) => failed(i + 1, 16 - i)),
-        other,
-      ],
+      runs: [...Array.from({ length: 11 }, (_, i) => failed(i + 1, 16 - i)), other],
     };
     const cards = cloudCards([repo], [], now);
     expect(cards.filter((c) => c.workflow === "triage")).toHaveLength(10);
