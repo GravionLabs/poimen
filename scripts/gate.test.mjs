@@ -370,12 +370,22 @@ test("test-dirs: the base is short, its own, and named to the tests", () => {
   withRoot((root) => {
     const out = path.join(root, "seen");
     const script = `require("node:fs").writeFileSync(${JSON.stringify(out)},
-      JSON.stringify([process.env.TMPDIR, process.env.POIMEN_TEST_TMP]));`;
+      JSON.stringify([process.env.TMPDIR, process.env.TEST_TMPDIR]));`;
     runTestDirs([process.execPath, "-e", script], { root, stdio: "ignore" });
     const [tmp, sockets] = JSON.parse(fs.readFileSync(out, "utf8"));
     assert.equal(tmp, sockets);
     assert.equal(path.dirname(tmp), root);
     assert.match(path.basename(tmp), /^pgate-\d+-.{6}$/);
+  });
+});
+
+test("test-dirs: on Unix the base lies in TEST_TMPDIR", { skip: process.platform === "win32" }, () => {
+  withRoot((root) => {
+    const inside = `process.exit(require("node:path").dirname(process.env.TEST_TMPDIR) === ${JSON.stringify(root)} ? 0 : 1)`;
+    const run = spawnSync(process.execPath, [script, "test-dirs", process.execPath, "-e", inside], {
+      env: { ...process.env, TEST_TMPDIR: root },
+    });
+    assert.equal(run.status, 0);
   });
 });
 

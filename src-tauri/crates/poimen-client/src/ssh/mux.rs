@@ -345,10 +345,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn only_a_socket_file_is_removed_as_stale() {
-        // `/tmp`: a socket path is limited to about 100 bytes, `TMPDIR` may be long. `pnpm gate
-        // test-dirs` names a short base of its own.
-        let base = std::env::var_os("POIMEN_TEST_TMP").unwrap_or_else(|| "/tmp".into());
-        let tmp = tempfile::tempdir_in(base).unwrap();
+        // A socket path is limited to about 100 bytes, `TMPDIR` may be long.
+        let tmp = tempfile::tempdir_in(crate::test_socket::test_tmpdir::base()).unwrap();
         let base = tmp.path();
         let file = base.join("plain");
         std::fs::write(&file, b"x").unwrap();

@@ -420,21 +420,24 @@ function removeStaleBases(root) {
 }
 
 /**
- * Runs `command` with a temp directory of its own (`TMPDIR`, and `POIMEN_TEST_TMP` for the test
+ * Runs `command` with a temp directory of its own (`TMPDIR`, and `TEST_TMPDIR` for the test
  * directories that are not below `TMPDIR`), so directories of other runs never count. Returns the
  * exit status and the directories the run left there; the base directory is removed afterwards.
- * The base is in `/tmp` on Unix, because a socket path has a limit of about 100 bytes.
+ * The base is in `TEST_TMPDIR`, else `/tmp`, on Unix, because a socket path has a limit of about 100 bytes.
  */
 export function runTestDirs(
   [command, ...args],
-  { root = process.platform === "win32" ? os.tmpdir() : "/tmp", stdio = "inherit" } = {},
+  {
+    root = process.platform === "win32" ? os.tmpdir() : process.env.TEST_TMPDIR || "/tmp",
+    stdio = "inherit",
+  } = {},
 ) {
   removeStaleBases(root);
   const base = fs.mkdtempSync(path.join(root, `pgate-${process.pid}-`));
   try {
     const run = spawnSync(command, args, {
       stdio,
-      env: { ...process.env, TMPDIR: base, TEMP: base, TMP: base, POIMEN_TEST_TMP: base },
+      env: { ...process.env, TMPDIR: base, TEMP: base, TMP: base, TEST_TMPDIR: base },
     });
     const left = fs
       .readdirSync(base, { withFileTypes: true })

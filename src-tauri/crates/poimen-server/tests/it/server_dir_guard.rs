@@ -90,3 +90,28 @@ fn terminals_a_shutdown_kept_end_with_the_directory() {
     drop(dir);
     assert_all_gone(&path, &client, &pid);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_server_directory_lies_in_test_tmpdir() {
+    use crate::server_dir::test_tmpdir;
+    if test_tmpdir::is_rerun() {
+        let dir = ServerDir::new("poimen-base-");
+        println!("made in {}", dir.parent().unwrap().display());
+        return;
+    }
+    let base = tempfile::Builder::new()
+        .prefix("tt-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let command = crate::test_env::probe(std::env::current_exe().unwrap());
+    let out = test_tmpdir::rerun(
+        command,
+        module_path!(),
+        "a_server_directory_lies_in_test_tmpdir",
+        base.path(),
+    );
+    let said = String::from_utf8_lossy(&out.stdout);
+    let expected = format!("made in {}", base.path().display());
+    assert!(out.status.success() && said.contains(&expected), "{said}");
+}

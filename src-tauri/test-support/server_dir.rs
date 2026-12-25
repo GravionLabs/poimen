@@ -22,20 +22,14 @@ use poimen_server::{Config, PtyHost, Server, StartError};
 
 use super::test_env;
 
+/// The one choice of the base directory, for `server_dir::test_tmpdir::base()`.
+#[path = "test_tmpdir.rs"]
+pub mod test_tmpdir;
+
 /// The safety net of every wait below.
 const END: Duration = Duration::from_secs(20);
 /// How long a host gets to greet a new connection.
 const HELLO: Duration = Duration::from_secs(2);
-
-/// The base of the test directories that hold sockets: `POIMEN_TEST_TMP` (the short directory of a
-/// `pnpm gate test-dirs` run), else `/tmp` on Unix and the temp directory elsewhere.
-pub fn short_base() -> PathBuf {
-    match std::env::var_os("POIMEN_TEST_TMP") {
-        Some(base) => base.into(),
-        None if cfg!(unix) => PathBuf::from("/tmp"),
-        None => std::env::temp_dir(),
-    }
-}
 
 pub struct ServerDir {
     path: PathBuf,
@@ -45,11 +39,9 @@ pub struct ServerDir {
 }
 
 impl ServerDir {
-    /// A new directory `<prefix><random>` for sockets: in `/tmp` on Unix, because a socket path has
-    /// a limit of about 100 bytes (`sun_path`) and `TMPDIR` may be long; else in the temp directory.
-    /// A run of `pnpm gate test-dirs` names its own base instead (see [`short_base`]).
+    /// A new directory `<prefix><random>` for sockets, in [`test_tmpdir::base`].
     pub fn new(prefix: &str) -> Self {
-        Self::new_in(&short_base(), prefix)
+        Self::new_in(&test_tmpdir::base(), prefix)
     }
 
     /// As [`ServerDir::new`], in `base`.
