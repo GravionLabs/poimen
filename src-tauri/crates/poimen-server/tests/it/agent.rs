@@ -11,7 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
-use poimen_client::agent::{AgentError, PromptResult};
+use poimen_client::agent::{AgentError, PromptResult, UnreportedStart};
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_server::{Config, Server};
 
@@ -267,7 +267,7 @@ fn an_agent_without_hooks_is_started_without_waiting_and_shows_no_status() {
     let marker = env.dir.join("started");
 
     let started = Instant::now();
-    client
+    let start = client
         .start_unreported(&id, "touch", &[marker.display().to_string()])
         .unwrap();
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -281,16 +281,46 @@ fn an_agent_without_hooks_is_started_without_waiting_and_shows_no_status() {
     // ... a hook-less agent is prompted by the caller that started it.
     let typed = env.dir.join("prompted");
     client
-        .prompt_unreported(&id, &format!("touch {}", typed.display()))
+        .prompt_unreported(&id, &start, &format!("touch {}", typed.display()))
         .unwrap();
     wait_until(&env, "the prompt typed", || typed.exists());
+}
+
+/// The server lists no agent after a `gone` report; only the history tells that there was one.
+#[test]
+fn nothing_is_typed_once_an_unreported_agent_reported_and_ended() {
+    let env = Env::new("unreported-gone");
+    let client = env.client();
+    let id = env.terminal(&client);
+    let report = |status: AgentStatus, seq: u64| {
+        let params = serde_json::json!({
+            "terminal_id": id, "agent": "codex", "status": status, "seq": seq,
+        });
+        client.request("terminal.report_agent", params).unwrap();
+    };
+    // An earlier agent of the pane does not count against the next one.
+    report(AgentStatus::Idle, 1);
+    report(AgentStatus::Gone, 2);
+    let start = client.start_unreported(&id, "true", &[]).unwrap();
+    client.prompt_unreported(&id, &start, "true").unwrap();
+
+    report(AgentStatus::Idle, 3);
+    report(AgentStatus::Gone, 4);
+    assert_eq!(status(&client, &id), None);
+    let typed = env.dir.join("typed");
+    let err = client
+        .prompt_unreported(&id, &start, &format!("touch {}", typed.display()))
+        .unwrap_err();
+    assert!(matches!(err, AgentError::Gone), "{err:?}");
 }
 
 #[test]
 fn prompt_unreported_in_an_unknown_terminal_is_not_found() {
     let env = Env::new("pu-missing");
     let client = env.client();
-    let err = client.prompt_unreported("t99", "hi").unwrap_err();
+    let err = client
+        .prompt_unreported("t99", &UnreportedStart::default(), "hi")
+        .unwrap_err();
     assert!(matches!(err, AgentError::NotFound(_)));
 }
 

@@ -114,7 +114,7 @@ pub async fn account_login(
             // Nothing runs: an agent typed later by hand must not get the account.
             let _ = client.set_account(&terminal_id, &agent, None);
         }
-        started.map_err(|e| e.to_string())
+        started.map(drop).map_err(|e| e.to_string())
     })
     .await
 }

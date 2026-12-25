@@ -13,6 +13,9 @@ Read before you touch the harness registry, the start or prompt of an agent, the
 - `DEFAULT_PROMPT` ends with `{repos}`, which is empty outside a task, so a single-repository prompt is unchanged.
 - Claude Code project directory names collide, so a session file whose recorded `cwd` differs is skipped.
 - Resume session is local only: remote machines are not supported.
+- Codex is started like a harness without hooks, since its first report comes with its first turn.
+  `prompt_unreported` types nothing once an agent has reported and ended: the shell would run the text.
+  The server lists no agent then, so only a status history that moved on since the start tells it from one that has not reported yet.
 
 ## Decisions
 

@@ -43,6 +43,14 @@ describe("resumeCommand", () => {
     });
   });
 
+  it("resumes Codex CLI with its subcommand", () => {
+    const codex = harness({ id: "codex", resumeArgs: ["resume", "{session}"] });
+    expect(resumeCommand(codex, "019b5c2e")).toEqual({
+      kind: "codex",
+      args: ["resume", "019b5c2e"],
+    });
+  });
+
   it("runs the own program and base arguments of another harness", () => {
     const h = harness({
       id: "mine",

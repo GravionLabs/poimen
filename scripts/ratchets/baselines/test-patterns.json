@@ -1,5 +1,5 @@
 {
-  "src-tauri/crates/poimen-client/src/agent.rs waits": 2,
+  "src-tauri/crates/poimen-client/src/agent.rs waits": 1,
   "src-tauri/crates/poimen-client/src/transport.rs waits": 3,
   "src-tauri/crates/poimen-console/tests/it/attach.rs waits": 3,
   "src-tauri/crates/poimen-console/tests/it/commands.rs waits": 2,

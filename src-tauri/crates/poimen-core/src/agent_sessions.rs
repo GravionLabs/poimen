@@ -1,8 +1,10 @@
 //! The earlier sessions of a directory (#986): Claude Code sessions are the `<session>.jsonl`
 //! files of `~/.claude/projects/<dir>/`, Copilot CLI sessions the directories of
-//! `~/.copilot/session-state/` whose `workspace.yaml` names the directory. A session whose file is
-//! gone is not listed. Reads only; the files are the agents' own.
+//! `~/.copilot/session-state/` whose `workspace.yaml` names the directory, Codex CLI sessions the
+//! rollout files of `~/.codex/sessions/` ([`crate::codex`]) whose meta names it. A session whose
+//! file is gone is not listed. Reads only; the files are the agents' own.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -10,7 +12,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{copilot, transcripts};
+use crate::{codex, copilot, transcripts};
 
 /// Sessions listed per directory (the newest by last activity).
 pub const LIMIT: usize = 50;
@@ -20,12 +22,14 @@ const PROMPT_CHARS: usize = 120;
 const PROMPT_LINES: usize = 400;
 /// Bytes read from the end of a transcript to find its last timestamp.
 const TAIL_BYTES: u64 = 64 * 1024;
+/// Codex keeps the sessions of all directories together: the newest files one listing opens.
+const CODEX_FILES: usize = 300;
 
 /// One earlier session of a directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
-    /// The harness id (`claude`, `copilot`) whose `resumeArgs` resume it.
+    /// The harness id (`claude`, `copilot`, `codex`) whose `resumeArgs` resume it.
     pub agent: String,
     pub session: String,
     /// ISO 8601 time of the first record, when known.
@@ -36,8 +40,8 @@ pub struct SessionInfo {
     pub first_prompt: String,
 }
 
-/// The sessions of `cwd` for the agents in `agents` (`claude`, `copilot`), newest activity first,
-/// at most [`LIMIT`].
+/// The sessions of `cwd` for the agents in `agents` (`claude`, `copilot`, `codex`), newest
+/// activity first, at most [`LIMIT`].
 pub fn list(home: &Path, cwd: &str, agents: &[String]) -> Vec<SessionInfo> {
     let wants = |id: &str| agents.iter().any(|a| a == id);
     let mut out = Vec::new();
@@ -46,6 +50,9 @@ pub fn list(home: &Path, cwd: &str, agents: &[String]) -> Vec<SessionInfo> {
     }
     if wants("copilot") {
         out.extend(copilot_sessions(&copilot::sessions_root(home), cwd));
+    }
+    if wants("codex") {
+        out.extend(codex_sessions(&codex::sessions_root(home), cwd));
     }
     out.sort_by(|a, b| {
         let key = |s: &SessionInfo| s.last_activity.clone().or_else(|| s.started.clone());
@@ -237,6 +244,40 @@ fn copilot_session(dir: &Path, cwd: &str) -> Option<SessionInfo> {
     })
 }
 
+/// The sessions of `cwd` among the newest [`CODEX_FILES`] files, at most [`LIMIT`].
+fn codex_sessions(root: &Path, cwd: &str) -> Vec<SessionInfo> {
+    // A rolled back thread has several files: the newest one stands for it.
+    let mut seen = HashSet::new();
+    codex::session_files(root)
+        .take(CODEX_FILES)
+        .filter_map(|p| codex_session(&p, cwd))
+        .filter(|s| seen.insert(s.session.clone()))
+        .take(LIMIT)
+        .collect()
+}
+
+fn codex_session(path: &Path, cwd: &str) -> Option<SessionInfo> {
+    let meta = codex::read_meta(path)?;
+    // The sessions the resume picker of Codex shows, not those of scripts and subagents.
+    let interactive = matches!(meta.source.as_deref(), Some("cli" | "vscode"));
+    if !interactive || meta.cwd != cwd || !transcripts::is_safe_session_id(&meta.id) {
+        return None;
+    }
+    let prompt = BufReader::new(File::open(path).ok()?)
+        .lines()
+        .take(PROMPT_LINES)
+        .map_while(Result::ok)
+        .filter_map(|l| serde_json::from_str::<Value>(&l).ok())
+        .find_map(|v| codex::user_text(&v, meta.paginated));
+    Some(SessionInfo {
+        agent: "codex".into(),
+        session: meta.id,
+        last_activity: last_timestamp(path).or_else(|| Some(meta.timestamp.clone())),
+        started: Some(meta.timestamp),
+        first_prompt: prompt.map(|p| shorten(&p)).unwrap_or_default(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,9 +444,159 @@ mod tests {
         assert!(ids(&[]).is_empty());
     }
 
+    const LEGACY: &str = include_str!("../fixtures/codex-rollout.jsonl");
+    const PAGINATED: &str = include_str!("../fixtures/codex-rollout-paginated.jsonl");
+    const LEGACY_ID: &str = "019b5c2e-7a10-7c43-9d1e-5f0a6b7c8d90";
+    const PAGINATED_ID: &str = "019b5c2e-8b21-7d54-8e2f-6a1b7c8d9e01";
+
+    fn codex_file(home: &Path, day: &str, name: &str, body: &str) {
+        let dir = codex::sessions_root(home).join(day);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(name), body).unwrap();
+    }
+
+    fn codex_meta(id: &str, source: &str) -> String {
+        format!(
+            r#"{{"timestamp":"2026-12-01T00:00:00Z","type":"session_meta","payload":{{"id":"{id}","timestamp":"2026-12-01T00:00:00Z","cwd":"/w/repo","source":{source}}}}}"#
+        )
+    }
+
+    fn codex_list(home: &Path) -> Vec<SessionInfo> {
+        list(home, "/w/repo", &["codex".to_owned()])
+    }
+
+    fn codex_fixtures(home: &Path) {
+        codex_file(
+            home,
+            "2026/12/24",
+            &format!("rollout-2026-12-24T09-15-02-{LEGACY_ID}.jsonl"),
+            LEGACY,
+        );
+        codex_file(
+            home,
+            "2026/12/24",
+            &format!("rollout-2026-12-24T11-02-00-{PAGINATED_ID}.jsonl"),
+            PAGINATED,
+        );
+    }
+
+    #[test]
+    fn codex_sessions_have_id_times_and_the_first_prompt_in_both_histories() {
+        let home = temp("codex");
+        codex_fixtures(&home);
+        let info = |session: &str, started: &str, last: &str, prompt: &str| SessionInfo {
+            agent: "codex".into(),
+            session: session.into(),
+            started: Some(started.into()),
+            last_activity: Some(last.into()),
+            first_prompt: prompt.into(),
+        };
+        assert_eq!(
+            codex_list(&home),
+            [
+                info(
+                    PAGINATED_ID,
+                    "2026-12-24T10:02:00.480Z",
+                    "2026-12-24T10:02:09.200Z",
+                    "Rename the module."
+                ),
+                info(
+                    LEGACY_ID,
+                    "2026-12-24T08:15:02.101Z",
+                    "2026-12-24T08:15:13.200Z",
+                    "List the files."
+                ),
+            ]
+        );
+        assert!(list(&home, "/w/other", &["codex".to_owned()]).is_empty());
+        assert!(list(&home, "/w/repo", &both()).is_empty());
+    }
+
+    #[test]
+    fn codex_lists_only_interactive_sessions_and_skips_what_it_cannot_read() {
+        let home = temp("codex-skip");
+        let name = |id: &str| format!("rollout-2026-12-01T00-00-00-{id}.jsonl");
+        for (id, source) in [
+            ("a-cli", r#""cli""#),
+            ("b-vscode", r#""vscode""#),
+            ("c-exec", r#""exec""#),
+            ("d-mcp", r#""mcp""#),
+            ("e-sub", r#"{"subagent":"review"}"#),
+        ] {
+            codex_file(&home, "2026/12/01", &name(id), &codex_meta(id, source));
+        }
+        codex_file(&home, "2026/12/01", &name("f-none"), "not json\n{}\n");
+        let zst = format!("{}.zst", name("g-zst"));
+        codex_file(&home, "2026/12/01", &zst, &codex_meta("g-zst", r#""cli""#));
+        codex_file(
+            &home,
+            "../archived_sessions",
+            &name("h-archived"),
+            &codex_meta("h-archived", r#""cli""#),
+        );
+        // An id that would not be a plain word on the command line.
+        codex_file(
+            &home,
+            "2026/12/01",
+            &name("i"),
+            &codex_meta("i;x", r#""cli""#),
+        );
+        let got: Vec<String> = codex_list(&home).into_iter().map(|s| s.session).collect();
+        assert_eq!(got, ["a-cli", "b-vscode"]);
+    }
+
+    #[test]
+    fn a_rolled_back_codex_thread_is_listed_once() {
+        let home = temp("codex-rolled");
+        for name in [
+            "rollout-2026-12-01T00-00-00-t1.jsonl",
+            "rollout-2026-12-02T00-00-00-t1_r2.jsonl",
+        ] {
+            codex_file(&home, "2026/12/01", name, &codex_meta("t1", r#""cli""#));
+        }
+        assert_eq!(codex_list(&home).len(), 1);
+    }
+
+    #[test]
+    fn codex_opens_only_the_newest_files_and_stops_at_the_limit() {
+        let home = temp("codex-bound");
+        codex_file(
+            &home,
+            "2025/01/01",
+            "rollout-2025-01-01T00-00-00-old.jsonl",
+            &codex_meta("old", r#""cli""#),
+        );
+        let other = |i: usize| {
+            codex_file(
+                &home,
+                "2026/01/01",
+                &format!("rollout-2026-01-01T00-00-00-x{i:03}.jsonl"),
+                &codex_meta("x", r#""exec""#),
+            );
+        };
+        (1..CODEX_FILES).for_each(other);
+        assert_eq!(codex_list(&home).len(), 1, "the 300th file is opened");
+        other(CODEX_FILES);
+        assert!(codex_list(&home).is_empty(), "the 301st is not");
+
+        for i in 0..=LIMIT {
+            let id = format!("s{i:03}");
+            codex_file(
+                &home,
+                "2026/02/01",
+                &format!("rollout-2026-02-01T00-00-00-{id}.jsonl"),
+                &codex_meta(&id, r#""cli""#),
+            );
+        }
+        let got = codex_sessions(&codex::sessions_root(&home), "/w/repo");
+        assert_eq!(got.len(), LIMIT);
+        assert_eq!(got[0].session, format!("s{LIMIT:03}"));
+    }
+
     #[test]
     fn a_missing_root_lists_nothing() {
         let home = temp("none");
         assert!(list(&home, "/w/p", &both()).is_empty());
+        assert!(codex_list(&home).is_empty());
     }
 }
