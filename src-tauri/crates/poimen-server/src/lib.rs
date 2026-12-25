@@ -822,7 +822,7 @@ fn dispatch_method(
         "space.rename" => space_ops::space_rename(shared, parsed(request)?),
         "space.set_status" => space_ops::space_set_status(shared, parsed(request)?),
         "space.close" => space_ops::space_close(shared, parsed(request)?),
-        "terminal.list" => memory::terminal_list(shared, parsed(request)?),
+        "terminal.list" => memory::terminal_list(shared, parsed(request)?, &conn.role),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         m if m.starts_with("limits.") => limits::dispatch(shared, request),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
