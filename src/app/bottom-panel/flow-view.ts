@@ -49,9 +49,12 @@ import { Subagents, formatDuration } from "../core/transcripts";
 import { WorkerFollows } from "../core/worker-follows";
 import { Icon } from "../ui/icon/icon";
 import { FlowDots } from "./flow-dots";
+import { FlowEdges } from "./flow-edges";
 import { FlowKeepView } from "./flow-keep-view";
+import { FlowMinimap } from "./flow-minimap";
 import { FlowNodeRole } from "./flow-node-role";
 import { FlowNodeTokens } from "./flow-node-tokens";
+import { FlowSpacing } from "./flow-spacing";
 
 /** A node of the flow as `hx-flow` takes it, with the node of the run or of the agent it draws. */
 type FlowStep = HxFlowNode &
@@ -106,9 +109,12 @@ type WorkerState = "loading" | "ready" | "waiting" | "failed";
   selector: "app-flow-view",
   imports: [
     FlowDots,
+    FlowEdges,
     FlowKeepView,
+    FlowMinimap,
     FlowNodeRole,
     FlowNodeTokens,
+    FlowSpacing,
     HxFlow,
     HxFlowNodeTemplate,
     Icon,

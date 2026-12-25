@@ -37,6 +37,10 @@
   --ff-connector-accent-color: var(--h-text-muted-color);
   --ff-connector-disabled-color: var(--h-text-muted-color);
   --ff-connector-disabled-border-color: var(--h-text-muted-color);
+  --ff-minimap-background-color: color-mix(in srgb, currentColor 6%, transparent);
+  --ff-minimap-border-color: var(--h-content-border-color);
+  --ff-minimap-node-color: var(--h-text-muted-color);
+  --ff-minimap-view-color: color-mix(in srgb, var(--h-primary-color) 25%, transparent);
 }
 
 .flow {
@@ -59,7 +63,7 @@
    colors and badge. Its toolbar and the ends of its lines are not shown. */
 :host ::ng-deep hx-flow f-flow {
   font-size: var(--h-font-size-xs);
-  line-height: normal;
+  line-height: inherit;
 }
 
 :host ::ng-deep hx-flow .hx-flow-node {
@@ -93,8 +97,38 @@
   display: none;
 }
 
+/* The edges end at the dots of the node (`.dot`), which sit inside its border of 1px, 3px left. */
 :host ::ng-deep hx-flow .hx-flow-end {
+  width: 4px;
+  height: 4px;
   opacity: 0;
+}
+
+:host ::ng-deep hx-flow .hx-flow-end-left {
+  left: 1px;
+  margin-top: -2px;
+}
+
+:host ::ng-deep hx-flow .hx-flow-end-right {
+  right: -1px;
+  margin-top: -2px;
+}
+
+:host ::ng-deep hx-flow .hx-flow-end-top {
+  top: -1px;
+  margin-left: -1px;
+}
+
+:host ::ng-deep hx-flow .hx-flow-end-bottom {
+  bottom: -1px;
+  margin-left: -1px;
+}
+
+:host ::ng-deep hx-flow f-flow .f-minimap {
+  position: absolute;
+  inset: auto auto 8px 8px;
+  width: 140px;
+  height: 80px;
 }
 
 /* Floating toolbar, as in Ariadne's editor: icon buttons in a pill; more actions (export, ...) go

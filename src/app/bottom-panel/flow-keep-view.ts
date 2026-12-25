@@ -3,6 +3,8 @@ import { HxFlow } from "@gravionlabs/helix-flow";
 
 /** The zoom-out limit of the Flow tab; the package's own is 0.05. */
 export const FLOW_MIN_SCALE = 0.25;
+/** The room a fit leaves around the flow, both sides together; the package's own is 48. */
+const FIT_PADDING = 24;
 
 /** The members of `hx-flow` that it has no input for. */
 interface HxFlowInternals {
@@ -10,6 +12,13 @@ interface HxFlowInternals {
   /** The nodes and direction the view was last fitted to; `null` before the first fit. */
   fitted: string | null;
   fit(animated?: boolean): void;
+  /** Changes with the nodes and the direction. */
+  shape(): string;
+  layout(): { bounds: { x: number; y: number; width: number; height: number } };
+  viewport(): ElementRef<HTMLElement>;
+  show(position: { x: number; y: number }, scale: number, animated?: boolean): void;
+  /** Whether the person allows animations. */
+  motion(): boolean;
   /** Centers a focused node that is not wholly in view. */
   reveal(id: string, event: Event): void;
 }
@@ -26,7 +35,6 @@ interface HxFlowInternals {
 export class FlowKeepView {
   private readonly flow = inject(HxFlow);
   private readonly internals = this.flow as unknown as HxFlowInternals;
-  private readonly original = this.internals.fit.bind(this.flow);
   /** The package has fitted a graph with nodes. */
   private done = false;
 
@@ -55,8 +63,27 @@ export class FlowKeepView {
 
   /** Shows the whole flow, never larger than 100 %. */
   fit(animated = true): void {
-    this.original(animated);
-    this.done ||= this.internals.fitted !== null && this.flow.nodes().length > 0;
+    const view = this.internals.viewport().nativeElement;
+    const { clientWidth, clientHeight } = view;
+    // No size, or the styles of the package are not there yet: it asks again on the next resize.
+    if (!clientWidth || !clientHeight || getComputedStyle(view).position === "static") return;
+    this.internals.fitted = this.internals.shape();
+    if (!this.flow.nodes().length) return;
+    const { x, y, width, height } = this.internals.layout().bounds;
+    const scale = Math.min(
+      1,
+      clientWidth / (width + FIT_PADDING),
+      clientHeight / (height + FIT_PADDING),
+    );
+    this.internals.show(
+      {
+        x: (clientWidth - width * scale) / 2 - x * scale,
+        y: (clientHeight - height * scale) / 2 - y * scale,
+      },
+      scale,
+      animated && this.internals.motion(),
+    );
+    this.done = true;
   }
 
   zoomIn(): void {

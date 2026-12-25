@@ -4,7 +4,7 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { FCanvasComponent } from "@foblex/flow";
+import { ConnectionLineBuilder, EFConnectableSide, FCanvasComponent } from "@foblex/flow";
 import { HxFlow } from "@gravionlabs/helix-flow";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAIN_NODE_ID } from "../core/flow-graph";
@@ -207,6 +207,54 @@ describe("FlowView on hx-flow", () => {
     at = places();
     expect(at.get("t-a")!.y).toBeGreaterThan(main().y);
     expect(at.get("t-a")!.y).toBe(at.get("t-b")!.y);
+  });
+
+  it("keeps 56 between ranks and 24 within one, also after a change of direction", async () => {
+    calls.set([]);
+    agents.set([agent("a"), agent("b")]);
+    const { settle, places } = await render();
+    // From corner to corner: the node (220 x 100) and the gap.
+    const steps = () => {
+      const [main, a, b] = [MAIN_NODE_ID, "t-a", "t-b"].map((id) => places().get(id)!);
+      return {
+        rank: { x: a!.x - main!.x, y: a!.y - main!.y },
+        beside: { x: Math.abs(b!.x - a!.x), y: Math.abs(b!.y - a!.y) },
+      };
+    };
+    expect(steps().rank.x).toBe(220 + 56);
+    expect(steps().beside).toEqual({ x: 0, y: 100 + 24 });
+
+    direction.set("TB");
+    await settle();
+    expect(steps().rank.y).toBe(100 + 56);
+    expect(steps().beside).toEqual({ x: 220 + 24, y: 0 });
+  });
+
+  it("draws the edges in right-angled segments with rounded corners", async () => {
+    const { fixture } = await render();
+    // jsdom measures no nodes, so the line builder of the canvas is asked directly.
+    const canvas = fixture.debugElement.query(By.directive(FCanvasComponent));
+    const { path } = canvas.injector.get(ConnectionLineBuilder).handle({
+      type: "hx-flow-route",
+      payload: {
+        source: { x: 0, y: 0 },
+        sourceSide: EFConnectableSide.RIGHT,
+        target: { x: 56, y: 100 },
+        targetSide: EFConnectableSide.LEFT,
+        waypoints: [],
+        radius: 0,
+        offset: 0,
+      },
+    });
+    expect(path).toMatch(/^M 0 0 L 20 0 Q 28 0 28 8 L 28 92 Q 28 100 36 100 L 56(\.\d+)? 100/);
+  });
+
+  it("shows a minimap inside the canvas and removes it with the view", async () => {
+    const { fixture, el } = await render();
+    expect(el.querySelectorAll("f-flow > f-minimap svg")).toHaveLength(1);
+    const minimap = el.querySelector("f-minimap")!;
+    fixture.destroy();
+    expect(minimap.isConnected).toBe(false);
   });
 
   it("opens the subagent of a node chosen by click or key", async () => {

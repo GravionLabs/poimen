@@ -21,6 +21,8 @@ Read before you touch the Flow tab of the bottom panel or a Flow editor tab, its
 - `hx-flow` (`@gravionlabs/helix-flow`) fits again whenever a node is added or removed, which would drop the person's zoom and position.
   It has no input for that or for the zoom limits, so `src/app/bottom-panel/flow-keep-view.ts` replaces members of the instance.
   A package update can rename them without a type error: `flow-view.spec.ts` is what notices.
-  The same holds for `flow-dots.ts`, which reads the canvas for the dot background.
-  It also makes every node a focusable button; `flow-node-role.ts` takes that from the nodes that open nothing.
+  The same holds for `flow-dots.ts`, which reads the canvas for the dot background, `flow-minimap.ts`, which creates the minimap with the injector of the canvas, and `flow-spacing.ts`.
+- `flow-spacing.ts` lays out smaller nodes to get the smaller gaps, so its constants depend on the gaps inside the package (96 and 56).
+  `flow-edges.ts` replaces the line type of the package by its name (`hx-flow-route`).
+- `hx-flow` makes every node a focusable button; `flow-node-role.ts` takes that from the nodes that open nothing.
 - The style overrides in `flow-view.css` are flat on purpose: Angular does not scope CSS nested under `::ng-deep`, and the rules then do nothing.
