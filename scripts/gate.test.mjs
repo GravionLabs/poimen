@@ -379,15 +379,23 @@ test("test-dirs: the base is short, its own, and named to the tests", () => {
   });
 });
 
-test("test-dirs: on Unix the base lies in TEST_TMPDIR", { skip: process.platform === "win32" }, () => {
-  withRoot((root) => {
-    const inside = `process.exit(require("node:path").dirname(process.env.TEST_TMPDIR) === ${JSON.stringify(root)} ? 0 : 1)`;
-    const run = spawnSync(process.execPath, [script, "test-dirs", process.execPath, "-e", inside], {
-      env: { ...process.env, TEST_TMPDIR: root },
+test(
+  "test-dirs: on Unix the base lies in TEST_TMPDIR",
+  { skip: process.platform === "win32" },
+  () => {
+    withRoot((root) => {
+      const inside = `process.exit(require("node:path").dirname(process.env.TEST_TMPDIR) === ${JSON.stringify(root)} ? 0 : 1)`;
+      const run = spawnSync(
+        process.execPath,
+        [script, "test-dirs", process.execPath, "-e", inside],
+        {
+          env: { ...process.env, TEST_TMPDIR: root },
+        },
+      );
+      assert.equal(run.status, 0);
     });
-    assert.equal(run.status, 0);
-  });
-});
+  },
+);
 
 test("test-dirs: the base of a killed run is removed, the one of a live run stays", () => {
   withRoot((root) => {
