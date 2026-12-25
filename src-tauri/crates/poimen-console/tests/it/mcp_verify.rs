@@ -452,6 +452,7 @@ fn only_an_open_verify_of_a_dispatch_holds_a_done() {
         dispatch: dispatch.map(str::to_owned),
         send_back: false,
         returns: 0,
+        return_sent_at: None,
         on_demand: false,
     };
     assert!(holds_done(&verify(VerifyStatus::Running, Some("d1"))));
