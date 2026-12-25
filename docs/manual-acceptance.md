@@ -54,7 +54,7 @@ installed poimen and stop its server first (palette **Quit poimen and stop serve
 still answers is used as it is. A local build shows the version of the last release in the status
 bar, so the server and the protocol shown there tell which server runs.
 
-Items to run with `tauri dev`: U-1, the agent and hook items (M-4 to M-7 and their copies on
+Items to run with `tauri dev`: U-1, G-1, the agent and hook items (M-4 to M-7 and their copies on
 Windows and Linux), W-S-9 to W-S-14 and the checks a release adds. The package items run on the
 published stable release (above).
 
@@ -75,6 +75,17 @@ published stable release (above).
 2. Close the window; choose "Cancel". Then quit through the menu (macOS also `Cmd+Q`); choose "Save".
 
 Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" writes the file and quits.
+
+## GitHub review threads (every package)
+
+### G-1 Unresolved review threads in the Changes tab
+
+- **Steps:** on a branch whose open pull request on github.com has one unresolved and one resolved
+  review thread, open the Changes tab and press **Refresh**.
+- **Expected:** the unresolved thread is listed with author, age and text, the resolved one is not,
+  and **Open on GitHub** opens it in the browser. With a `github.hosts` host at hand the same holds
+  there.
+- **Source:** #2572.
 
 ## macOS: `.dmg`
 

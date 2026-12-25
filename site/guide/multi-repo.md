@@ -103,7 +103,7 @@ The space's directory is the task folder. Agents and shells start there, so `ls`
 
 The **space card** in the sidebar has a line for each repository: its name and branch, the number of changed files, the commits ahead and behind, and its pull request.
 
-The **Changes tab** of the task folder has a section for each repository, each with its own files, diff, comments and commit. Run **Show Changes** in the command palette while a pane in the task folder is focused.
+The **Changes tab** of the task folder has a section for each repository, each with its own files, diff, comments, review threads of its pull request and commit. Run **Show Changes** in the command palette while a pane in the task folder is focused.
 
 - **Refresh all** reads every repository again.
 - **Create pull requests...** opens one pull request for each repository whose branch is pushed and has none yet. You type one title and description; each pull request goes into its own repository's base and links the others. poimen does not push for you.

@@ -198,6 +198,7 @@ export function createPoimenDemo(): DemoBackend {
     schedules_alerts: { alerts: [] },
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
+    changes_review_threads: { state: "none" },
     worktree_branches: [],
     item_link_parse: ITEM_TARGET,
     item_link_take: null,

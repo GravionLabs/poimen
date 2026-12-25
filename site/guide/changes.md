@@ -1,6 +1,6 @@
 # Changes and review
 
-The Changes tab shows what changed in a space: the files and their diffs, against the base branch or against the last commit. From there you comment on lines and send the comments to the agent of the space, read the findings of a review, stage, commit, push and open a pull request. Fetch and pull live in the Explorer.
+The Changes tab shows what changed in a space: the files and their diffs, against the base branch or against the last commit. From there you comment on lines and send the comments to the agent of the space, read the findings of a review and the review threads of the pull request, stage, commit, push and open a pull request. Fetch and pull live in the Explorer.
 
 ## Open the Changes tab
 
@@ -54,6 +54,14 @@ A review, by an agent or a skill such as `code-review`, can leave its findings i
 - Findings without a line, without a file or in a file without a diff are listed under **Other findings**.
 - **Send to agent** on a finding adds it to the pending comments (the button then reads **Added to comments**); it goes out with the next **Send to agent** of the Comments panel.
 
+## Review threads of the pull request
+
+When the branch has an open pull request on GitHub (github.com or a configured GitHub Enterprise Server host), the panel **Review threads** below the diff lists its unresolved review threads, with the number of the pull request and their count. A thread shows its file and line (*removed lines* for a comment on the old side, *outdated* when the code changed since) and each comment with its author, age and text. **Open on GitHub** opens the thread in the browser.
+
+The threads are read with the changes: when the tab opens, on **Refresh** and when an agent working in the directory turns done, never by polling. An answer can be 30 seconds old. The tab only reads: it neither replies nor resolves.
+
+The text is shown as plain text. Markdown and HTML are not rendered, so no image is loaded and no link is followed. At most the first 100 threads are shown, and of each thread its first 30 comments; a very long comment is cut. Azure DevOps pull requests and pull requests from forks have no threads here.
+
 ## Stage, commit and push
 
 In the **Uncommitted** scope the file list has the sections **Conflicts**, **Staged** and **Changes**; empty ones are hidden.
@@ -91,6 +99,7 @@ The result shows in the status bar, for example *Fetch all: 3 updated, 5 up to d
 | *Pick the agent to send to* | More than one agent runs in the directory: pick one in the Comments panel. |
 | *The findings file is not valid and is ignored* | Fix `findings.json` as the message says; the diff works as usual. |
 | *These findings are for …, but HEAD is …* | The review is older than the last commit. The findings still show; run the review again for current ones. |
+| *Review threads of #… could not be read* | The text after it says why, for example `gh` is not signed in or GitHub is not reachable. The diff and your comments are not affected; **Refresh** reads again. |
 | Pull fails: *The working tree has uncommitted changes* | Commit or stash them first. |
 | Pull fails: *HEAD is detached* | Check out a branch first. |
 | Pull fails: *has no upstream to pull from* | Push the branch with an upstream, or set one. |

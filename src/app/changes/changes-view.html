@@ -236,6 +236,9 @@
 @if (findings.staleNote(); as note) {
   <p class="findings-note stale" role="status">{{ note }}</p>
 }
+@if (threads.error(); as note) {
+  <p class="findings-note invalid" role="status">{{ note }}</p>
+}
 @if (changes.error(); as error) {
   <hx-message class="problem" severity="error" size="small">{{ error }}</hx-message>
 } @else if (changes.loading() && !changes.list()) {
@@ -487,6 +490,13 @@
       (openInEditor)="openFinding($event)"
     />
   }
+}
+@if (threads.all().length || threads.more()) {
+  <app-review-threads-panel
+    [items]="threads.all()"
+    [number]="threads.number()"
+    [more]="threads.more()"
+  />
 }
 @if (menuAt(); as at) {
   <app-context-menu

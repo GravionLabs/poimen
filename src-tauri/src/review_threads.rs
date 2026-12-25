@@ -1,0 +1,200 @@
+//! The unresolved review threads of a pull request, for the Changes tab (#2572). Read-only: one
+//! GraphQL query through the `gh` client. The text of a thread is another person's and is handed on
+//! as it is; its `path` is only shown, never used to read a file.
+
+use std::path::Path;
+
+use poimen_core::headless::cut;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::changes::validate;
+use crate::github::{Client, GhError, Repo, Runner, repo_of};
+
+/// Longest comment body handed to the frontend.
+const BODY_LIMIT: usize = 8 * 1024;
+const CUT_MARK: &str = "\n[... cut ...]";
+
+const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number state isCrossRepository reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { id isResolved isOutdated path line startLine originalLine diffSide comments(first: 30) { nodes { author { login } body createdAt url isMinimized } } } } } } }";
+
+/// The answer of `changes_review_threads`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ThreadsResult {
+    /// No threads to show: no GitHub repository, a closed pull request or one from a fork.
+    None,
+    Ok {
+        number: u64,
+        /// GitHub has more threads than the ones read.
+        more: bool,
+        threads: Vec<ReviewThread>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewThread {
+    pub id: String,
+    pub path: String,
+    pub line: Option<u32>,
+    pub start_line: Option<u32>,
+    pub original_line: Option<u32>,
+    pub side: Side,
+    pub outdated: bool,
+    pub comments: Vec<ThreadComment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadComment {
+    /// `None` for a deleted account.
+    pub author: Option<String>,
+    pub body: String,
+    pub created_at: String,
+    pub url: String,
+}
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_owned()
+}
+
+fn line(v: &Value) -> Option<u32> {
+    v.as_u64().and_then(|n| u32::try_from(n).ok())
+}
+
+/// A repository-relative path that is safe to show as one.
+fn shown_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with(['/', '\\'])
+        && !Path::new(path).is_absolute()
+        && path.as_bytes().get(1) != Some(&b':')
+        && !path.split(['/', '\\']).any(|part| part == "..")
+        && !path.chars().any(char::is_control)
+}
+
+fn body_of(body: &str) -> String {
+    if body.len() <= BODY_LIMIT {
+        body.to_owned()
+    } else {
+        format!("{}{CUT_MARK}", cut(body, BODY_LIMIT))
+    }
+}
+
+fn comment_of(node: &Value) -> Option<ThreadComment> {
+    if node["isMinimized"].as_bool() == Some(true) {
+        return None;
+    }
+    Some(ThreadComment {
+        author: node["author"]["login"].as_str().map(str::to_owned),
+        body: body_of(node["body"].as_str()?),
+        created_at: text(&node["createdAt"]),
+        url: text(&node["url"]),
+    })
+}
+
+fn thread_of(node: &Value) -> Option<ReviewThread> {
+    if node["isResolved"].as_bool() == Some(true) {
+        return None;
+    }
+    let path = node["path"].as_str().filter(|p| shown_path(p))?;
+    let comments: Vec<ThreadComment> = node["comments"]["nodes"]
+        .as_array()?
+        .iter()
+        .filter_map(comment_of)
+        .collect();
+    if comments.is_empty() {
+        return None;
+    }
+    Some(ReviewThread {
+        id: node["id"].as_str()?.to_owned(),
+        path: path.to_owned(),
+        line: line(&node["line"]),
+        start_line: line(&node["startLine"]),
+        original_line: line(&node["originalLine"]),
+        side: if node["diffSide"] == "LEFT" {
+            Side::Left
+        } else {
+            Side::Right
+        },
+        outdated: node["isOutdated"].as_bool() == Some(true),
+        comments,
+    })
+}
+
+/// The threads of one answer of `QUERY`.
+pub fn parse(answer: &Value) -> Result<ThreadsResult, GhError> {
+    let node = &answer["data"]["repository"]["pullRequest"];
+    let Some(number) = node["number"].as_u64() else {
+        let message = answer["errors"][0]["message"]
+            .as_str()
+            .unwrap_or("unexpected GitHub answer");
+        return Err(GhError::Other {
+            message: message.to_owned(),
+        });
+    };
+    // A missing `isCrossRepository` counts as a fork.
+    if node["state"] != "OPEN" || node["isCrossRepository"].as_bool() != Some(false) {
+        return Ok(ThreadsResult::None);
+    }
+    let page = &node["reviewThreads"];
+    Ok(ThreadsResult::Ok {
+        number,
+        more: page["pageInfo"]["hasNextPage"].as_bool() == Some(true),
+        threads: page["nodes"]
+            .as_array()
+            .map(|nodes| nodes.iter().filter_map(thread_of).collect())
+            .unwrap_or_default(),
+    })
+}
+
+/// Reads the threads with one call on the host of `repo`, cached by the client.
+pub fn threads_of<R: Runner>(
+    client: &Client<R>,
+    repo: &Repo,
+    number: u64,
+) -> Result<ThreadsResult, GhError> {
+    let vars = json!({ "owner": repo.owner, "name": repo.name, "number": number });
+    parse(&client.graphql(&repo.host, QUERY, &vars)?)
+}
+
+/// The threads of pull request `number` of the repository of `dir`.
+pub fn load<R: Runner>(
+    client: &Client<R>,
+    dir: &str,
+    number: u64,
+    home: Option<&Path>,
+) -> Result<ThreadsResult, GhError> {
+    let top = validate(dir, home).map_err(|message| GhError::Other { message })?;
+    match repo_of(Path::new(&top)) {
+        Some(repo) => threads_of(client, &repo, number),
+        None => Ok(ThreadsResult::None),
+    }
+}
+
+/// The unresolved review threads of pull request `number` of the repository of `dir`.
+#[tauri::command]
+pub async fn changes_review_threads(
+    client: tauri::State<'_, crate::GithubClient>,
+    dir: String,
+    number: u64,
+) -> Result<ThreadsResult, GhError> {
+    let client = client.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        load(&client, &dir, number, crate::home_dir().as_deref())
+    })
+    .await
+    .map_err(|e| GhError::Other {
+        message: e.to_string(),
+    })?
+}
+
+#[cfg(test)]
+#[path = "review_threads_tests.rs"]
+mod tests;

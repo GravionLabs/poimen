@@ -23,10 +23,10 @@ use crate::{
     changes_content, changes_files, changes_git, commit_message, deep_link, deliver_command,
     deliver_start, devices, editor, file_ops, file_preview, file_write, files, gh_aw_cloud, hooks,
     layout_file, limits, notify_settings, pane_commands, paste, project, pull_request, quit,
-    remote_files, remote_source, repo_groups, schedules, scripts, server_auto_restart,
-    server_paths, settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create,
-    space_status, stream_commands, system_notifications, task_start, terminal_colors,
-    terminal_resources, updater, worktree_commands,
+    remote_files, remote_source, repo_groups, review_threads, schedules, scripts,
+    server_auto_restart, server_paths, settings_write, setup_checks, skill_stubs, snippets,
+    source_roots, space_create, space_status, stream_commands, system_notifications, task_start,
+    terminal_colors, terminal_resources, updater, worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -108,6 +108,7 @@ commands! {
         changes::changes_list,
         pull_request::changes_pr_state,
         changes_git::changes_push,
+        review_threads::changes_review_threads,
         changes_git::changes_stage,
         pull_request::changes_update_pull_request_body,
         changes::changes_write_comments,
