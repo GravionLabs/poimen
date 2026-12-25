@@ -58,13 +58,16 @@ import { Guide, refLocation, unnamedFiles, type GuideFile, type GuideStep } from
     .step .row {
       flex: none;
     }
+    /* In a narrow list the button goes below the title, so it does not squeeze it. */
     .head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
       gap: var(--h-space-1);
     }
     .step .head .row {
-      flex: 1;
+      flex: 1 1 13rem;
       min-width: 0;
     }
     /* Titles and paths wrap, so a line number is never cut off. */
