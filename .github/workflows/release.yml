@@ -7,6 +7,7 @@
 #   public, and only then are the delivered issues and shipped milestones closed. The macOS app is signed and notarized when the Apple secrets exist (#45, docs/releasing.md) and the Windows installer is not signed; the `checksums` job attaches SHA256SUMS and attests them (#522).
 #
 # workflow_dispatch: the channel comes from the branch (determine-version of GravionLabs/ci, input `channel: auto`).
+#   A version that is not above the latest stable tag is refused (scripts/release-check-version.mjs).
 #   release/next: <next stable>-rc<nnn> (nnn = commits since the last stable tag, zero-padded to three digits so
 #   GitHub sorts the releases right): the pre-release for the manual acceptance (docs/manual-acceptance.md).
 #   gh-release tags v<version> on release/next and creates a GitHub pre-release (no changelog commit, no issue
@@ -25,7 +26,8 @@
 # and assumes a Cargo workspace at the repository root (poimen's crate is src-tauri/).
 #
 # The release job (stable only) writes the released version into package.json, src-tauri/Cargo.toml ([workspace.package], inherited by the app and the poimen-* crates; and Cargo.lock) and
-# src-tauri/tauri.conf.json before the changelog commit, so a build of the tag reports the released version.
+# src-tauri/tauri.conf.json before the changelog commit, so a build of the tag reports the released version. The job
+# release-next-version then merges the tag into release/next.
 #
 # Secrets come from two environments that admit only `main` and `release/next` (docs/releasing.md, "Environments"):
 #   signing: APPLE_* and TAURI_SIGNING_*. A beta of another branch names no environment, so it is unsigned.
@@ -156,11 +158,11 @@ jobs:
   # Manual dispatch: rc on release/next (tag and GitHub pre-release only), beta elsewhere (no tag, no release). No
   # manifest or changelog commit, no issue closing; the installers set the version in their own checkout. The default
   # token pushes the tag (no branch is written).
-  # Carries the released version to release/next (#2284): the version commit above goes to main only, so a poimen*
-  # crate added on release/next after a release kept the old version in Cargo.lock and the next release PR failed
-  # release-version.test.mjs on its merge ref. The same lines get the same content on both branches, so the release
-  # PR merges without conflicts; release-protocols.json is taken from main as a whole for the same reason. No back-merge
-  # (CONTRIBUTING.md "Releases"). No [skip ci]: the commit may be the head of the release PR, whose checks must run.
+  # Brings the stable release to release/next: merges its tag, so that GitVersion counts rc and beta versions there
+  # from it, and writes the version files (#2284): the version commit above was made on main, so a poimen* crate added
+  # on release/next since would keep the old version in Cargo.lock and the next release PR would fail
+  # release-version.test.mjs on its merge ref. release-protocols.json is taken from main as a whole. No [skip ci]: the
+  # commit may be the head of the release PR, whose checks must run.
   release-next-version:
     name: Carry the version to release/next
     timeout-minutes: 10
@@ -179,42 +181,24 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
+          permission-workflows: write # the merge may bring a workflow change of a hotfix on main
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main # with the version and changelog commits of the release job
+          ref: main # with the version and changelog commits of the release job; all tags come with the history
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }} # pushes past the release ruleset
 
-      - name: Commit the version on release/next
+      # scripts/release-carry.mjs: merges v<version> into release/next with a merge commit and writes the version files
+      # and the protocol table, in one push. With conflicts it carries only those files and fails.
+      - name: Merge the release into release/next
         env:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
           set -euo pipefail
-          table=src-tauri/crates/poimen-server/tests/fixtures/release-protocols.json
-          cp scripts/release-set-version.mjs "$RUNNER_TEMP/release-set-version.mjs"
-          cp "$table" "$RUNNER_TEMP/release-protocols.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for attempt in 1 2 3; do
-            if ! git fetch origin release/next; then
-              echo "no release/next, nothing to carry"
-              exit 0
-            fi
-            git switch --force-create carry-version FETCH_HEAD
-            node "$RUNNER_TEMP/release-set-version.mjs" "$VERSION"
-            cp "$RUNNER_TEMP/release-protocols.json" "$table"
-            if git diff --quiet; then
-              echo "release/next already carries $VERSION"
-              exit 0
-            fi
-            git commit -am "chore(release): set version $VERSION on release/next"
-            # A push between fetch and push of a merged work PR fails here; the loop starts again from the new head.
-            if git push origin HEAD:release/next; then exit 0; fi
-            echo "release/next moved, attempt $attempt"
-            sleep 10
-          done
-          exit 1
+          node scripts/release-carry.mjs "$VERSION"
 
   prerelease:
     name: Pre-release
@@ -247,6 +231,8 @@ jobs:
           set -euo pipefail
           [[ "$CHANNEL" =~ ^(rc|beta)$ ]] || { echo "a dispatch on $GITHUB_REF_NAME is channel '$CHANNEL'; stable releases come from the push to main" >&2; exit 1; }
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}[0-9]{3,}$ ]] || { echo "unexpected $CHANNEL version: $VERSION" >&2; exit 1; }
+          # Stops a branch that lacks the latest stable release in its history, before anything is tagged.
+          node scripts/release-check-version.mjs "$VERSION"
 
       # gh-release marks the release as a pre-release because the version has a pre-release part. Without
       # update-changelog nothing is committed; the git-cliff notes only list the unreleased changes.

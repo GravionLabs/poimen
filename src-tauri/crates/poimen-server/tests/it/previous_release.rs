@@ -84,7 +84,7 @@ impl Previous {
 
     /// The protocol this release speaks. The row is read from this tree, else from the tagged
     /// checkout (`bin` is its `src-tauri/target/debug`): the release commit is on `main`, so a
-    /// branch without a back-merge has no row for the new tag.
+    /// branch that does not have the release merged in yet has no row for the new tag.
     fn protocol(&self) -> u32 {
         let tagged = self.bin.join("../../crates/poimen-server").join(TABLE);
         // A release from before the table has no file.
