@@ -299,7 +299,14 @@ export function backendPages(
     block("agent-kinds", "Supported agents", "agentKinds", ["Support"]),
   ];
   const notifications = [
-    block("notifications", undefined, "notifications", ["Blocked", "Done", "Test", "Command"]),
+    block("notifications", undefined, "notifications", [
+      "Blocked",
+      "Done",
+      "Test",
+      "Command",
+      "System notification",
+      "Send test",
+    ]),
   ];
   const machines = [
     block("machines", undefined, "machines", ["Remote machines", "Check machine", "Add machine"]),

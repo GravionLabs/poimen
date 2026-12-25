@@ -273,6 +273,43 @@ describe("TaskStarter", () => {
     ]);
   });
 
+  it("a typed work item id passes its address on and links it without github_repo", async () => {
+    const url = "https://dev.azure.com/acme/Web/_workitems/edit/99";
+    tauri.answer("task_issues", () => {
+      throw "no GitHub repository";
+    });
+    tauri.answer("azure_work_items", () => ({
+      projects: [
+        {
+          project: "acme/Web",
+          repos: [],
+          itemUrl: "https://dev.azure.com/acme/Web/_workitems/edit/",
+          status: "ok",
+          items: [],
+          truncated: false,
+        },
+      ],
+    }));
+    tauri.answer("get_task_modes", () => ({
+      modes: [{ name: "agent" }],
+      worktreeDir: "..",
+    }));
+    const picker = injector.get(TaskPicker);
+    const started = starter.start("/work/app");
+    await vi.waitFor(() => expect(picker.loading()).toBe(false));
+    picker.setQuery("99");
+    picker.confirm();
+    expect(await started).toBe(true);
+    const issue = { nr: 99, title: "", url };
+    expect(tauri.calls("task_plan")).toEqual([{ repoDir: "/work/app", issue, mode: "agent" }]);
+    expect(tauri.calls("task_worktree")).toEqual([{ repoDir: "/work/app", issue, mode: "agent" }]);
+    expect(tauri.calls("create_space")[0]?.["issue"]).toEqual({
+      number: 99,
+      url,
+    });
+    expect(tauri.calls("github_repo")).toEqual([]);
+  });
+
   describe("start gate (#1804)", () => {
     const GATE = "Claude 5h at 86 %, resets 09:50";
     const CREATES = [
@@ -683,7 +720,12 @@ describe("TaskStarter multi-repo task", () => {
         : {
             space_id: "",
             created: false,
-            trust: { root: "/tasks/feat-x", files: ["f"], hash: "h1", commands: [] },
+            trust: {
+              root: "/tasks/feat-x",
+              files: ["f"],
+              hash: "h1",
+              commands: [],
+            },
           },
     );
     expect(await starter.startMulti(INPUT)).toBeNull();

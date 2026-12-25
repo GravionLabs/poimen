@@ -9,6 +9,7 @@ Read before you touch the task picker, starting a task for an issue or opening a
 - A task on a remote machine clones, creates the worktree and the space through that machine's server; the first failed step names machine and step and stops.
   An untrusted project file is an error there, and no local path is checked.
 - The issue list and the plan of a remote task stay local.
+- A task from a work item is not offered on a machine because `repo.ensure` locates a clone by GitHub owner and name.
 - A modifier click on an issue link in a terminal opens the picker only when the link belongs to the `origin` of the pane's directory; otherwise it opens in the browser.
 
 ## Item links

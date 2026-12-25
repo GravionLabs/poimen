@@ -16,7 +16,7 @@ On the first start the setup dialog offers to install the hooks; later starts of
 
 - A pane that turns **blocked** while you are not looking rings on its tab and sidebar row. One that turns **done** counts as unread. Space rows sum their panes. Viewing the tab clears both.
 - The dock badge counts the waiting (blocked) agents and clears at 0; systems without dock badges ignore it. `CmdOrCtrl+Shift+A` jumps to the next one, and the status bar shows how many wait.
-- The notification center keeps the last status changes. poimen sends no system notifications.
+- The notification center keeps the last status changes. poimen sends no system notification for them.
 - A program can end with a **warning**: *done* with `tone=warning` in its [OSC 7501](https://github.com/GravionLabs/poimen/blob/main/docs/protocol.md) report means it ended without success and without an error, and you should look. Its dot has its own shape and color, the tooltip shows the message, and it counts as waiting like blocked and error.
 - **Toasts and the notification center.** A short message (a toast) tells the result of something you did not watch, such as copied, pushed, exported or a failed settings write, and why it failed. A state that lasts, such as disconnected or read-only, stays inline where it applies. Agent events (waiting, done, failed) go to the notification center only, never to a toast.
 - Optional sounds for blocked and done (`sounds`, under **Settings > Appearance**), a tone of your own or a built-in one.

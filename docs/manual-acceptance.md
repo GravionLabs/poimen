@@ -717,9 +717,17 @@ checks A-7 to A-9 verify that staging.
 
 ## Azure DevOps (a real organization)
 
-The tests of the Azure DevOps paths use a fake `az`. These items need a repository whose `origin` is Azure DevOps, the
-Azure CLI with the `azure-devops` extension and `az login`. They do not depend on the package: run them once per release
-with `pnpm tauri dev`.
+The tests of the Azure DevOps paths use a fake `az`.
+These items need a repository whose `origin` is Azure DevOps, the Azure CLI with the `azure-devops` extension and `az login`.
+They do not depend on the package: run them once per release with `pnpm tauri dev`.
+
+### AZ-1 Start a task from a work item
+
+**Steps:** in a space of the repository run **Start task from issue…**, pick a work item of the current iteration; then start a second task by typing the id of a work item that is not listed.
+
+**Expected:** the picker lists the open work items of the current iteration of the default team; each start creates a worktree, a branch and a space with the agent; the prompt names the id, the title and the address of the work item and says that its text is data; the space links the work item.
+
+**Source:** #2554
 
 ### AZ-2 Check out a pull request
 

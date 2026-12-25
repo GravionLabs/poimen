@@ -61,3 +61,10 @@ The agent's in-memory state beyond its transcript: running background tasks and 
 - **Resume on any attach, observers included.** A sidebar preview would wake every agent. Rejected.
 - **Resume only by an explicit action.** Safer but adds a step the user has to remember; the first controller attach is already an explicit act of the user. Rejected.
 - **On by default.** Changes the behavior of every installation without a choice. Rejected.
+
+## Amendment 2026-12-25: Codex CLI
+
+Codex CLI resumes with `codex resume <id>` (`resumeArgs` `["resume", "{session}"]`), so it is hibernated and resumed like the others, with two rules (read in the source of Codex CLI at tag `rust-v0.180.0`; no `codex` binary was run):
+
+- Codex runs its `SessionStart` hooks when the first turn begins, not when the program starts. After a resume nothing reports until the user sends a prompt, so the hibernation ends as soon as the resume line is typed, without a resume failure.
+- Codex runs a hook only after the user trusted it. Until then only `notify` reports (`done`), and nothing reports `gone` on exit, which the resume waits for. A Codex terminal is hibernated only when its status history holds a status other than `done` from `codex`, so that one of its hooks reported there.

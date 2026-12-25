@@ -16,7 +16,7 @@ import { LoadingRows } from "../ui/loading/loading-rows";
 import { selectOptions } from "../ui/select/select-options";
 
 /**
- * Picks an open issue and a task mode. Only returns the choice (see `TaskPicker`); keys: Up/Down
+ * Picks an open issue or Azure DevOps work item and a task mode. Only returns the choice (see `TaskPicker`); keys: Up/Down
  * move, Enter picks, Tab switches the mode, Esc cancels.
  */
 @Component({
@@ -41,6 +41,10 @@ export class TaskDialog {
   protected readonly starter = inject(TaskStarter);
   protected readonly markers = markers;
   protected readonly errorText = errorText;
+  /** What a row of the list is called. */
+  protected readonly noun = computed(() =>
+    this.picker.kind() === "work-item" ? "work item" : "issue",
+  );
   protected readonly machineOptions = computed(() => [
     { label: "This Mac", value: "" },
     ...selectOptions(this.picker.machines()),

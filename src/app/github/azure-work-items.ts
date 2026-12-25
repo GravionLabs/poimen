@@ -21,7 +21,12 @@ export interface WorkItem {
 }
 
 /** One project (`organization/project`) with its known repositories. */
-export type ProjectItems = { project: string; repos: string[] } & (
+export type ProjectItems = {
+  project: string;
+  repos: string[];
+  /** The address of a work item of the project without its id. */
+  itemUrl: string;
+} & (
   | { status: "ok"; items: WorkItem[]; truncated: boolean }
   | { status: "no-iteration"; team: string }
   | { status: "error"; error: AzError; message: string }
