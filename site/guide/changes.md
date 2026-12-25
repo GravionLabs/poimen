@@ -25,7 +25,7 @@ The header shows the **Base** ref and a scope switch:
 - **Totals and classes.** The header counts added and removed lines and files, and splits the counts into *source*, *tests* and *generated* (a lockfile or a file marked `linguist-generated`). Click a class to list only its files; click it again to show all files.
 - **Layout.** **Inline** or **Side by side**. In a narrow window the diff is always inline.
 - **All files.** **All files** shows every changed file in one scrolling diff, **Single file** goes back to one file at a time.
-- **Keys.** Up and Down move through the file list, `n` and `p` jump to the next and previous change.
+- **Keys.** Up and Down move through the file list, `n` and `p` jump to the next and previous change. While the [review guide](#review-guide) is shown, `n` and `p` open the next and previous reference instead.
 - **Large diffs.** A large file shows its counts and **Load diff** instead of the diff. Above 120,000 changed lines or 1 MiB no diff is offered.
 - **Images.** A changed PNG, JPEG, GIF or WebP shows both versions: **Side by side**, **Swipe** or **Onion skin**.
 - **Preview.** **Preview** opens the selected file in a preview tab; right-click a file for **Open in editor** or **Preview**.
@@ -60,7 +60,9 @@ An agent can write a review guide about its change: the order in which to read i
 
 - With a valid guide a switch **Files** / **Guide** shows above the file list. **Files** is chosen at first; the choice is kept per directory until you quit the app.
 - **Guide** shows the summary, who made the guide and the numbered steps, each with its text and its references (`file`, `file:12` or `file:12-40`). Texts are shown as written: no Markdown, no HTML, no links.
-- Click a reference to open the diff of its file; click a step to open its first one. A reference marked *not changed* points to a file that is not in the change list of the scope.
+- Click a reference to open the diff of its file at its line, with the cursor on the new side; a line beyond the end goes to the last line, a reference without a line opens the file at the top. Click a step to open its first one. A reference marked *not changed* points to a file that is not in the change list of the scope.
+- `n` opens the next reference and `p` the previous one, in the order of the guide and across steps; they stop at both ends, and without a current reference both open the first. References marked *not changed* are skipped. The keys do nothing while you type in a text field or in the editable side of the diff.
+- With **All files** a reference scrolls to the section of its file, not to the line.
 - **Not in the guide** lists the changed files that no reference names, so none goes unread.
 
 ## Review threads of the pull request

@@ -58,6 +58,7 @@ import { ChangesDrafts } from "./changes-drafts";
 import type { NewComment } from "./line-comments";
 import { placeDraft, quoteLines } from "./line-drafts";
 import { replacement } from "./replacement";
+import { revealLines } from "./reveal-lines";
 
 /** The changes that turn `from` into `to`. */
 function changesBetween(from: string, to: string): ChangeSet {
@@ -255,6 +256,13 @@ export class DiffEditor {
     else if (request?.step === "previous") this.previous();
   }
 
+  private revealed: { line: number } | null = null;
+  /** A line of the new side to scroll to; each request is a new object. */
+  @Input() set reveal(request: { line: number } | null) {
+    this.revealed = request;
+    if (request) revealLines(this.active(), request.line);
+  }
+
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
   private readonly documents = inject(EditorDocuments);
@@ -335,6 +343,10 @@ export class DiffEditor {
         this.rebase();
         this.pushComments();
         this.pushFindings();
+        // An editable side takes new content without a rebuild. A focused cursor stays.
+        if (this.revealed && !this.active()?.hasFocus) {
+          revealLines(this.active(), this.revealed.line);
+        }
       });
       if (path === null) return;
       untracked(() => {
@@ -769,6 +781,7 @@ export class DiffEditor {
     this.pushComments();
     this.pushFindings();
     this.restoreDraft();
+    if (this.revealed) revealLines(this.active(), this.revealed.line);
     const generation = this.generation;
     void loadLanguage(path).then((support) => {
       if (!support || generation !== this.generation) return;
