@@ -7,10 +7,10 @@ use super::events::{
 };
 use super::wait_any::watch_dirs;
 use super::{Env, Wire};
-use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, Event};
+use poimen_client::{Client, ClientError, CloseOnDrop, EventStream};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
@@ -36,14 +36,46 @@ enum Source {
         seq: i64,
     },
     Terminals {
-        events: mpsc::Receiver<Msg>,
+        events: Feed,
         state: BTreeMap<String, (AgentStatus, Option<String>)>,
     },
 }
 
-enum Msg {
-    Event(Box<Result<Event, poimen_client::ClientError>>),
-    Files,
+struct Files;
+
+type Change = (String, AgentStatus, Option<String>);
+
+/// The events of a subscription; dropping it ends the subscription.
+struct Feed {
+    events: mpsc::Receiver<Result<Event, ClientError>>,
+    _subscription: CloseOnDrop,
+}
+
+impl Feed {
+    fn new(stream: EventStream) -> Self {
+        let (tx, events) = mpsc::channel();
+        let _subscription = stream.close_on_drop();
+        stream.forward(move |event| tx.send(event).is_ok());
+        Self {
+            events,
+            _subscription,
+        }
+    }
+}
+
+/// What differs from `before` in `now`; a terminal that is no longer listed is gone.
+fn changes(
+    before: &BTreeMap<String, (AgentStatus, Option<String>)>,
+    now: &BTreeMap<String, (AgentStatus, Option<String>)>,
+) -> Vec<Change> {
+    let absent = (AgentStatus::Gone, None);
+    let ids: BTreeSet<&String> = before.keys().chain(now.keys()).collect();
+    ids.into_iter()
+        .filter_map(|id| {
+            let new = now.get(id).unwrap_or(&absent);
+            (before.get(id).unwrap_or(&absent) != new).then(|| (id.clone(), new.0, new.1.clone()))
+        })
+        .collect()
 }
 
 /// Checks the request of `events/stream` and reads the starting position; the error is the
@@ -70,23 +102,17 @@ pub(super) fn open(client: &Client, env: &Env, params: &Value) -> Result<Stream,
         });
     }
     // Subscribe first, read the state after: no change is missed.
-    let (tx, rx) = mpsc::channel();
-    let stream = client
-        .subscribe()
-        .map_err(|e| Rpc::invalid(e.to_string()))?;
-    std::thread::spawn(move || {
-        for event in stream {
-            if tx.send(Msg::Event(Box::new(event))).is_err() {
-                break;
-            }
-        }
-    });
+    let events = Feed::new(
+        client
+            .subscribe()
+            .map_err(|e| Rpc::invalid(e.to_string()))?,
+    );
     let state = terminal_state(client, &sub)?;
     Ok(Stream {
         sub,
         heartbeat,
         truncated: false,
-        source: Source::Terminals { events: rx, state },
+        source: Source::Terminals { events, state },
     })
 }
 
@@ -116,7 +142,7 @@ impl Stream {
                 let name = run.target.run.clone();
                 let (wtx, wrx) = mpsc::channel();
                 let watcher = watch_dirs(&run.dirs, move || {
-                    let _ = wtx.send(Msg::Files);
+                    let _ = wtx.send(Files);
                 })
                 .ok()
                 .flatten();
@@ -156,7 +182,10 @@ impl Stream {
                 }
                 drop(watcher);
             }
-            Source::Terminals { events, mut state } => {
+            Source::Terminals {
+                mut events,
+                mut state,
+            } => {
                 let active = json!({"cursor": null, "truncated": false, "heartbeatMs": heartbeat.as_millis() as u64});
                 if !send(note("notifications/events/active", id, active)) {
                     return;
@@ -170,49 +199,75 @@ impl Stream {
                             return;
                         }
                     }
-                    let Ok(msg) = events.recv_timeout(TICK) else {
+                    let Ok(result) = events.events.recv_timeout(TICK) else {
                         continue;
                     };
-                    let Msg::Event(result) = msg else { continue };
-                    let event = match *result {
-                        Ok(event) => event,
+                    let changed: Vec<Change> = match result {
+                        // The server ended the subscription (it fell behind, #2528) or is gone:
+                        // subscribe again, then read the state and send what differs.
                         Err(e) => {
-                            let error = json!({"error": {"code": -32603, "message": "the event stream ended", "data": {"reason": e.to_string()}}});
-                            send(note("notifications/events/terminated", id, error));
-                            break;
+                            let again = client.resubscribe(e).map(Feed::new);
+                            let again = again.map_err(|e| e.to_string()).and_then(|feed| {
+                                let now = terminal_state(client, &sub)
+                                    .map_err(|_| "cannot list the terminals".to_string())?;
+                                Ok((feed, now))
+                            });
+                            match again {
+                                Ok((feed, now)) => {
+                                    events = feed;
+                                    let changed = changes(&state, &now);
+                                    state = now;
+                                    changed
+                                }
+                                Err(reason) => {
+                                    let error = json!({"error": {"code": -32603, "message": "the event stream ended", "data": {"reason": reason}}});
+                                    send(note("notifications/events/terminated", id, error));
+                                    break;
+                                }
+                            }
+                        }
+                        Ok(event) => {
+                            let (terminal, status, message) = match event {
+                                Event::AgentStatusChanged {
+                                    terminal_id,
+                                    status,
+                                    message,
+                                    ..
+                                } => (terminal_id, status, message),
+                                Event::TerminalClosed { terminal_id, .. }
+                                | Event::TerminalExited { terminal_id, .. } => {
+                                    (terminal_id, AgentStatus::Gone, None)
+                                }
+                                _ => continue,
+                            };
+                            if !state.contains_key(&terminal) {
+                                // A terminal created since: it counts when it is in the space.
+                                if !sub.terminals().is_empty() {
+                                    continue;
+                                }
+                                match terminal_state(client, &sub) {
+                                    Ok(now) if now.contains_key(&terminal) => state = now,
+                                    _ => continue,
+                                }
+                            }
+                            state.insert(terminal.clone(), (status, message.clone()));
+                            vec![(terminal, status, message)]
                         }
                     };
-                    let (terminal, status, message) = match event {
-                        Event::AgentStatusChanged {
-                            terminal_id,
-                            status,
-                            message,
-                            ..
-                        } => (terminal_id, status, message),
-                        Event::TerminalClosed { terminal_id, .. }
-                        | Event::TerminalExited { terminal_id, .. } => {
-                            (terminal_id, AgentStatus::Gone, None)
-                        }
-                        _ => continue,
-                    };
-                    if !state.contains_key(&terminal) {
-                        // A terminal created since: it counts when it is in the space.
-                        if !sub.terminals().is_empty() {
+                    for (terminal, status, message) in changed {
+                        if sub.only_blocked() && status != AgentStatus::Blocked {
                             continue;
                         }
-                        match terminal_state(client, &sub) {
-                            Ok(now) if now.contains_key(&terminal) => state = now,
-                            _ => continue,
+                        let o = terminal_occurrence(
+                            client,
+                            &sub,
+                            &terminal,
+                            status,
+                            message.as_deref(),
+                        );
+                        if !send(note("notifications/events/event", id, o)) {
+                            return;
                         }
-                    }
-                    state.insert(terminal.clone(), (status, message.clone()));
-                    if sub.only_blocked() && status != AgentStatus::Blocked {
-                        continue;
-                    }
-                    let o =
-                        terminal_occurrence(client, &sub, &terminal, status, message.as_deref());
-                    if !send(note("notifications/events/event", id, o)) {
-                        return;
                     }
                 }
             }

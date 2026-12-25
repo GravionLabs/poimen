@@ -9,7 +9,7 @@ use super::{Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, report, server_error, status_
 use notify::{RecursiveMode, Watcher};
 use poimen_client::Client;
 use poimen_client::agent::{CANCEL_TICK, Watched};
-use poimen_client::protocol::{AgentStatus, Event};
+use poimen_client::protocol::{AgentStatus, Event, Terminal};
 use poimen_core::agent_events::{self, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -171,6 +171,22 @@ fn is_final(status: AgentStatus) -> bool {
 
 impl TerminalTarget {
     /// The terminal closed or its process exited.
+    /// The state as `listed` has it now, for a wait that subscribed again.
+    fn reread(&mut self, listed: Option<&Terminal>) {
+        let Some(t) = listed else {
+            // Gone since the wait last saw it; one that was gone before stays as it is.
+            if !self.unlisted && (self.running || self.status != AgentStatus::Gone) {
+                self.end(None);
+            }
+            return;
+        };
+        let seen = Watched::of_command_terminal(t);
+        self.status = seen.status;
+        self.running = seen.running;
+        self.exit_code = seen.exit_code;
+        self.message = seen.message;
+    }
+
     fn end(&mut self, exit_code: Option<u32>) {
         self.status = AgentStatus::Gone;
         self.message = None;
@@ -337,7 +353,7 @@ pub(super) fn wait_any(
 
     // Ends the subscription, and with it the reader thread, however the wait returns. Declared
     // before the channel, so the receiver is gone first.
-    let _subscription;
+    let mut _subscription = None;
     // Subscribe and watch first, read the state after.
     let (tx, rx) = mpsc::channel();
     let shared = env.events_dir.as_deref();
@@ -359,8 +375,8 @@ pub(super) fn wait_any(
     let mut pending = None;
     if !ids.is_empty() {
         let stream = client.subscribe().map_err(server_error)?;
-        _subscription = stream.close_on_drop();
-        pending = Some((stream, tx.clone()));
+        _subscription = Some(stream.close_on_drop());
+        pending = Some(stream);
         let listed = client.list_terminals(None).map_err(server_error)?;
         for id in &ids {
             // A terminal that is not listed is gone: poimen closes those of a finished worker
@@ -381,7 +397,6 @@ pub(super) fn wait_any(
             });
         }
     }
-    drop(tx);
 
     let fired = loop {
         for r in &mut runs {
@@ -399,17 +414,12 @@ pub(super) fn wait_any(
         if let Some(hit) = hit {
             break Some(hit);
         }
-        if let Some((stream, events)) = pending.take() {
+        if let Some(stream) = pending.take() {
             if Instant::now() >= deadline {
                 break None;
             }
-            std::thread::spawn(move || {
-                for event in stream {
-                    if events.send(Msg::Event(Box::new(event))).is_err() {
-                        break;
-                    }
-                }
-            });
+            let events = tx.clone();
+            stream.forward(move |event| events.send(Msg::Event(Box::new(event))).is_ok());
         }
         let msg = loop {
             if cancel.load(Ordering::Relaxed) {
@@ -424,7 +434,17 @@ pub(super) fn wait_any(
         match msg {
             Ok(Msg::Files) => {}
             Ok(Msg::Event(result)) => match *result {
-                Err(e) => return Err(server_error(e)),
+                // The server ended the subscription (it fell behind, #2528) or is gone:
+                // subscribe again, then read the state, so that no change is missed.
+                Err(e) => {
+                    let stream = client.resubscribe(e).map_err(server_error)?;
+                    _subscription = Some(stream.close_on_drop());
+                    pending = Some(stream);
+                    let listed = client.list_terminals(None).map_err(server_error)?;
+                    for t in &mut terminals {
+                        t.reread(listed.iter().find(|l| l.id == t.id));
+                    }
+                }
                 Ok(event) => match event {
                     Event::AgentStatusChanged {
                         terminal_id,

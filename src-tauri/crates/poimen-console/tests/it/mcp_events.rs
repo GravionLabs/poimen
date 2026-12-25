@@ -24,6 +24,10 @@ struct Fixture {
 }
 
 fn fixture(name: &str) -> Fixture {
+    fixture_with_queue(name, None)
+}
+
+fn fixture_with_queue(name: &str, queue: Option<usize>) -> Fixture {
     let dir = ServerDir::new(&format!("poimen-mcpe-{name}-"));
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -40,6 +44,9 @@ fn fixture(name: &str) -> Fixture {
         pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
+    if let Some(events) = queue {
+        server.set_subscriber_queue(events);
+    }
     dir.serve(server);
     let client = Client::new(&config.socket);
     let space = client
@@ -428,5 +435,24 @@ fn attention_of_a_space_pushes_only_blocked_agents() {
         let e = s.next_of("notifications/events/event");
         assert_eq!(e["params"]["name"], "attention", "{e}");
         assert_eq!(e["params"]["data"]["status"], "blocked");
+    });
+}
+
+#[test]
+fn stream_of_terminals_subscribes_again_when_its_subscription_is_removed() {
+    // With room for no event, every status report removes the subscription of the stream.
+    let f = fixture_with_queue("behind", Some(0));
+    let a = terminal(&f, "a");
+    agent_status(&f, &a, 1, AgentStatus::Idle);
+    with_session(&f, |s| {
+        let params = stream_params("terminal.status", json!({"terminals": [a]}), Value::Null);
+        s.send(5, "events/stream", params);
+        s.next_of("notifications/events/active");
+        agent_status(&f, &a, 2, AgentStatus::Working);
+        let first = s.next_of("notifications/events/event");
+        assert_eq!(first["params"]["data"]["status"], "working", "{first}");
+        agent_status(&f, &a, 3, AgentStatus::Done);
+        let second = s.next_of("notifications/events/event");
+        assert_eq!(second["params"]["data"]["status"], "done", "{second}");
     });
 }

@@ -31,6 +31,7 @@
 pub mod actions;
 pub mod attention;
 pub mod config;
+mod events;
 pub mod fuzzy;
 pub mod grid;
 pub mod input;
@@ -54,8 +55,8 @@ use std::time::Duration;
 
 use crossterm::event::{Event as InputEvent, KeyCode, KeyEventKind};
 use poimen_client::protocol::{
-    AttachMode, ClientInfo, ClientKind, ErrorCode, Event, SpaceCreate, SplitDirection, TabCreate,
-    TabSplit, TerminalStatus, decode_bytes,
+    AttachMode, ErrorCode, Event, SpaceCreate, SplitDirection, TabCreate, TabSplit, TerminalStatus,
+    decode_bytes,
 };
 use poimen_client::{AttachmentWriter, Client, ClientError};
 use poimen_core::github::OpenIssue;
@@ -336,29 +337,7 @@ pub fn run<B: Backend>(
     stop: &AtomicBool,
 ) -> Result<Outcome, Error> {
     let (tx, rx) = mpsc::channel();
-    let mut events = client.subscribe_as(Some(ClientInfo {
-        kind: ClientKind::Tui,
-        pid: std::process::id(),
-    }))?;
-    {
-        let tx = tx.clone();
-        thread::spawn(move || {
-            for event in events.by_ref() {
-                match event {
-                    Ok(_) => {
-                        if tx.send(Msg::Changed).is_err() {
-                            return;
-                        }
-                    }
-                    Err(e) => {
-                        let _ = tx.send(Msg::ServerGone(e.to_string()));
-                        return;
-                    }
-                }
-            }
-            let _ = tx.send(Msg::ServerGone("connection ended".into()));
-        });
-    }
+    events::follow(client, tx.clone())?;
     {
         let tx = tx.clone();
         thread::spawn(move || {

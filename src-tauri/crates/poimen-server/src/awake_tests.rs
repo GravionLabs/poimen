@@ -70,9 +70,8 @@ fn a_subscription_during_a_sweep_and_a_publish_under_inner_does_not_deadlock() {
 
     let (subscribed_tx, subscribed) = mpsc::channel();
     let subscription = Arc::clone(shared);
-    let (tx, _events) = mpsc::channel();
     thread::spawn(move || {
-        subscription.add_subscriber(ClientKind::Tui, true, false, false, tx);
+        let _events = subscription.add_subscriber(ClientKind::Tui, true, false, false, None);
         subscribed_tx.send(()).unwrap();
     });
     let mut returned = false;
@@ -101,10 +100,10 @@ fn a_new_subscription_learns_the_hold_and_its_release() {
     server.set_awake_command(vec!["sh".into(), "-c".into(), "cat >/dev/null".into()]);
     let shared = &server.shared;
     let learned = || {
-        let (tx, events) = mpsc::channel();
-        shared.add_subscriber(ClientKind::Tui, true, false, false, tx);
-        events
-            .try_iter()
+        let subscription = shared.add_subscriber(ClientKind::Tui, true, false, false, None);
+        subscription
+            .replay
+            .into_iter()
             .find_map(|e| match e {
                 Event::ServerAwakeChanged { awake } => Some(awake),
                 _ => None,
