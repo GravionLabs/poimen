@@ -155,12 +155,18 @@ test("panics: lines since the date in server.log, its rotated copy and host logs
         ),
         logFile("t1.log", "thread 'main' panicked at src/c.rs:2:2:\nboom\n"),
         logFile("t2.log", "thread 'main' panicked at old\n", "2027-01-09T00:00:00Z"),
+        // The line of the panic hook of the server and the PTY host carries its own time stamp.
+        logFile(
+          "t3.log",
+          "2027-01-09T00:00:00Z panic main panicked at src/d.rs:3: old\n" +
+            "2027-01-11T00:00:00Z panic main panicked at src/e.rs:4: new\n",
+        ),
       ],
     },
   });
   const panics = get(data, "no crashes");
   assert.equal(panics.state, "fail");
-  assert.match(panics.detail, /^3 lines with "panicked at" in 4 log files/);
+  assert.match(panics.detail, /^4 lines with "panicked at" in 5 log files/);
 });
 
 test("panics: unknown, not pass, when a log directory or old lines are missing", () => {

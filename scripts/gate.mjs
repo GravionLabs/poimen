@@ -116,8 +116,9 @@ function hardZeroLine({ openCritical }) {
 const STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) /;
 
 /**
- * The lines with `panicked at` that may be from `since` on. A panic message has no time stamp of its own: it was
- * written before the next stamped line, so it is left out only when that one is older than `since`.
+ * The lines with `panicked at` that may be from `since` on. The line of the panic hook starts with its time stamp. A
+ * panic message without one was written before the next stamped line, so it is left out only when that one is older
+ * than `since`.
  */
 export function countPanics(text, since) {
   const from = Date.parse(since);
@@ -147,9 +148,10 @@ function panicLine({ since, now, logs }) {
   // Only one rotated copy is kept, so what it starts with may not be where the window starts.
   if (rotated && !(first && Date.parse(first) <= Date.parse(since)))
     gaps.push(`server.log.1 starts after ${since}, older lines are gone`);
-  const notes = ["the server's stderr is not logged, so a panic of poimen-server may not show"];
-  if (now.getTime() - Date.parse(since) > HOST_LOG_DAYS * DAY)
-    notes.push(`host logs older than ${HOST_LOG_DAYS} days are removed`);
+  const removed =
+    now.getTime() - Date.parse(since) > HOST_LOG_DAYS * DAY
+      ? `; note: host logs older than ${HOST_LOG_DAYS} days are removed`
+      : "";
   const state = count > 0 ? "fail" : gaps.length ? "unknown" : "pass";
   return line(
     4,
@@ -157,7 +159,7 @@ function panicLine({ since, now, logs }) {
     state,
     `${count} lines with "panicked at" in ${logs.files.length} log files since ${since}` +
       (gaps.length ? `; ${gaps.join("; ")}` : "") +
-      `; note: ${notes.join("; ")}`,
+      removed,
   );
 }
 
