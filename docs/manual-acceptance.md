@@ -748,6 +748,13 @@ They do not depend on the package: run them once per release with `pnpm tauri de
   changed on Azure DevOps.
 - **Source:** #2554.
 
+### AZ-6 Work item link in a terminal
+
+- **Steps:** in a terminal of a space of the repository print the address of a work item of its project
+  (`echo <address>`) and Cmd/Ctrl+click it; do the same with a work item of another project.
+- **Expected:** the first click opens the task picker with the id preselected; the second opens the browser.
+- **Source:** #2554
+
 ## CLI archives (all platforms)
 
 ### C-1 Standalone archive

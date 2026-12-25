@@ -11,8 +11,8 @@ use poimen_core::leading_labels::{self, LeadingLabel};
 
 use crate::github_issues_mirror::PinaxMirrors;
 use crate::{
-    AzureClient, GithubClient, azure_pull_list, azure_work_items, github_aw_runs, github_branches,
-    github_issues, github_milestones, github_pulls, home_dir,
+    AzureClient, GithubClient, azure_pull_list, azure_pulls, azure_work_items, github_aw_runs,
+    github_branches, github_issues, github_milestones, github_pulls, home_dir,
 };
 
 /// The pinax mirror of the issues, or none when `github.issueMirror` is off (read on each call).
@@ -450,6 +450,17 @@ pub(crate) async fn github_milestone_title(
 pub(crate) async fn github_repo(dir: String) -> Option<github::Repo> {
     let dir = github_pulls::expand_home(&dir, home_dir().as_deref());
     tauri::async_runtime::spawn_blocking(move || github::repo_of(std::path::Path::new(&dir)))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// The Azure DevOps repository of the `origin` of `dir`, `None` for any other directory; reads the
+/// git configuration only, never starts `az`.
+#[tauri::command]
+pub(crate) async fn azure_repo(dir: String) -> Option<azure_pulls::AzureRepo> {
+    let dir = github_pulls::expand_home(&dir, home_dir().as_deref());
+    tauri::async_runtime::spawn_blocking(move || azure_pulls::repo_of(std::path::Path::new(&dir)))
         .await
         .ok()
         .flatten()

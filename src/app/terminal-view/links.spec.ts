@@ -4,10 +4,13 @@ import {
   detectedLinkHandler,
   holdsLinkModifier,
   isOpenableUrl,
+  isProject,
   isRepo,
   linkHandler,
   parseIssueLink,
+  parseWorkItemLink,
   taskLinkHandler,
+  taskNumberOf,
   trimTrailingPunctuation,
 } from "./links";
 
@@ -136,6 +139,85 @@ describe("isRepo", () => {
   });
 });
 
+describe("parseWorkItemLink", () => {
+  const base = "https://dev.azure.com/acme/FLEX%20Business/_workitems/edit/42";
+
+  it.each([base, `${base}/`, `${base}?a=1`, `${base}/?a=1`, `${base}#history`])("reads %s", (uri) =>
+    expect(parseWorkItemLink(uri)).toEqual({
+      organization: "acme",
+      project: "FLEX Business",
+      id: 42,
+    }),
+  );
+
+  it("decodes the organization", () => {
+    expect(parseWorkItemLink("https://dev.azure.com/a%2Eb/p/_workitems/edit/1")?.organization).toBe(
+      "a.b",
+    );
+  });
+
+  it.each([
+    "http://dev.azure.com/acme/web/_workitems/edit/42",
+    "https://evil.com/acme/web/_workitems/edit/42",
+    "https://dev.azure.com.evil.com/acme/web/_workitems/edit/42",
+    "https://acme.visualstudio.com/web/_workitems/edit/42",
+    "https://dev.azure.com/acme/_workitems/edit/42",
+    "https://dev.azure.com/acme/web/_workitems/edit/0",
+    "https://dev.azure.com/acme/web/_workitems/edit/x",
+    "https://dev.azure.com/acme/web/_workitems/edit/42x",
+    "https://dev.azure.com/acme/web/_workitems/edit/42/more",
+    "https://dev.azure.com/acme/web/_workitems/edit/",
+    "https://dev.azure.com/acme/bad%zz/_workitems/edit/42",
+    "https://dev.azure.com/acme/web/_git/web/pullrequest/42",
+  ])("rejects %s", (uri) => expect(parseWorkItemLink(uri)).toBeNull());
+});
+
+describe("isProject", () => {
+  const link = { organization: "Acme", project: "FLEX Business", id: 1 };
+  it("matches the origin regardless of case", () => {
+    expect(isProject(link, { organization: "acme", project: "flex business" })).toBe(true);
+  });
+  it("rejects another organization, another project and a missing origin", () => {
+    expect(isProject(link, { organization: "other", project: "FLEX Business" })).toBe(false);
+    expect(isProject(link, { organization: "acme", project: "other" })).toBe(false);
+    expect(isProject(link, null)).toBe(false);
+  });
+});
+
+describe("taskNumberOf", () => {
+  const issue = { owner: "o", repo: "r", number: 7 };
+  const item = { organization: "acme", project: "web", id: 42 };
+  /** An `invoke` that knows the origin of `/repo` for the one command `command`. */
+  const answering = (command: string, answer: unknown) => {
+    const calls = vi.fn();
+    const invoke = async <T>(name: string, args: Record<string, unknown>) => {
+      calls(name, args);
+      return (name === command ? answer : null) as T;
+    };
+    return { invoke, calls };
+  };
+
+  it("asks github_repo for an issue link", async () => {
+    const { invoke, calls } = answering("github_repo", { owner: "O", name: "R" });
+    expect(await taskNumberOf(issue, "/repo", invoke)).toBe(7);
+    expect(calls.mock.calls).toEqual([["github_repo", { dir: "/repo" }]]);
+  });
+
+  it("asks azure_repo for a work item link", async () => {
+    const repo = { organization: "Acme", project: "Web", name: "other-name" };
+    const { invoke, calls } = answering("azure_repo", repo);
+    expect(await taskNumberOf(item, "/repo", invoke)).toBe(42);
+    expect(calls.mock.calls).toEqual([["azure_repo", { dir: "/repo" }]]);
+  });
+
+  it("answers null for another project or repository and for no origin", async () => {
+    const foreign = { organization: "acme", project: "app", name: "web" };
+    expect(await taskNumberOf(item, "/repo", answering("azure_repo", foreign).invoke)).toBeNull();
+    expect(await taskNumberOf(item, "/repo", answering("azure_repo", null).invoke)).toBeNull();
+    expect(await taskNumberOf(issue, "/repo", answering("github_repo", null).invoke)).toBeNull();
+  });
+});
+
 describe("taskLinkHandler", () => {
   const issue = "https://github.com/GravionLabs/poimen/issues/193";
   const click = new Event("click") as MouseEvent;
@@ -179,6 +261,36 @@ describe("taskLinkHandler", () => {
     await flush();
     expect(start).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledWith(issue);
+  });
+
+  const item = "https://dev.azure.com/acme/web/_workitems/edit/42";
+
+  it("starts the task for a work item link and does not open the browser", async () => {
+    const open = vi.fn(async () => undefined);
+    const start = vi.fn(async () => true);
+    taskLinkHandler(open, start, () => true)(click, `${item}.`);
+    await flush();
+    expect(start).toHaveBeenCalledWith({ organization: "acme", project: "web", id: 42 });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["not started", async () => false],
+    ["a failed lookup", async () => Promise.reject(new Error("x"))],
+  ])("opens a work item link in the browser: %s", async (_case, start) => {
+    const open = vi.fn(async () => undefined);
+    taskLinkHandler(open, start, () => true)(click, item);
+    await flush();
+    expect(open).toHaveBeenCalledWith(item);
+  });
+
+  it("opens a work item link in the browser on a plain click", async () => {
+    const open = vi.fn(async () => undefined);
+    const start = vi.fn(async () => true);
+    taskLinkHandler(open, start, () => false)(click, item);
+    await flush();
+    expect(start).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith(item);
   });
 
   it("never involves the task for other links", async () => {
