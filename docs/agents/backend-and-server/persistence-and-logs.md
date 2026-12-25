@@ -17,5 +17,7 @@ Read before you touch `server.json`, its backup or the server and host logs.
 - Every runtime message of the server goes to `server.log` through `Shared::log`, not `eprintln!`, so that it also reaches the log file.
   Usage errors of the CLI stay on stderr.
 - A panic message can quote data (a string slice out of bounds quotes the string), so the panic line cuts it; do not add more of the panic (backtrace, payload of another type) to it.
+- Threads of a server outlive its `server.shutdown` (sweepers, the relay client, connections), and tests remove the directory right after it.
+  So a new writer below the state directory takes `sealed::writing` for the whole write, or it can bring a removed directory back (`create_dir_all`, then the test process exits: a directory left in `/tmp`, sometimes empty).
 - A host's log is removed when its terminal exits and kept when the host vanished.
 - `poimen-server report` never fails its caller (hooks run it); only a usage error exits non-zero.

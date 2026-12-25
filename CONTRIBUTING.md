@@ -41,7 +41,7 @@ Needs the Rust toolchain (`rustup`, the version comes from `rust-toolchain.toml`
 | Frontend format (oxfmt) | `pnpm format:check` |
 | Frontend tests | `pnpm test` |
 | Frontend build | `pnpm build` |
-| Rust tests | `cd src-tauri && cargo nextest run && cargo test --doc` (`cargo install cargo-nextest --locked`) |
+| Rust tests | `cd src-tauri && node ../scripts/gate.mjs test-dirs cargo nextest run && cargo test --doc` (`cargo install cargo-nextest --locked`) |
 | Lint | `cd src-tauri && cargo clippy --all-targets -- -D warnings` |
 
 The full list of verify commands, the ratchets and `pnpm check:changed` are in [AGENTS.md](AGENTS.md), "Verification".
@@ -152,6 +152,7 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
   A pre-release installs the CLI as `poimen-cli-rc` beside the "Poimen RC" app.
 - **Release flow:** release review of `release/next` -> release PR open at once -> manual test beside it with `pnpm tauri dev` on `release/next` ([`docs/manual-acceptance.md`](docs/manual-acceptance.md), #432; no pre-release is built for it, the test is no gate) -> bugs in the milestone while the release PR is open are fixed on `release/next`, otherwise they go to the next milestone -> human merge of the release PR (the stable release).
 - The installers also carry signed update packages and `latest.json` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `src-tauri/tauri.bundle.conf.json`); the status bar offers **Check for updates**, see [docs/updater.md](docs/updater.md).
+- **Test directories.** `pnpm gate test-dirs <command>` fails when a test run leaves directories behind ([docs/agents/tests/environment.md](docs/agents/tests/environment.md)).
 - **1.0 gate.** `pnpm gate --since <date>` prints the state of the release gate of [ADR 0043](docs/adr/0043-poimen-1-0-scope-and-release-gate-from-own-use.md), one line per item: `pass`, `fail` or `unknown`.
   `<date>` is the start of the stability window to check.
   It only reads (issues and CI runs with `gh`, the logs of poimen on this machine), so run it on the machine of the own use; `--help` states the number of read calls.

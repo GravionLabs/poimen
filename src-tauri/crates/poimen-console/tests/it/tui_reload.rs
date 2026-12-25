@@ -27,7 +27,7 @@ struct Fixture {
 }
 
 fn fixture(name: &str, config: &str) -> Fixture {
-    let guard = ServerDir::new_in(Path::new("/tmp"), &format!("pr-{name}-"));
+    let guard = ServerDir::new(&format!("pr-{name}-"));
     std::fs::create_dir_all(guard.join("work")).unwrap();
     let dir = guard.canonicalize().unwrap();
     let home = dir.join("home");

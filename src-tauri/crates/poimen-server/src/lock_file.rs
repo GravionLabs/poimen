@@ -73,6 +73,7 @@ pub(crate) fn acquire(socket: &Path, state_file: &Path) -> Result<Held, StartErr
     };
     crate::store::create_private_dir(state_dir)?;
     if socket_dir.is_some_and(|s| same_dir(s, state_dir)) {
+        crate::sealed::unseal(state_file);
         return Ok(Held { _files: held });
     }
     let mut file = open_file(&state_dir.join(NAME))?;
@@ -86,6 +87,8 @@ pub(crate) fn acquire(socket: &Path, state_file: &Path) -> Result<Held, StartErr
     let _ = file.set_len(0);
     let _ = file.write_all(socket.as_os_str().as_encoded_bytes());
     held.push(file);
+    // The holder of the lock writes there again, also after an earlier server of this process.
+    crate::sealed::unseal(state_file);
     Ok(Held { _files: held })
 }
 

@@ -33,7 +33,7 @@ struct Fixture {
 /// A server with a space `work` (no terminals) and a home with `config` as user config.
 fn fixture(name: &str, config: &str) -> Fixture {
     // Short: a socket path is limited to about 100 bytes.
-    let guard = ServerDir::new_in(Path::new("/tmp"), &format!("pl-{name}-"));
+    let guard = ServerDir::new(&format!("pl-{name}-"));
     std::fs::create_dir_all(guard.join("work")).unwrap();
     let dir = guard.canonicalize().unwrap();
     let home = dir.join("home");

@@ -1,7 +1,8 @@
-// `pnpm gate --since <date>` prints the state of the 1.0 release gate of ADR 0043 ("What must be true to release 1.0"),
-// one line per item. It only reads: GitHub with `gh api` GET requests, and the logs of poimen on this machine. It
+// Two commands: `pnpm gate test-dirs <command>` runs tests and fails when they leave directories behind
+// (docs/agents/tests/environment.md), and `pnpm gate --since <date>` prints the state of the 1.0 release gate of ADR 0043 ("What must be true to release 1.0"),
+// one line per item. That report only reads: GitHub with `gh api` GET requests, and the logs of poimen on this machine. It
 // changes no label, issue, run or file. Items it cannot measure are printed as unknown with the place to look.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -22,8 +23,12 @@ const HOST_LOG_DAYS = 7;
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 
 export const HELP = `usage: pnpm gate --since <YYYY-MM-DD | YYYY-MM-DDTHH:MM:SSZ>
+       pnpm gate test-dirs <command> [argument...]
 
-Prints one line per item of the 1.0 release gate (ADR 0043) with pass, fail or unknown.
+test-dirs runs the command with a temp directory of its own and then fails, naming them, when
+directories are left in it.
+
+--since prints one line per item of the 1.0 release gate (ADR 0043) with pass, fail or unknown.
 --since is the start of the stability window to check: bugs created and panics logged from then on count.
 
 It only reads: at most ${MAX_READ_CALLS} read calls per run (\`gh api\` GET requests to ${REPO}: 2 issue
@@ -387,7 +392,79 @@ export function collect(since, get) {
   };
 }
 
+const BASE_NAME = /^pgate-(\d+)-/;
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
+
+/** Removes the base directories of earlier runs that were killed before they could. */
+function removeStaleBases(root) {
+  for (const name of fs.readdirSync(root)) {
+    const pid = BASE_NAME.exec(name)?.[1];
+    if (!pid || isAlive(Number(pid))) continue;
+    try {
+      // Not another user's: that fails, or is not ours to try.
+      const dir = path.join(root, name);
+      if (process.getuid && fs.lstatSync(dir).uid !== process.getuid()) continue;
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Another run removed it, or it cannot be removed: it does not count for this run.
+    }
+  }
+}
+
+/**
+ * Runs `command` with a temp directory of its own (`TMPDIR`, and `POIMEN_TEST_TMP` for the test
+ * directories that are not below `TMPDIR`), so directories of other runs never count. Returns the
+ * exit status and the directories the run left there; the base directory is removed afterwards.
+ * The base is in `/tmp` on Unix, because a socket path has a limit of about 100 bytes.
+ */
+export function runTestDirs(
+  [command, ...args],
+  { root = process.platform === "win32" ? os.tmpdir() : "/tmp", stdio = "inherit" } = {},
+) {
+  removeStaleBases(root);
+  const base = fs.mkdtempSync(path.join(root, `pgate-${process.pid}-`));
+  try {
+    const run = spawnSync(command, args, {
+      stdio,
+      env: { ...process.env, TMPDIR: base, TEMP: base, TMP: base, POIMEN_TEST_TMP: base },
+    });
+    const left = fs
+      .readdirSync(base, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    return { status: run.status ?? 1, error: run.error?.message, left };
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+}
+
+function testDirs(command) {
+  if (command.length === 0) {
+    console.error(HELP);
+    return 2;
+  }
+  const { status, error, left } = runTestDirs(command);
+  if (error) console.error(`could not run ${command[0]}: ${error}`);
+  if (left.length === 0) return status;
+  console.error(`test-dirs: the run left ${left.length} directories behind:`);
+  for (const name of left) console.error(`  ${name}`);
+  return status || 1;
+}
+
 function main(argv) {
+  if (argv[0] === "test-dirs") {
+    // Only a `--` before the command is pnpm's; later ones belong to the command.
+    return testDirs(argv.slice(argv[1] === "--" ? 2 : 1));
+  }
   // pnpm passes a `--` before the arguments on.
   const args = argv.filter((a) => a !== "--");
   if (args.includes("--help") || args.includes("-h")) {

@@ -437,6 +437,7 @@ impl Drop for SessionGuard {
 
 /// Writes `path` whole or not at all: a 0600 temp file in the 0700 directory, then a rename.
 fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
+    let _writing = crate::sealed::writing(path)?;
     if let Some(dir) = path.parent() {
         create_private_dir(dir)?;
     }

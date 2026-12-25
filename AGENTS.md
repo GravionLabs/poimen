@@ -65,7 +65,7 @@ These hold for every change:
 
 ```sh
 pnpm check && pnpm lint && pnpm format:check && pnpm test && pnpm build
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo test --doc
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && node ../scripts/gate.mjs test-dirs cargo nextest run && cargo test --doc
 pnpm ratchets
 ```
 

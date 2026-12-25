@@ -93,10 +93,12 @@ impl Shared {
         if *workers != before {
             let file = self.workers_file();
             let tmp = file.with_extension("json.tmp");
-            let written = serde_json::to_vec(workers)
-                .map_err(std::io::Error::from)
-                .and_then(|b| std::fs::write(&tmp, b))
-                .and_then(|()| std::fs::rename(&tmp, &file));
+            let written = crate::sealed::writing(&file).and_then(|_writing| {
+                serde_json::to_vec(workers)
+                    .map_err(std::io::Error::from)
+                    .and_then(|b| std::fs::write(&tmp, b))
+                    .and_then(|()| std::fs::rename(&tmp, &file))
+            });
             if let Err(e) = written {
                 self.log("worktree-rule", &format!("workers not written: {e}"));
             }
