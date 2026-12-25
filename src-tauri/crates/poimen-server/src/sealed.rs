@@ -136,7 +136,11 @@ mod tests {
         assert!(!samples.exists());
 
         // The next server of the directory writes again.
-        let next = ServerDir::bind_after_restart(&config);
+        // Another socket: on Windows the old server's pipe stays as long as this process runs.
+        let next = ServerDir::bind_after_restart(&Config {
+            socket: dir.join("run2").join("server.sock"),
+            ..config
+        });
         let next_shared = Arc::clone(&next.shared);
         dir.serve(next);
         next_shared.log("server", "written again");
