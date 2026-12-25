@@ -7,6 +7,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
+use poimen_core::sandbox_roots::{self, Roots};
+
 struct Dirs {
     sealed: Vec<PathBuf>,
     /// The paths that are written right now.
@@ -45,6 +47,17 @@ pub(crate) fn writing(path: &Path) -> io::Result<Writing> {
     }
     dirs.writing.push(path.to_path_buf());
     Ok(Writing(path.to_path_buf()))
+}
+
+/// [`sandbox_roots::record`] in the settings directory `dir`, which is below the state directory.
+pub(crate) fn record_roots(
+    dir: &Path,
+    worktree: &Path,
+    roots: Roots,
+    absent: Vec<PathBuf>,
+) -> io::Result<()> {
+    let _writing = writing(dir)?;
+    sandbox_roots::record(dir, worktree, roots, absent)
 }
 
 /// Refuses every write in the directory of `state_file` from now on and waits for those under way.
@@ -129,6 +142,21 @@ mod tests {
         next_shared.log("server", "written again");
         let after = std::fs::read_to_string(&log).unwrap();
         assert!(after.contains("server written again"), "{after}");
+    }
+
+    // A start in a sandbox can end after the shutdown: its git commands take long.
+    #[test]
+    fn no_sandbox_record_is_written_after_the_shutdown() {
+        let dir = ServerDir::new("poimen-sealed-roots-");
+        let state = dir.join("state").join("server.json");
+        let settings = state.with_file_name("sandbox");
+        let record = || record_roots(&settings, &dir.join("wt"), Roots::default(), Vec::new());
+        seal(&state);
+        assert!(record().is_err());
+        assert!(!state.parent().unwrap().exists());
+        unseal(&state);
+        record().unwrap();
+        assert!(settings.is_dir());
     }
 
     #[test]

@@ -17,12 +17,13 @@ impl TestDir {
     }
 
     /// A directory for a socket: in `/tmp` on Unix and with a short name, because a socket path has a
-    /// limit of about 100 bytes (`sun_path`) and `TMPDIR` may be long.
+    /// limit of about 100 bytes (`sun_path`) and `TMPDIR` may be long. `pnpm gate test-dirs` names a
+    /// short base of its own.
     pub(crate) fn for_socket(name: &str) -> Self {
-        let base = if cfg!(unix) {
-            PathBuf::from("/tmp")
-        } else {
-            std::env::temp_dir()
+        let base = match std::env::var_os("POIMEN_TEST_TMP") {
+            Some(base) => base.into(),
+            None if cfg!(unix) => PathBuf::from("/tmp"),
+            None => std::env::temp_dir(),
         };
         Self::new_in(&base, &format!("pb-{name:.20}-"))
     }

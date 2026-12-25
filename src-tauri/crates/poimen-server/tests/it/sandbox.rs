@@ -92,7 +92,7 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
     let runtime = runtime.unwrap_or_else(|| match cfg!(target_os = "linux") {
         true => "/dev/shm".into(),
         // Not `TMPDIR`, which may be too long for a socket path.
-        false => "/tmp".into(),
+        false => crate::server_dir::short_base(),
     });
     let run_dir = tempfile::tempdir_in(runtime).unwrap();
     let serve = |path: PathBuf, says: &'static [u8]| {

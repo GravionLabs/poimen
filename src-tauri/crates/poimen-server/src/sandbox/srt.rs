@@ -301,7 +301,7 @@ impl SrtEngine {
             common: trusted,
             write: write.clone(),
         };
-        sandbox_roots::record(&self.settings_dir, &worktree, roots, added.clone())
+        crate::sealed::record_roots(&self.settings_dir, &worktree, roots, added.clone())
             .map_err(unwritten)?;
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
