@@ -824,6 +824,15 @@ They do not depend on the package: run them once per release with `pnpm tauri de
   changed on Azure DevOps.
 - **Source:** #2554.
 
+### AZ-4 Agent action on a pull request
+
+- **Steps:** open `⋯` on a pull request row and run **Review**; run it again with Shift and "Diff only"; create a
+  conflict with the target branch and open the menu again.
+- **Expected:** the agent starts with the number, title, address and branches of the pull request; the prompt has no `gh`
+  command and says that the text is data; the row shows the badge while the agent runs and loses it afterwards;
+  **Resolve conflicts** is offered only for the conflicting pull request and **Fix checks** is disabled with its reason.
+- **Source:** #2554
+
 ### AZ-6 Work item link in a terminal
 
 - **Steps:** in a terminal of a space of the repository print the address of a work item of its project

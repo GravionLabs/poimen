@@ -190,6 +190,12 @@ describe("gh-aw workflows in the agent action menu", () => {
     });
   });
 
+  it("neither lists nor reads workflows for an Azure DevOps pull request", async () => {
+    const { entries } = await openMenu([target({ kind: "pr", azure: true })]);
+    expect(entries()).toEqual([]);
+    expect(tauri.calls("scripts_list")).toEqual([]);
+  });
+
   it("does not start a refused workflow", async () => {
     const { entries } = await openMenu([target({})]);
     entries()

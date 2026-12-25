@@ -124,6 +124,45 @@ fn the_agent_report_is_optional_and_round_trips() {
 }
 
 #[test]
+fn the_verify_is_optional_and_round_trips() {
+    use poimen_protocol::verify::{Verify, VerifyStatus};
+    let shape = serde_json::json!({
+        "id":"t2","space_id":"s1","name":"n","cwd":"/","cols":80,"rows":24,"status":"running"
+    });
+    let t: Terminal = serde_json::from_value(shape).unwrap();
+    assert_eq!(t.verify, None);
+    assert!(!serde_json::to_string(&t).unwrap().contains("verify"));
+    let short = serde_json::json!(
+        {"status":"running","command":"make","started_at":5,"timeout_ms":9}
+    );
+    let verify: Verify = serde_json::from_value(short.clone()).unwrap();
+    assert!(verify.pending() && !verify.send_back && !verify.on_demand);
+    assert_eq!(serde_json::to_value(&verify).unwrap(), short);
+    let full = serde_json::json!({
+        "status":"timed_out","command":"make","exit_code":1,"tail":["x"],"terminal":"t3",
+        "started_at":5,"ended_at":8,"timeout_ms":9,"dispatch":"d1","send_back":true,
+        "returns":2,"on_demand":true
+    });
+    let verify: Verify = serde_json::from_value(full.clone()).unwrap();
+    assert!(!verify.pending());
+    assert_eq!(serde_json::to_value(&verify).unwrap(), full);
+    let returned = Verify {
+        status: VerifyStatus::Returned,
+        ..verify.clone()
+    };
+    assert!(returned.pending());
+    let event = Event::TerminalVerifyChanged {
+        terminal_id: "t2".into(),
+        verify,
+    };
+    let wire = serde_json::to_value(&event).unwrap();
+    assert_eq!(wire["event"], "terminal.verify_changed");
+    assert_eq!(wire["data"]["terminal_id"], "t2");
+    assert_eq!(wire["data"]["verify"], full);
+    assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), event);
+}
+
+#[test]
 fn the_dispatch_shapes_parse_and_are_optional() {
     use poimen_protocol::report::{DispatchResult, TerminalDispatch, TerminalReportDone};
     let p: TerminalDispatch = serde_json::from_str(r#"{"terminal_id":"t1"}"#).unwrap();
