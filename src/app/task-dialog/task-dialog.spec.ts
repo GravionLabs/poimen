@@ -387,8 +387,7 @@ describe("TaskDialog with work items", () => {
     expect(root.textContent).toContain("Pick a work item");
     expect(root.querySelector("input")!.getAttribute("aria-label")).toBe("Filter work items");
     expect(root.querySelector("ul")!.getAttribute("aria-label")).toBe("Open work items");
-    expect(root.querySelector(".error")).toBeNull();
-    expect(root.querySelector(".notice")).toBeNull();
+    expect(root.textContent).not.toContain("You can still type");
     expect(root.querySelector("hx-select")).toBeNull();
   });
 

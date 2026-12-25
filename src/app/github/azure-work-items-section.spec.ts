@@ -155,6 +155,7 @@ describe("Azure DevOps work items", () => {
       {
         project: "acme/Empty",
         repos: [],
+        itemUrl: "",
         status: "ok",
         items: [],
         truncated: false,
@@ -162,6 +163,7 @@ describe("Azure DevOps work items", () => {
       {
         project: "acme/Ops",
         repos: [],
+        itemUrl: "",
         status: "no-iteration",
         team: "Ops Team",
       },
@@ -199,6 +201,7 @@ describe("Azure DevOps work items", () => {
     const failed = (project: string): ProjectItems => ({
       project,
       repos: [],
+      itemUrl: "",
       status: "error",
       error: { kind: "not-logged-in" },
       message: "Run: az login",
