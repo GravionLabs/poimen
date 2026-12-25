@@ -100,11 +100,13 @@ describe("NotificationsPage", () => {
     fixture.detectChanges();
     expect(system(host).disabled).toBe(true);
     answer(true);
-    await settle();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(system(host).disabled).toBe(false);
+    });
     expect(tauri.calls("system_notify")).toEqual([
       { title: "poimen", body: "This is a test notification." },
     ]);
-    expect(system(host).disabled).toBe(false);
     expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe("Sent.");
   });
 
