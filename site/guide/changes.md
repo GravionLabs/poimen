@@ -62,6 +62,10 @@ An agent can write a review guide about its change: the order in which to read i
 - **Guide** shows the summary, who made the guide and the numbered steps, each with its text and its references (`file`, `file:12` or `file:12-40`). Texts are shown as written: no Markdown, no HTML, no links.
 - Click a reference to open the diff of its file; click a step to open its first one. A reference marked *not changed* points to a file that is not in the change list of the scope.
 - **Not in the guide** lists the changed files that no reference names, so none goes unread.
+- **Mark viewed** on a step marks it as read; the button then reads **Viewed**, and pressing it again removes the mark. The head of the list counts them, for example *2 of 5 viewed*.
+- The marks are kept per worktree directory on this computer, also after you close the tab or quit the app.
+- A mark is dropped when poimen next reads the guide and a file of its step was edited, created or deleted. A file over 1 MiB counts as edited when its size changes.
+- A rewritten guide keeps the mark of a step with the same title and the same files; the mark of a step that is gone is removed. Without a guide file all marks of the directory are removed; an invalid file removes none.
 
 ## Review threads of the pull request
 

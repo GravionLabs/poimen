@@ -1,16 +1,35 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
-import { HxList, HxListItem, HxListRow } from "@gravionlabs/helix-ui";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  inject,
+} from "@angular/core";
+import {
+  HxButton,
+  HxList,
+  HxListItem,
+  HxListRow,
+  HxListRowAction,
+} from "@gravionlabs/helix-ui";
 import { splitPath } from "./change-sections";
 import { statusLetter, type ChangedFile } from "./changes";
-import { refLocation, unnamedFiles, type GuideFile, type GuideStep } from "./guide";
+import {
+  Guide,
+  refLocation,
+  unnamedFiles,
+  type GuideFile,
+  type GuideStep,
+} from "./guide";
 
 /**
  * The review guide in place of the file list: summary, source, the steps with their references and
- * the changed files no reference names. Every text of the guide is shown as written.
+ * the changed files no reference names. A step can be marked as viewed (`Guide`). Every text of the guide is shown as written.
  */
 @Component({
   selector: "app-guide-panel",
-  imports: [HxList, HxListRow, HxListItem],
+  imports: [HxButton, HxList, HxListRow, HxListRowAction, HxListItem],
   templateUrl: "./guide-panel.html",
   styles: `
     :host {
@@ -21,6 +40,7 @@ import { refLocation, unnamedFiles, type GuideFile, type GuideStep } from "./gui
     }
     .intro,
     .text,
+    .count,
     .heading {
       margin: 0;
       padding: var(--h-space-1) var(--h-space-2);
@@ -34,6 +54,7 @@ import { refLocation, unnamedFiles, type GuideFile, type GuideStep } from "./gui
       margin: 0;
     }
     .source,
+    .count,
     .remark {
       color: var(--h-text-muted-color);
     }
@@ -49,6 +70,15 @@ import { refLocation, unnamedFiles, type GuideFile, type GuideStep } from "./gui
     .step .row {
       flex: none;
     }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: var(--h-space-1);
+    }
+    .step .head .row {
+      flex: 1;
+      min-width: 0;
+    }
     /* Titles and paths wrap, so a line number is never cut off. */
     .wrap {
       white-space: normal;
@@ -62,6 +92,8 @@ import { refLocation, unnamedFiles, type GuideFile, type GuideStep } from "./gui
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GuidePanel {
+  protected readonly store = inject(Guide);
+
   // Decorator inputs: the specs run without Angular's compiler transform.
   @Input({ required: true }) guide!: GuideFile;
   /** Every changed file of the scope, whatever the class filter. */
@@ -84,6 +116,10 @@ export class GuidePanel {
     return unnamedFiles(this.files, this.guide);
   }
 
+  protected viewedCount(): number {
+    return this.guide.steps.filter((step) => this.store.isViewed(step)).length;
+  }
+
   protected changed(file: string): boolean {
     return this.files.some((f) => f.path === file);
   }
@@ -93,7 +129,9 @@ export class GuidePanel {
   }
 
   protected openStep(step: number): void {
-    const ref = this.guide.steps[step].refs.findIndex((r) => this.changed(r.file));
+    const ref = this.guide.steps[step].refs.findIndex((r) =>
+      this.changed(r.file),
+    );
     if (ref >= 0) this.openRef(step, ref);
   }
 
