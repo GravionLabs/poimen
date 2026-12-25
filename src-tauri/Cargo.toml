@@ -3,7 +3,7 @@ name = "poimen-app"
 version.workspace = true
 description = "Desktop GUI to coordinate AI coding agent sessions"
 authors = ["Jerome Kaufmann"]
-license = "MIT"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/GravionLabs/poimen"
 # `agent-scripts` needs it; the other crates keep the workspace's version.
 rust-version = "1.100"
@@ -23,7 +23,7 @@ default-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crate
 version = "0.87.0"
 edition = "2024"
 rust-version = "1.98"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/GravionLabs/poimen"
 
 [lib]

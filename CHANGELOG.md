@@ -5,10 +5,418 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.87.0] — 2026-12-24
+
+### Features
+- **github**: Tell the user when the pull request of a space conflicts (#2514)
+
+
+### Refactoring
+- **test**: Smaller Rust builds, one test binary per crate, nextest and isolated test processes (#2503) (#2511)
+
+
+## [0.86.1] — 2026-12-24
+
+### Bug Fixes
+- **release**: The nfpm download is tested in the Linux jobs only (#2499) (#2500)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.86.1 [skip ci]
+
+
+## [0.86.0] — 2026-12-24
+
+### Bug Fixes
+- **client**: Parallel requests to a machine do not share the ssh connection (#2480) (#2485)
+- **demo**: Answer the pull request list and the issue detail (#2488)
+- **settings**: Read a config.json with comments everywhere (#2489)
+- **github**: Scope buttons and detail pane in a small window (#2490)
+- **settings**: Keep the settings page usable in a small window (#2491)
+
+
+### Documentation
+- **guide**: Describe the features the guide does not name yet (#2481) (#2486)
+- **site**: Name the further features on the home page and in the README (#2482) (#2484)
+- Update CHANGELOG.md for v0.86.0 [skip ci]
+
+
+### Features
+- **sandbox**: Clear limits for sandboxed agents, and safer typed commands and dialogs (#2494) (#2495)
+
+
+### Performance
+- **limits**: The Copilot quota poll reuses the gh token (#2487)
+
+
+## [0.85.0] — 2026-12-23
+
+### Bug Fixes
+- **server**: Mouse movement types text into the shell of a resumed terminal (#2473) (#2474)
+- **deps**: Update pinax to v0.19.0 (#2475) (#2476)
+
+
+### Documentation
+- **adr**: Opening an item from partition is built before the freeze (#2426) (#2471)
+- Update CHANGELOG.md for v0.85.0 [skip ci]
+
+
+### Features
+- **task**: An item opens from a link, after a question (#2468) (#2477)
+- **app**: Poimen:// links open the item in the app (#2469) (#2478)
+- **cli**: Poimen open shows an item in the app (#2470) (#2479)
+
+
+## [0.84.0] — 2026-12-22
+
+### Bug Fixes
+- **terminal**: A lost WebGL context can leave a terminal blank (#2420) (#2450)
+- **notifications**: Done and blocked can be reported twice (#2419) (#2451)
+- **tabs**: The GitHub tab is always named "Pull requests" (#2424) (#2453)
+- **sidebar**: The list jumps back to the active row while agents work (#2418) (#2452)
+- **github**: Issue titles vanish in a narrow window (#2423) (#2458)
+- **server**: A slow terminal start blocks all terminals (#2412) (#2460)
+- **test**: The command palette spec fails on macOS (#2449) (#2462)
+
+
+### Documentation
+- **site**: Correct the comparison with other tools (#2430) (#2457)
+- Update CHANGELOG.md for v0.84.0 [skip ci]
+
+
+### Features
+- **board**: Answer an agent's question on its card (#2425) (#2461)
+- **sidebar**: Show at most three ports on the space card and the rest behind "+N" (#2433) (#2463)
+- **runs**: Runners are configured, deliver-loop is not built in (#2431) (#2465)
+
+
+### Refactoring
+- **sidebar**: The step of an agent comes from the token step (#2428) (#2459)
+- **settings**: The default labels name no GravionLabs levels (#2429) (#2464)
+
+
+## [0.83.0] — 2026-12-22
+
+### Bug Fixes
+- **prompt-bar**: Typed text is lost on a tab switch (#2413) (#2436)
+- **worktree**: "Clean up merged tasks" can delete untracked files (#2409) (#2435)
+- **server**: A one-column terminal hangs or aborts the server (#2408) (#2437)
+- **store**: One unreadable entry drops the whole server.json (#2410) (#2439)
+- **github**: An unsaved issue edit is dropped without asking (#2415) (#2438)
+- **settings**: Saving replaces a symlinked config.json (#2421) (#2440)
+- **github**: The "Closed" filter can show open issues (#2416) (#2442)
+- **scripts**: Quitting does not ask about edited scripts (#2422) (#2445)
+- **changes**: The comment box is emptied when the agent edits the file (#2414) (#2443)
+- **spaces**: Slow git holds back every snapshot refresh (#2417) (#2444)
+- **server**: A slow git stalls input in every terminal (#2411) (#2446)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.83.0 [skip ci]
+
+
+### Features
+- **shell**: A button with the app icon at the bottom left opens the command palette (#2384) (#2406)
+
+
+### Performance
+- **github**: Closed issues take their pull requests from the pinax mirror (#2404) (#2434)
+
+
+### Refactoring
+- **runs**: Remove the fallback to the deliver loop's status.json (#2427) (#2447)
+
+
+## [0.82.0] — 2026-12-21
+
+### Documentation
+- Update CHANGELOG.md for v0.82.0 [skip ci]
+
+
+### Features
+- **github**: A setting turns the pinax issue mirror on or off (default on) (#2397) (#2401)
+- **server**: Write the resource samples to a documented samples file (#2398) (#2402)
+
+
+## [0.81.0] — 2026-12-21
+
+### Documentation
+- Update CHANGELOG.md for v0.81.0 [skip ci]
+
+
+### Features
+- **machines**: Keep this machine awake while a connected machine works (#2399)
+
+
+## [0.80.0] — 2026-12-20
+
+### Documentation
+- **guide**: Check the guide and screenshots against the phone app Feature (#2174) (#2390)
+- Update CHANGELOG.md for v0.80.0 [skip ci]
+
+
+### Features
+- **phone**: Local notifications when an agent waits or is done (#2000) (#2375)
+- **github**: The GitHub view shows the age of the issues and refreshes them on request (#2385) (#2392)
+
+
+### Performance
+- **github**: Github_issues::load reads issues from the pinax mirror (#2383) (#2391)
+
+
+## [0.79.0] — 2026-12-20
+
+### Bug Fixes
+- **release**: A new release is public as Latest without assets until it is re-drafted (#2301) (#2358)
+- **settings**: An unsaved entry in a settings editor is lost when you leave it (#2323) (#2359)
+- **spaces**: Match a space by its own directory, not by where its terminals run (#2369) (#2370)
+- **phone**: A machine is reported connected before its last-seen time is set (#2364) (#2365)
+- **phone**: A temporary Android Keystore error makes the app ask to pair again (#2363) (#2366)
+- **server**: Schedule test reads the runner's at-start.json before the runner has written it (#2362) (#2368)
+- **worktrees**: Remove the worktree of a squash-merged worker branch (#2256) (#2372)
+
+
+### Documentation
+- **site**: Correct signing, phone, AUR and other stale statements (#2281) (#2371)
+- Update CHANGELOG.md for v0.79.0 [skip ci]
+
+
+### Features
+- **deliver**: Start an agent with a prompt of your own from the deliver dialog (#2107) (#2377)
+- **server**: Sandbox settings name secrets and the proxy terminates TLS for their hosts only (#2373) (#2378)
+- **server**: 1Password secrets for sandboxed agents through srt credential injection (#2179) (#2380)
+- **server**: Resolve sandbox secrets with op.exe through WSL interop (#2374) (#2381)
+
+
+## [0.78.1] — 2026-12-19
+
+### Bug Fixes
+- **tabs**: The tab of a pane that another client closed stays open with "Stream closed" (#2315) (#2355)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.78.1 [skip ci]
+
+
+## [0.78.0] — 2026-12-19
+
+### Bug Fixes
+- **e2e**: Pnpm e2e and pnpm screenshots fail on macOS because Cmd chords are left to the native menu (#2311) (#2335)
+- **changes**: Discard during a rebase drops the user's change from the branch (#2293) (#2338)
+- **github**: Closing the marked issues in bulk asks for no confirmation (#2314) (#2340)
+- **app**: Drafts in a tab are lost when you switch to another tab (#2298) (#2329)
+- **mcp**: A waiting tool call blocks every other request and cannot be cancelled (#2303) (#2343)
+- **menu**: A Cmd shortcut for Toggle Project Files, Changes or Checks does nothing on macOS (#2312) (#2333)
+- **ci**: The release PR's merged tree is never built before the merge (#2302) (#2336)
+- **layout**: Below about 1000 px the window overflows, the project panel is cut off and status bar texts overlap (#2309) (#2341)
+- **github**: Escape in the GitHub tab discards the edits of an issue (#2313) (#2347)
+- **changes**: The Changes base is origin/release/next even when the pull request targets main (#2317) (#2346)
+- **onboarding**: The Tools step says "missing" for a tool that is installed but not signed in (#2310) (#2330)
+- **release**: Release.yml has no timeouts, a hung job blocks later releases and leaves a tag without a release (#2300) (#2337)
+- **terminal**: On Windows and Linux app shortcuts do nothing while a terminal has the focus (#2306) (#2349)
+- **app**: The webview runs without a content security policy and markdown loads remote images (#2305) (#2344)
+- **server**: A second server on another socket path takes over the hosts and the first drops its terminals (#2295) (#2348)
+- **app**: The webview runs without a content security policy and markdown loads remote images (#2305) (#2352)
+- **mcp**: Wait_any and wait_agent on a terminal without an agent status return gone at once (#2304) (#2350)
+- **tabs**: Alt+Arrow moves the pane focus in a split tab instead of the cursor by word (#2307) (#2353)
+- **server**: Lock order cycle between awake, inner and subscribers can deadlock the server (#2297) (#2354)
+- **commit-message**: Generate commit message fails on Windows with a harness installed through npm (#2318) (#2351)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.78.0 [skip ci]
+
+
+### Features
+- **sandbox**: Sandbox checks carry their fix command as a separate field (#2276) (#2339)
+- **sandbox**: Sandbox > Setup as numbered steps with copyable fix commands (#2324) (#2345)
+
+
+## [0.77.0] — 2026-12-19
+
+### Bug Fixes
+- Close a remote space from "Close space" (#2277) (#2278)
+- **release**: Carry the released version to release/next (#2287)
+- **release**: Carry version 0.76.1 to release/next (#2289) (#2290)
+- **pty-host**: Closing a terminal on macOS leaves older processes of its tree running (#2294) (#2325)
+- **site**: The .deb download button links the CLI package instead of the app (#2299) (#2328)
+- **sidebar**: The Spaces head and the filter scroll away with the list (#2308) (#2331)
+- **server**: Terminal.list runs ps and lsof under the state lock without a timeout (#2296) (#2332)
+- **terminal**: A pane whose process exits takes the focus from the pane you type in (#2316) (#2334)
+
+
+### Documentation
+- **guide**: Sandboxed agents on Windows through WSL (#2178) (#2271)
+- Update CHANGELOG.md for v0.77.0 [skip ci]
+
+
+### Features
+- **console**: Poimen doctor checks the WSL sandbox setup (#2177) (#2265)
+- **server**: Sandbox profiles hide Windows from agents in WSL (#2176) (#2266)
+- **phone**: Phone app shell that pairs and connects through the relay (#1997) (#2272)
+- **phone**: Spaces and agents of each paired machine (#1998) (#2274)
+- **phone**: Answer a waiting agent and prompt an idle one (#1999) (#2291)
+- **phone**: Device key in the Android Keystore and the iOS Keychain (#2267) (#2319)
+
+
+### Performance
+- **server**: The GitHub trigger poller revalidates its reads with ETags (#2288) (#2292)
+
+
+### Refactoring
+- **settings**: Sandbox state only on Sandbox > Setup, not on the Machines page (#2275) (#2327)
+
+
+### Security
+- **phone**: Build the phone app for Android and iOS in CI (#2264) (#2326)
+
+
+## [0.76.2] — 2026-12-19
+
+### Documentation
+- **site**: Home hero in the amber of the icon on the brand backdrop (#2285)
+- Update CHANGELOG.md for v0.76.2 [skip ci]
+
+
+## [0.76.1] — 2026-12-19
+
+### Bug Fixes
+- License poimen under MIT OR Apache-2.0 (#2282)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.76.1 [skip ci]
+
+
+## [0.76.0] — 2026-12-19
+
+### Documentation
+- Update CHANGELOG.md for v0.76.0 [skip ci]
+
+
+### Features
+- **server**: Pair a phone through the relay: machine id in the offer and pairing streams (#2268) (#2269)
+
+
+## [0.75.0] — 2026-12-18
+
+### Documentation
+- Guide to self-host the relay and pair a phone (#2002) (#2262)
+- Update CHANGELOG.md for v0.75.0 [skip ci]
+
+
+### Features
+- **settings**: A Sandbox settings group with Setup, Profiles and Hosts (#2257) (#2261)
+
+
+## [0.74.2] — 2026-12-18
+
+### Bug Fixes
+- **sandbox**: Poimen session run and the console ignore the sandbox profile; settings fixture missing (#2246) (#2248)
+- **sandbox**: One validator for the user's sandbox hosts (#2165) (#2249)
+- **updater**: Install the current update instead of the one found by an old check (#2252) (#2254)
+- **updater**: Take the install outcome from the command result (#2258) (#2259)
+
+
+### Documentation
+- **site**: A guide page for the TUI with the console video (#2244) (#2245)
+- **guide**: Check the guide and screenshots against the agent sandbox Feature (#2173) (#2255)
+- Update CHANGELOG.md for v0.74.2 [skip ci]
+
+
+## [0.74.1] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v0.74.1 [skip ci]
+
+
+## [0.74.0] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v0.74.0 [skip ci]
+
+
+### Features
+- **settings**: Low CPU share switch on the settings page and in the guide (#2230) (#2237)
+- **server**: Terminals at a lower priority on macOS and Windows (#2229) (#2240)
+- **settings**: Sandbox profile in settings, task modes and agent scripts (#2164) (#2242)
+- **runs**: Denied hosts of a sandboxed agent as run events (#2165) (#2238)
+
+
+## [0.73.0] — 2026-12-18
+
+### Documentation
+- **site**: Show the app tour video large below the home hero (#2231) (#2233)
+- **guide**: Check the guide and screenshots against the gh-aw Feature (#2172) (#2234)
+- Update CHANGELOG.md for v0.73.0 [skip ci]
+
+
+### Features
+- **server**: Low CPU and I/O weight on the systemd scopes of terminals, with a setting (#2228) (#2235)
+- **scripts**: Keep previews of triggered gh-aw runs across a server restart (#2217) (#2232)
+
+
+## [0.72.0] — 2026-12-18
+
+### Documentation
+- **site**: App icon in the home hero, app tour as the first look-around tab (#2222) (#2223)
+- Update CHANGELOG.md for v0.72.0 [skip ci]
+
+
+### Features
+- **sandbox**: Set up srt from the app, locally and on remote machines (#2204) (#2224)
+- **scripts**: Keep previews of triggered gh-aw runs across a server restart (#2217) (#2225)
+
+
+## [0.71.0] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v0.71.0 [skip ci]
+
+
+### Features
+- **scripts**: Safe outputs of triggered gh-aw runs as a preview to approve (#2200) (#2215)
+- **server**: Start agent processes under srt by sandbox profile (#2163) (#2220)
+
+
+## [0.70.0] — 2026-12-18
+
+### Documentation
+- **site**: App tour video in the home hero (#2209) (#2216)
+- Update CHANGELOG.md for v0.70.0 [skip ci]
+
+
+### Features
+- **sandbox**: Shared srt lookup and verified download with poimen sandbox setup (#2203) (#2212)
+- **scripts**: Gh-aw event triggers through the bot polling (#2193) (#2213)
+
+
+## [0.69.0] — 2026-12-18
+
+### Bug Fixes
+- The CPU load of a terminal shows far above 100 % for short-lived processes (#2190) (#2196)
+
+
+### Documentation
+- **guide**: The agent sandbox, marked experimental (#2167) (#2197)
+- **site**: Mark the organization build as experimental (#2207) (#2210)
+- **site**: Home page with six cards, tabs and the download at the end (#2208) (#2211)
+- Update CHANGELOG.md for v0.69.0 [skip ci]
+
+
+### Features
+- **scripts**: Gh-aw schedules through the scheduler (#1890) (#2198)
+- **console**: Poimen doctor checks the sandbox dependencies (#2166) (#2199)
+
+
 ## [0.68.3] — 2026-12-18
 
 ### Bug Fixes
 - **site**: The video setup takes the newest release whose assets are uploaded (#2192)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.68.3 [skip ci]
 
 
 ## [0.68.2] — 2026-12-18
