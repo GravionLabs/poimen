@@ -27,7 +27,13 @@ mod space_requests;
 pub mod ssh;
 mod terminal_requests;
 #[cfg(test)]
+#[path = "../../../test-support/test_env.rs"]
+mod test_env;
+#[cfg(test)]
 mod test_socket;
+#[cfg(test)]
+#[path = "../../../test-support/test_tmpdir.rs"]
+mod test_tmpdir;
 mod transcript;
 pub mod transport;
 pub use event_stream::{CloseOnDrop, EventStream};

@@ -11,7 +11,12 @@ Do not take the guard as a temporary (`Tracker::new(&helper())` followed by more
 An integration test with a server or a PTY host uses `ServerDir` (`src-tauri/test-support/server_dir.rs`, included with `#[path]`): `dir.serve(server)` serves it, or `dir.watch(&socket)` registers a server the test starts itself.
 On drop the guard shuts every such server down with its terminals, waits until it is done, kills the PTY hosts a server left running and then removes the directory.
 A `TempDir` alone is not enough there: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back (#1479).
-`ServerDir::new` uses `/tmp` on Unix, not `TMPDIR`: a socket path below it must stay under the `sun_path` limit of macOS (`ServerDir::new_in` takes another base).
+
+A directory for a socket (`ServerDir::new`, `TestDir::for_socket`, `temp_socket`) lies on Unix in `test_tmpdir::base()` (`src-tauri/test-support/test_tmpdir.rs`): the directory `TEST_TMPDIR` names when it is set and not empty, else `/tmp`.
+Not `TMPDIR`: a socket path must stay under the `sun_path` limit of macOS, so `TEST_TMPDIR` takes an existing directory by an absolute path of at most 40 bytes, and anything else ends the test with the reason.
+It is for a machine where the tests need a directory of their own, such as a Mac whose virus scanner can leave out one directory but not all of `/tmp`.
+The sandbox test keeps its own choice on Linux (`XDG_RUNTIME_DIR`, else `/dev/shm`): its socket must lie outside what the profile writes.
+`scripts/gate.mjs` runs no tests; `cargo nextest` and `pnpm check:changed` pass the variable on.
 A server test that creates spaces from the user config (schedules, for one) gives it a layout: the built-in layout starts the real `claude` of the machine, which also leaves directories behind.
 
 A directory made by hand (`temp_dir().join(..)` and `create_dir_all`) stays when nothing removes it, and a removal at the end of the test does not run when an assertion fails.

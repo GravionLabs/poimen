@@ -37,6 +37,7 @@ An exception is not a loophole: a constant that is a wire value or a user-visibl
 ## Test directories and processes
 
 Read `tests/environment.md` before you write a test that creates files or a socket, or that starts a server, a PTY host or a process.
+On Unix the variable `TEST_TMPDIR` moves the test directories for sockets from `/tmp` to a directory of your choice; `tests/environment.md` has its limits.
 
 ## Review checklist
 

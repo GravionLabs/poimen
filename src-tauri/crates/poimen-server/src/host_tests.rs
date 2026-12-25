@@ -387,13 +387,8 @@ fn a_reader_past_the_queue_limit_waits_and_then_gets_every_record() {
 
 #[test]
 fn a_host_that_accepts_and_never_says_hello_is_given_up_after_the_timeout() {
-    // `/tmp` on Unix: a socket path is limited to about 100 bytes, `TMPDIR` may be long.
-    let dir = tempfile::tempdir_in(if cfg!(unix) {
-        "/tmp".into()
-    } else {
-        std::env::temp_dir()
-    })
-    .unwrap();
+    // A socket path is limited to about 100 bytes, `TMPDIR` may be long.
+    let dir = tempfile::tempdir_in(crate::test_dir::server_dir::test_tmpdir::base()).unwrap();
     let endpoint = dir.path().join("t1");
     let listener = transport::Listener::bind(&endpoint).unwrap();
     let (tx, accepted) = mpsc::channel();

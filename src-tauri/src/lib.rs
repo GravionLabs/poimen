@@ -94,6 +94,9 @@ mod test_dir;
 #[cfg(test)]
 #[path = "../test-support/test_env.rs"]
 mod test_env;
+#[cfg(test)]
+#[path = "../test-support/test_tmpdir.rs"]
+mod test_tmpdir;
 mod updater;
 mod watches;
 mod worktree;
