@@ -3,14 +3,19 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed, type ComponentFixture } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Attention } from "../core/attention";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE, type UiStorage } from "../core/ui-state";
 import type { ChangeList } from "./changes";
 import { ChangesView } from "./changes-view";
-import { threadLocation, type ReviewThread, type ThreadsResult } from "./review-threads";
+import {
+  ReviewThreads,
+  threadLocation,
+  type ReviewThread,
+  type ThreadsResult,
+} from "./review-threads";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -237,12 +242,15 @@ describe("review threads in the Changes tab", () => {
         ? new Promise<ThreadsResult>((resolve) => (first = resolve))
         : answer([thread("T2", "Newer.")]),
     );
+    const refresh = vi.spyOn(ReviewThreads.prototype, "refresh");
+    onTestFinished(() => refresh.mockRestore());
     const f = open();
     await until(f, () => expect(threadCalls()).toHaveLength(1));
+    const older = refresh.mock.results[refresh.mock.calls.findIndex(([, n]) => n === 7)];
     el(f).querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!.click();
     await until(f, () => expect(panelText(f)).toContain("Newer."));
     first(answer([thread("T1", "Older.")]));
-    await f.whenStable();
+    await older.value;
     f.detectChanges();
     expect(panelText(f)).toContain("Newer.");
     expect(panelText(f)).not.toContain("Older.");
