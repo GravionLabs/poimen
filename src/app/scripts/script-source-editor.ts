@@ -17,7 +17,7 @@ import { markdown } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { Compartment, EditorState, Transaction } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
-import { diffThemeRules } from "../changes/diff-editor";
+import { diffThemeRules } from "../changes/diff-theme";
 import { diffHighlight } from "../changes/diff-language";
 import { Keymap } from "../core/keymap";
 import { findExtension } from "../file-preview/find-extension";
