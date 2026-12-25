@@ -67,7 +67,7 @@ pub(crate) async fn get_harnesses() -> Vec<poimen_core::harness::HarnessInfo> {
 }
 
 /// The earlier agent sessions of `dir` (#986) for the harnesses that can resume one (`resumeArgs`):
-/// Claude Code and Copilot CLI, newest activity first.
+/// Claude Code, Copilot CLI and Codex CLI, newest activity first.
 #[tauri::command]
 pub(crate) async fn list_agent_sessions(
     dir: String,

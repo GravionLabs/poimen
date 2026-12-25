@@ -91,20 +91,83 @@ export function isRepo(link: IssueLink, repo: { owner: string; name: string } | 
   );
 }
 
+/** An Azure DevOps work item link found in terminal text. */
+export interface WorkItemLink {
+  organization: string;
+  project: string;
+  id: number;
+}
+
+const WORK_ITEM_LINK =
+  /^https:\/\/dev\.azure\.com\/([^/?#\s]+)\/([^/?#\s]+)\/_workitems\/edit\/([1-9]\d*)\/?(?:[?#].*)?$/;
+
 /**
- * The click handler for detected URLs and OSC 8 links with the task start: an issue link clicked
- * with the link modifier goes to `startTask`; when that does not take it (`false`: other
- * repository, no repository) or for any other click, the link opens as `detectedLinkHandler` does.
+ * The parts of `https://dev.azure.com/<organization>/<project>/_workitems/edit/<id>`, the names
+ * percent-decoded; `null` for any other URL or a name that does not decode.
+ */
+export function parseWorkItemLink(uri: string): WorkItemLink | null {
+  const m = WORK_ITEM_LINK.exec(uri);
+  if (!m) return null;
+  try {
+    return {
+      organization: decodeURIComponent(m[1]),
+      project: decodeURIComponent(m[2]),
+      id: Number(m[3]),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `link` points into the project of `repo` (Azure DevOps names compare case-insensitively). */
+export function isProject(
+  link: WorkItemLink,
+  repo: { organization: string; project: string } | null,
+): boolean {
+  return (
+    !!repo &&
+    link.organization.toLowerCase() === repo.organization.toLowerCase() &&
+    link.project.toLowerCase() === repo.project.toLowerCase()
+  );
+}
+
+/** The links that can start a task. */
+export type TaskLink = IssueLink | WorkItemLink;
+
+/**
+ * The number the task picker preselects for `link` clicked in `dir`: the issue number when the
+ * link belongs to the GitHub `origin` of `dir`, the work item id when `origin` is in the link's
+ * Azure DevOps project, else `null`.
+ */
+export async function taskNumberOf(
+  link: TaskLink,
+  dir: string,
+  invoke: <T>(command: string, args: Record<string, unknown>) => Promise<T>,
+): Promise<number | null> {
+  if ("id" in link) {
+    const repo = await invoke<{ organization: string; project: string } | null>("azure_repo", {
+      dir,
+    });
+    return isProject(link, repo) ? link.id : null;
+  }
+  const repo = await invoke<{ owner: string; name: string } | null>("github_repo", { dir });
+  return isRepo(link, repo) ? link.number : null;
+}
+
+/**
+ * The click handler for detected URLs and OSC 8 links with the task start: an issue or work item
+ * link clicked with the link modifier goes to `startTask`; when that does not take it (`false`:
+ * other repository or project, no repository) or for any other click, the link opens as `detectedLinkHandler` does.
  */
 export function taskLinkHandler(
   open: (url: string) => Promise<void>,
-  startTask: (link: IssueLink) => Promise<boolean>,
+  startTask: (link: TaskLink) => Promise<boolean>,
   modifier: (event: MouseEvent) => boolean = holdsLinkModifier,
 ) {
   const fallback = detectedLinkHandler(open);
   return (event: MouseEvent, uri: string): void => {
     const url = trimTrailingPunctuation(uri);
-    const link = parseIssueLink(url);
+    const link = parseIssueLink(url) ?? parseWorkItemLink(url);
     if (!link || !modifier(event)) return fallback(event, uri);
     void startTask(link)
       .catch(() => false)

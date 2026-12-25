@@ -140,6 +140,7 @@ commands! {
     // GitHub views, the task picker and item links (github.md).
     github {
         github::azure_pulls,
+        github::azure_repo,
         github::azure_work_items,
         github::branch_pulls,
         gh_aw_cloud::gh_aw_cloud_cancel,

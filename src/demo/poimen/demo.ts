@@ -209,6 +209,7 @@ export function createPoimenDemo(): DemoBackend {
     // The worktree has a space already: it is only focused.
     create_space: { space_id: SNAPSHOT.spaces[0].space_id, created: false },
     azure_pulls: { viewer: null, repos: [] },
+    azure_repo: null,
     azure_work_items: { projects: [] },
     scripts_watch: null,
     bots_home_dir: HOME,
