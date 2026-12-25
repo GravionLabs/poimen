@@ -581,18 +581,7 @@ impl Backend for PoimenBackend {
             Ok(PromptResult::Stalled) => PromptOutcome::Stalled,
             Ok(PromptResult::Blocked) => PromptOutcome::Blocked,
             Ok(PromptResult::Working) => failed("the agent is working; wait until it is idle"),
-            Ok(PromptResult::NoAgent) => {
-                let Some(start) = lock(&self.unreported).get(target).cloned() else {
-                    return failed("no agent reported in this terminal");
-                };
-                // An agent that has not reported: type the text, there is no status to wait for.
-                match self.client.prompt_unreported(target, &start, text) {
-                    Ok(()) => PromptOutcome::Started {
-                        status: "unknown".into(),
-                    },
-                    Err(e) => failed(&e.to_string()),
-                }
-            }
+            Ok(PromptResult::NoAgent) => agent_start::prompt_unreported(self, target, text),
             Err(e) => failed(&e.to_string()),
         }
     }

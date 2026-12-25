@@ -8,7 +8,7 @@ use poimen_client::agent;
 use poimen_core::harness::reports_with_first_turn;
 
 use super::{PoimenBackend, lock};
-use crate::backend::AccountChoice;
+use crate::backend::{AccountChoice, PromptOutcome};
 
 /// The environment of the start: the account's, or none. Without an account a server that does
 /// not know `terminal.set_account` (older than #1351) is fine: it has no account to clear.
@@ -69,4 +69,23 @@ pub(super) fn start(
         let _ = client.set_account(terminal_id, kind, None);
     }
     started.map_err(|e| e.to_string())
+}
+
+/// A prompt for a terminal that lists no agent: typed only into one [`start`] did not wait for,
+/// with no status to wait for.
+pub(super) fn prompt_unreported(
+    backend: &PoimenBackend,
+    terminal_id: &str,
+    text: &str,
+) -> PromptOutcome {
+    let failed = |message: String| PromptOutcome::Failed { message };
+    let Some(start) = lock(&backend.unreported).get(terminal_id).cloned() else {
+        return failed("no agent reported in this terminal".into());
+    };
+    match backend.client.prompt_unreported(terminal_id, &start, text) {
+        Ok(()) => PromptOutcome::Started {
+            status: "unknown".into(),
+        },
+        Err(e) => failed(e.to_string()),
+    }
 }
