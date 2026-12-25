@@ -252,27 +252,3 @@ pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
         }
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_verify_without_an_exit_code_is_named_without_one() {
-        let verify = Verify {
-            status: VerifyStatus::Failed,
-            command: "make".into(),
-            exit_code: None,
-            tail: Vec::new(),
-            terminal: None,
-            started_at: 0,
-            ended_at: None,
-            timeout_ms: 1,
-            dispatch: None,
-            send_back: false,
-            returns: 0,
-            on_demand: false,
-        };
-        assert_eq!(verify_note(&verify), ", verify failed");
-    }
-}

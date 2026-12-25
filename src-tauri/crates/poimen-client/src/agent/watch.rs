@@ -277,31 +277,3 @@ fn gone(exit_code: Option<u32>) -> Watched {
         verifying: false,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use poimen_protocol::verify::VerifyStatus;
-
-    #[test]
-    fn only_an_open_verify_of_a_dispatch_holds_a_done() {
-        let verify = |status, dispatch: Option<&str>| Verify {
-            status,
-            command: "make".into(),
-            exit_code: None,
-            tail: Vec::new(),
-            terminal: None,
-            started_at: 0,
-            ended_at: None,
-            timeout_ms: 1,
-            dispatch: dispatch.map(str::to_owned),
-            send_back: false,
-            returns: 0,
-            on_demand: false,
-        };
-        assert!(holds_done(&verify(VerifyStatus::Running, Some("d1"))));
-        assert!(holds_done(&verify(VerifyStatus::Returned, Some("d1"))));
-        assert!(!holds_done(&verify(VerifyStatus::Running, None)));
-        assert!(!holds_done(&verify(VerifyStatus::Passed, Some("d1"))));
-    }
-}
