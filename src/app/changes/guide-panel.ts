@@ -41,10 +41,22 @@ import { refLocation, unnamedFiles, type GuideFile, type GuideStep } from "./gui
       font-size: var(--h-font-size-xs);
       border-top: 1px solid var(--h-content-border-color);
     }
+    /* Helix lays a list item out as one line: a step is a column of rows and text. */
+    .step {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .step .row {
+      flex: none;
+    }
+    /* Titles and paths wrap, so a line number is never cut off. */
+    .wrap {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
     .ref {
       padding-left: var(--h-space-4);
       font-family: var(--font-mono);
-      overflow-wrap: anywhere;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

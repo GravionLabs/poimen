@@ -606,3 +606,29 @@ for (const size of SIZES) {
     });
   });
 }
+
+test("a step of the review guide is a column of rows and text", async ({ page }) => {
+  const errors = await openDemo(page);
+  await ready(page);
+  await openPane(page, "claude");
+  await terminalShows(page, "t1", "t2");
+  await button(page, "Settings").focus();
+  await page.keyboard.press("ControlOrMeta+Shift+P");
+  await page.locator("app-command-palette").getByRole("combobox").fill("Show Changes");
+  await page.keyboard.press("Enter");
+  const view = page.locator("app-changes-view");
+  await view.getByRole("button", { name: "Guide", exact: true }).click();
+
+  const panel = view.locator("app-guide-panel");
+  const title = (await panel
+    .getByRole("button", { name: "1. The serve configuration" })
+    .boundingBox())!;
+  const text = (await panel.getByText("Start here:").boundingBox())!;
+  const ref = (await panel.getByRole("button", { name: "angular.json:4" }).boundingBox())!;
+  expect(text.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(ref.y).toBeGreaterThanOrEqual(text.y + text.height);
+  expect(title.width).toBeGreaterThan(200);
+  expect(ref.width).toBeGreaterThan(200);
+  await expectNoFailures(page);
+  expect(errors()).toEqual([]);
+});
