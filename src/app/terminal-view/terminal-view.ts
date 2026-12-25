@@ -37,7 +37,13 @@ import { fileLinkMenu, FileLinkActions } from "./file-link-actions";
 import { fileLinkProvider, offersFileLinks, type FileLinkTarget } from "./file-links";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { copyMenu, copyMenuAt, copyText } from "./copy-menu";
-import { holdsLinkModifier, isRepo, linkHandler, taskLinkHandler, type IssueLink } from "./links";
+import {
+  holdsLinkModifier,
+  linkHandler,
+  taskLinkHandler,
+  taskNumberOf,
+  type TaskLink,
+} from "./links";
 import { matchLabel, searchDecorations, TerminalSearch, type Searchable } from "./search";
 import { Icon } from "../ui/icon/icon";
 
@@ -258,16 +264,14 @@ export class TerminalView implements OnDestroy, Searchable {
     void this.restartStream(takeover);
   }
 
-  /** Modifier click on an issue link: the task dialog when it is an issue of this pane's repository. */
-  private async startTask(link: IssueLink): Promise<boolean> {
+  /** Modifier click on an issue or work item link: the task dialog when it fits this pane's repository. */
+  private async startTask(link: TaskLink): Promise<boolean> {
     const pane = this.pane();
     const dir = pane.foreground_cwd || pane.cwd;
     if (!dir) return false;
-    const repo = await this.tauri.invoke<{ owner: string; name: string } | null>("github_repo", {
-      dir,
-    });
-    if (!isRepo(link, repo)) return false;
-    void this.injector.get(TaskStarter).start(dir, link.number);
+    const number = await taskNumberOf(link, dir, (cmd, args) => this.tauri.invoke(cmd, args));
+    if (number === null) return false;
+    void this.injector.get(TaskStarter).start(dir, number);
     return true;
   }
 

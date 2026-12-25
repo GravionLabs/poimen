@@ -94,6 +94,15 @@ fn repo_of_an_origin_url() {
     );
 }
 
+/// The shape the frontend reads from `azure_repo` (`taskNumberOf` in `links.ts`).
+#[test]
+fn the_repo_serializes_as_organization_project_and_name() {
+    assert_eq!(
+        serde_json::to_value(repo()).unwrap(),
+        serde_json::json!({"organization": "acme", "project": "FLEX Business", "name": "web"})
+    );
+}
+
 #[test]
 fn list_argv_asks_for_every_status_of_the_source_branch() {
     let f = fake(vec![ok(LIST), ok(POLICIES)]);
