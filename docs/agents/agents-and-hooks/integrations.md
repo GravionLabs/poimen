@@ -14,7 +14,7 @@ Read before you touch the hook integration of one of these agents.
 - Codex runs `SessionStart` when the first turn begins (read in the source at tag `rust-v0.180.0`; no `codex` binary was run), so nothing reports after `codex resume <id>` until the user sends a prompt: a hibernation ends once that line is typed, with no wait for a report.
 - Because of the trust rule, `notify` alone reports `done` and nothing reports `gone`: a Codex terminal is hibernated only after a status other than `done` from `codex` (a hook) is in its status history, which starts empty after a server restart.
 - That `/exit` ends the Codex TUI and `SessionEnd` then reports was read from the source, not seen running.
-- Transcripts, tokens and the model of Codex are not read, and it has no MCP entry.
+- The hooks of Codex report no model, and Codex has no MCP entry.
 
 ## Copilot CLI
 

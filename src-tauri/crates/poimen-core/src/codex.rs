@@ -11,6 +11,9 @@ use serde_json::Value;
 
 use crate::transcripts::is_safe_session_id;
 
+mod transcript;
+pub use transcript::{Tracker, watch_usage, watch_with};
+
 /// Length of the `YYYY-MM-DDTHH-MM-SS` of a file name.
 const TIME_CHARS: usize = 19;
 /// Lines read looking for the `session_meta`.

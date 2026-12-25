@@ -43,7 +43,7 @@ struct Row {
 }
 
 /// No session is left to read a transcript of; the report counts as read all the same.
-const NO_TRANSCRIPT: &str = "terminal {id} has no agent with a readable transcript (Claude Code or Copilot CLI with poimen hooks reporting a session); never typed";
+const NO_TRANSCRIPT: &str = "terminal {id} has no agent with a readable transcript (Claude Code, Copilot CLI or Codex CLI with poimen hooks reporting a session); never typed";
 
 /// `{id}` stands for the terminal of the cell. A prompt that is submitted names the statuses the
 /// server published for it: `error` is reset to `idle` by the Enter (#1110).
