@@ -3,6 +3,14 @@
 A review guide is a file an agent writes about its change: the order in which the change should be
 read, step by step.
 
+## What the tab shows
+
+The [Changes tab](../site/guide/changes.md#review-guide) reads the file whenever it reads the changes.
+With a valid guide, also a stale one, a switch **Files** / **Guide** shows above the file list.
+**Guide** shows the summary, the source and the steps with their references in place of the file list, and below them the changed files no reference names.
+A reference to a file that is not in the change list is disabled.
+A stale or invalid file is noted above the diff.
+
 ## File
 
 `<worktree>/.agents/state/guide.json`, schema: [`guide.schema.json`](guide.schema.json).

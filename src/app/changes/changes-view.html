@@ -236,6 +236,14 @@
 @if (findings.staleNote(); as note) {
   <p class="findings-note stale" role="status">{{ note }}</p>
 }
+@if (guide.invalid(); as error) {
+  <p class="findings-note invalid" role="status">
+    The guide file is not valid and is ignored: {{ error }}
+  </p>
+}
+@if (guide.staleNote(); as note) {
+  <p class="findings-note stale" role="status">{{ note }}</p>
+}
 @if (threads.error(); as note) {
   <p class="findings-note invalid" role="status">{{ note }}</p>
 }
@@ -245,80 +253,105 @@
   <app-loading-rows [active]="true" label="Loading changes" testId="changes-loading" [rows]="8" />
 } @else if (changes.list() && !changes.allFiles().length) {
   <p class="empty">No changes against {{ changes.list()?.base }}.</p>
-} @else if (changes.list() && !changes.files().length) {
+} @else if (changes.list() && !changes.files().length && !shownGuide()) {
   <p class="empty">
     No {{ changes.classFilter() }} files changed against {{ changes.list()?.base }}.
   </p>
 } @else if (changes.list()) {
   <div class="body">
-    <div
-      class="files"
-      role="listbox"
-      aria-label="Changed files"
-      aria-multiselectable="true"
-      tabindex="0"
-      [attr.aria-activedescendant]="changes.selected() ? 'file-' + changes.selected() : null"
-      (keydown)="onListKey($event)"
-    >
-      @if (changes.scope() === "uncommitted") {
-        @for (section of sections(); track section.id) {
-          <div class="section" role="group" [attr.aria-label]="section.title">
-            <div class="section-head" [attr.data-section]="section.id">
-              <button
-                type="button"
-                hx-button
-                variant="text"
-                severity="secondary"
-                size="small"
-                class="toggle"
-                [attr.aria-expanded]="!changes.collapsed().has(section.id)"
-                (click)="changes.toggleSection(section.id)"
-              >
-                {{ changes.collapsed().has(section.id) ? "▸" : "▾" }} {{ section.title }}
-              </button>
-              <span class="tag count">{{ section.files.length }}</span>
-              <span class="spacer"></span>
-              @if (section.id === "conflicts") {
-                <button
-                  type="button"
-                  hx-button
-                  variant="text"
-                  severity="secondary"
-                  size="small"
-                  class="resolve-all"
-                  [disabled]="!!resolver.blocked()"
-                  [hx-tooltip]="
-                    resolver.blocked() ?? 'Resolve the conflicts of all files with an agent'
-                  "
-                  (click)="resolver.resolve()"
-                >
-                  Resolve with agent
-                </button>
-              }
-              <button
-                type="button"
-                hx-button
-                variant="text"
-                severity="secondary"
-                size="small"
-                class="all"
-                [disabled]="changes.busy()"
-                (click)="changes.setStagedMany(section.files, section.id !== 'staged')"
-              >
-                {{ section.id === "staged" ? "Unstage all" : "Stage all" }}
-              </button>
-            </div>
-            @if (!changes.collapsed().has(section.id)) {
-              @for (file of section.files; track file.path) {
-                <ng-container *ngTemplateOutlet="row; context: { $implicit: file }" />
-              }
-            }
-          </div>
-        }
+    <div class="side">
+      @if (guide.file()) {
+        <hx-select-button
+          class="list-switch"
+          ariaLabel="List"
+          size="small"
+          [options]="listOptions"
+          optionLabel="label"
+          optionValue="value"
+          [allowEmpty]="false"
+          [value]="changes.listMode()"
+          (valueChange)="changes.listMode.set($any($event))"
+        />
+      }
+      @if (shownGuide(); as shown) {
+        <app-guide-panel
+          [guide]="shown"
+          [files]="changes.allFiles()"
+          [at]="changes.guideAt()"
+          (refOpened)="openRef($event)"
+          (fileOpened)="openFromGuide($event)"
+        />
       } @else {
-        @for (file of changes.files(); track file.path) {
-          <ng-container *ngTemplateOutlet="row; context: { $implicit: file }" />
-        }
+        <div
+          class="files"
+          role="listbox"
+          aria-label="Changed files"
+          aria-multiselectable="true"
+          tabindex="0"
+          [attr.aria-activedescendant]="changes.selected() ? 'file-' + changes.selected() : null"
+          (keydown)="onListKey($event)"
+        >
+          @if (changes.scope() === "uncommitted") {
+            @for (section of sections(); track section.id) {
+              <div class="section" role="group" [attr.aria-label]="section.title">
+                <div class="section-head" [attr.data-section]="section.id">
+                  <button
+                    type="button"
+                    hx-button
+                    variant="text"
+                    severity="secondary"
+                    size="small"
+                    class="toggle"
+                    [attr.aria-expanded]="!changes.collapsed().has(section.id)"
+                    (click)="changes.toggleSection(section.id)"
+                  >
+                    {{ changes.collapsed().has(section.id) ? "▸" : "▾" }} {{ section.title }}
+                  </button>
+                  <span class="tag count">{{ section.files.length }}</span>
+                  <span class="spacer"></span>
+                  @if (section.id === "conflicts") {
+                    <button
+                      type="button"
+                      hx-button
+                      variant="text"
+                      severity="secondary"
+                      size="small"
+                      class="resolve-all"
+                      [disabled]="!!resolver.blocked()"
+                      [hx-tooltip]="
+                        resolver.blocked() ?? 'Resolve the conflicts of all files with an agent'
+                      "
+                      (click)="resolver.resolve()"
+                    >
+                      Resolve with agent
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    hx-button
+                    variant="text"
+                    severity="secondary"
+                    size="small"
+                    class="all"
+                    [disabled]="changes.busy()"
+                    (click)="changes.setStagedMany(section.files, section.id !== 'staged')"
+                  >
+                    {{ section.id === "staged" ? "Unstage all" : "Stage all" }}
+                  </button>
+                </div>
+                @if (!changes.collapsed().has(section.id)) {
+                  @for (file of section.files; track file.path) {
+                    <ng-container *ngTemplateOutlet="row; context: { $implicit: file }" />
+                  }
+                }
+              </div>
+            }
+          } @else {
+            @for (file of changes.files(); track file.path) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: file }" />
+            }
+          }
+        </div>
       }
     </div>
     <ng-template #row let-file>

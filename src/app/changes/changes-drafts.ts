@@ -16,6 +16,12 @@ export interface ChangesDraft {
   readonly classFilter: WritableSignal<FileClass | null>;
   /** The sections of the uncommitted scope that are collapsed. */
   readonly collapsed: WritableSignal<ReadonlySet<SectionId>>;
+  /** What the list column shows when there is a review guide. */
+  readonly list: WritableSignal<"files" | "guide">;
+  /** The current reference of the guide, by position. */
+  readonly guideAt: WritableSignal<{ step: number; ref: number } | null>;
+  /** The last answer of `changes_guide` as JSON, to tell when the guide changed. */
+  readonly guideRead: WritableSignal<string | null>;
   /** The open line comment boxes by file: they outlive the diff editor that shows them. */
   readonly lines: Map<string, LineDraft>;
 }
@@ -29,6 +35,9 @@ export function emptyDraft(): ChangesDraft {
     anchor: signal<string | null>(null),
     classFilter: signal<FileClass | null>(null),
     collapsed: signal<ReadonlySet<SectionId>>(new Set()),
+    list: signal<"files" | "guide">("files"),
+    guideAt: signal<{ step: number; ref: number } | null>(null),
+    guideRead: signal<string | null>(null),
     lines: new Map(),
   };
 }
