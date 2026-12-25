@@ -19,16 +19,18 @@
           (valueChange)="where($event)"
         />
       </hx-field>
-      <label>
-        <input
-          hx-checkbox
-          type="checkbox"
-          data-testid="dialog-post"
-          [checked]="d.post"
-          (change)="post($event)"
-        />
-        Post review on GitHub
-      </label>
+      @if (!d.targets[0]?.azure) {
+        <label>
+          <input
+            hx-checkbox
+            type="checkbox"
+            data-testid="dialog-post"
+            [checked]="d.post"
+            (change)="post($event)"
+          />
+          Post review on GitHub
+        </label>
+      }
     } @else if (d.action.run === "ask") {
       <hx-field label="Run in">
         <hx-select
