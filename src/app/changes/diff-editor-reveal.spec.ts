@@ -111,15 +111,19 @@ describe("revealing a line of an editable diff", () => {
     expect(cursor(f)).toEqual({ line: 7, column: 0 });
   });
 
-  it("leaves the cursor of a focused editor when the file is read again", async () => {
+  it("leaves the cursor of an unfocused editor when the file is read again", async () => {
     const f = await open();
     set(f, "new", ARRIVED);
-    document.body.appendChild(f.nativeElement);
-    const view = newSide(f);
-    view.focus();
-    view.dispatch({ selection: { anchor: 2 } });
+    newSide(f).dispatch({ selection: { anchor: 2 } });
     set(f, "new", `${ARRIVED}\n9`);
     expect(cursor(f)).toEqual({ line: 2, column: 0 });
-    (f.nativeElement as HTMLElement).remove();
+  });
+
+  it("keeps the cursor on a second read of the file the editor opened with", () => {
+    tauri.answer("read_document", () => new Promise(() => {}));
+    const f = render("split", { line: 4 }, "/repo/src/a.ts");
+    newSide(f).dispatch({ selection: { anchor: 2 } });
+    set(f, "new", `${TEXT}\nf`);
+    expect(cursor(f)).toEqual({ line: 2, column: 0 });
   });
 });

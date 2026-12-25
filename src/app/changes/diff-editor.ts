@@ -257,6 +257,9 @@ export class DiffEditor {
   }
 
   private revealed: { line: number } | null = null;
+  /** The last read and the editable file it was seen with; `awaited`: that file's is to come. */
+  private lastRead: { path: string | null; text: string } | null = null;
+  private awaited = false;
   /** A line of the new side to scroll to; each request is a new object. */
   @Input() set reveal(request: { line: number } | null) {
     this.revealed = request;
@@ -338,15 +341,12 @@ export class DiffEditor {
     // The file as the caller read it: the buffer rests on it, or asks when it changed meanwhile.
     effect((onCleanup) => {
       const path = this.editing();
-      this.newText();
+      const text = this.newText();
       untracked(() => {
         this.rebase();
         this.pushComments();
         this.pushFindings();
-        // An editable side takes new content without a rebuild. A focused cursor stays.
-        if (this.revealed && !this.active()?.hasFocus) {
-          revealLines(this.active(), this.revealed.line);
-        }
+        this.revealArrived(path, text);
       });
       if (path === null) return;
       untracked(() => {
@@ -654,6 +654,20 @@ export class DiffEditor {
   /** The view the chunk commands act on: the editor of the new content. */
   private active(): EditorView | null {
     return this.merge?.b ?? this.view;
+  }
+
+  /**
+   * An editable side takes new content without a rebuild: the request goes to the first content of
+   * an opened file. A later read of that file leaves the cursor and the scroll.
+   */
+  private revealArrived(path: string | null, text: string): void {
+    const last = this.lastRead;
+    this.lastRead = { path, text };
+    // Right after another file is opened the text is still the one of the file before.
+    this.awaited ||= last?.path !== path;
+    if (!this.awaited || last?.text === text) return;
+    this.awaited = false;
+    if (this.revealed) revealLines(this.active(), this.revealed.line);
   }
 
   /** The buffer changed (a preview tab, a reload): the new side takes the difference. */
