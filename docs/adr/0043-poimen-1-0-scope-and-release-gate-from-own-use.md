@@ -2,7 +2,7 @@
 
 - Status: Accepted (owner decision 2026-12-18)
 - Date: 2026-12-17
-- Amended: 2026-12-22 (#2425, answers on the agent board), 2026-12-23 (#2426, items handed over by partition)
+- Amended: 2026-12-22 (#2425, answers on the agent board), 2026-12-23 (#2426, items handed over by partition), 2026-12-25 (#2548, #2549, #2550, #2554, #2555, #2561, #2562, Features from the competitor comparison)
 - Issues: #2069
 - Supersedes: [ADR 0039](0039-what-poimen-1-0-promises.md) in part: the release gate, the experimental items, what is not part of 1.0 and the scope of the feature freeze
 - Builds on: [ADR 0037](0037-phone-app-and-relay.md), [ADR 0038](0038-github-agentic-workflows-in-poimen.md)
@@ -55,11 +55,20 @@ Experimental features carry none of the compatibility promises of ADR 0039.
 
 This replaces "Not part of 1.0" and "Feature freeze" of ADR 0039.
 Until the freeze, `release/next` takes only the items of Feature #2069 and the three features above.
-Two exceptions, built before the freeze:
+Three exceptions, built before the freeze:
 
 - Answering an agent's question on its card of the agent board (#2425, owner decision 2026-12-22).
 - Opening an item that partition hands over, from a link or the command line (Feature #2426, owner decision 2026-12-23).
-  What is not merged by the freeze follows 1.0; it does not move the date.
+- These Features of the competitor comparison of 2026-12-25 (owner decision of the same day):
+  - Codex CLI sessions (#2548).
+  - Review threads in the Changes tab (#2549).
+  - Watching a pull request (#2550).
+  - Azure DevOps task start and agent actions (#2554).
+  - System notifications, configurable (#2555); this replaces the decision of 2026-11-12 in #676.
+  - A verify command (#2561).
+  - A review guide (#2562).
+
+What is not merged by the freeze follows 1.0; it does not move the date.
 
 Linear as a task source (#1984), checkpoints (#1983), worktree run scripts (#1982), the deliver prompt (#2107) and the faster Windows hooks (#1713) follow 1.0.
 From 2027-01-10 on, `release/next` takes fixes only; if one of the three features is not done by then, the owner moves the date or moves the rest of that feature after 1.0.
@@ -70,6 +79,7 @@ The plugin system (ADR 0007) is still not built for 1.0.
 - The gate rests on the owner's daily use, which is real use and costs no extra work; it is also one person on one OS, which is why macOS and Windows rest on the manual acceptance.
 - Triage gains two labels to set, and every bug needs the `regression` question answered.
 - 1.0 gets three more features than ADR 0039 planned, so the freeze date is at risk; the window starts only after it.
+- The exception of 2026-12-25 merges more new work shortly before the stability window starts, so a regression from it is more likely to show up in the window and restart it.
 - The crash count and the e2e retry count need a way to read them (a script over the logs and the CI runs).
 - Fixture tests for the project file are new work.
 
