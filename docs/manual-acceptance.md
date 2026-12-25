@@ -715,6 +715,20 @@ checks A-7 to A-9 verify that staging.
 - **Expected:** the query prints nothing: the AppImage does not register the scheme. **Open Item from Link…** still takes the link.
 - **Source:** #2469.
 
+## Azure DevOps (a real organization)
+
+The tests of the Azure DevOps paths use a fake `az`. These items need a repository whose `origin` is Azure DevOps, the
+Azure CLI with the `azure-devops` extension and `az login`. They do not depend on the package: run them once per release
+with `pnpm tauri dev`.
+
+### AZ-2 Check out a pull request
+
+- **Steps:** on the Pull requests page click **Check out** on an active pull request of the repository; close the space
+  and click **Open space** on the same row.
+- **Expected:** a worktree on the source branch exists and tracks `origin`; the space opens on it both times; nothing
+  changed on Azure DevOps.
+- **Source:** #2554.
+
 ## CLI archives (all platforms)
 
 ### C-1 Standalone archive

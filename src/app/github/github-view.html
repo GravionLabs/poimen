@@ -476,6 +476,33 @@
                           </td>
                           <td class="num c-age">{{ age(row) }}</td>
                           <td class="actions">
+                            @if (!row.isCrossRepository) {
+                              @if (azure.worktreeFor(row)) {
+                                <button
+                                  type="button"
+                                  hx-button
+                                  variant="outlined"
+                                  severity="secondary"
+                                  size="small"
+                                  data-testid="open-space"
+                                  (click)="azure.openSpace(row)"
+                                >
+                                  Open space
+                                </button>
+                              } @else {
+                                <button
+                                  type="button"
+                                  hx-button
+                                  variant="outlined"
+                                  severity="secondary"
+                                  size="small"
+                                  data-testid="check-out"
+                                  (click)="azure.checkout(row)"
+                                >
+                                  Check out
+                                </button>
+                              }
+                            }
                             <button
                               type="button"
                               hx-button

@@ -20,7 +20,7 @@ Images from the web in a description, also in an issue and in its preview, are n
 
 ## Azure DevOps pull requests
 
-The page also lists the active pull requests of the repositories whose `origin` is Azure DevOps, with draft, checks from the branch policies and the reviewer votes. It reads them through the Azure CLI: install it with the `azure-devops` extension (`az extension add --name azure-devops`) and run `az login`. *Mine* and *Review requested* compare with the user of `az account show`. The list is read-only: a click opens the pull request in the browser. Checks are read for the newest 20 pull requests of a repository. When only Azure DevOps repositories are known, the tab is named *Azure DevOps*.
+The page also lists the active pull requests of the repositories whose `origin` is Azure DevOps, with draft, checks from the branch policies and the reviewer votes. It reads them through the Azure CLI: install it with the `azure-devops` extension (`az extension add --name azure-devops`) and run `az login`. *Mine* and *Review requested* compare with the user of `az account show`. A click opens the pull request in the browser. *Check out* creates a worktree on the source branch and opens a space on it; when a worktree already has that branch checked out, the row offers *Open space* instead. A pull request from a fork has neither button. poimen changes nothing on Azure DevOps. Checks are read for the newest 20 pull requests of a repository. When only Azure DevOps repositories are known, the tab is named *Azure DevOps*.
 
 ## Checks that finish
 
