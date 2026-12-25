@@ -235,7 +235,7 @@ describe("review guide in the Changes tab", () => {
     )!;
     expect(text.textContent).toBe(GUIDE.steps[0].text);
     expect(getComputedStyle(text).whiteSpace).toBe("pre-wrap");
-    const rows = [...list("Review guide")!.querySelectorAll("button")].map(label);
+    const rows = [...list("Review guide")!.querySelectorAll("button[hx-list-row]")].map(label);
     expect(rows).toEqual([
       "1. First <b>x</b>",
       "docs/gone.md not changed",

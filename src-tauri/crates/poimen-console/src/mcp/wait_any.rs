@@ -8,7 +8,8 @@ use super::runs::{only_keys, optional_text, unknown_run};
 use super::{Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, report, server_error, status_of};
 use notify::{RecursiveMode, Watcher};
 use poimen_client::Client;
-use poimen_client::agent::{CANCEL_TICK, Watched};
+use poimen_client::agent::{CANCEL_TICK, Watched, holds_done};
+use poimen_client::protocol::verify::{Verify, VerifyStatus};
 use poimen_client::protocol::{AgentStatus, Event, Terminal};
 use poimen_core::agent_events::{self, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef};
 use serde_json::{Value, json};
@@ -20,7 +21,7 @@ use std::time::{Duration, Instant};
 pub(super) fn tool() -> Value {
     json!({
         "name": "wait_any",
-        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (a closed or exited terminal, also one closed before the wait started, which has a `note`; a terminal started with a command, such as a scripted run from start_shell, that reports no agent status fires only when its process exits, with the `exit_code`, and is `running` until then), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one, and the state of the other targets. A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
+        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (a `done` whose verify of the reported result still runs does not fire until the verify ends; a closed or exited terminal, also one closed before the wait started, which has a `note`; a terminal started with a command, such as a scripted run from start_shell, that reports no agent status fires only when its process exits, with the `exit_code`, and is `running` until then), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one with `verify` (`status`, `exit_code`, `tail`, `command` of the check that ran on it), and the state of the other targets (`verify`: `running` or `returned` on a done one that is still being checked). A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
         "inputSchema": {"type": "object", "properties": {
             "terminals": {"type": "array", "items": {"type": "string"}, "description": "Terminal ids."},
             "runs": {"type": "array", "items": {"type": "object", "properties": {
@@ -48,6 +49,8 @@ struct TerminalTarget {
     /// The command runs and reports no agent status.
     running: bool,
     exit_code: Option<u32>,
+    /// The status of a verify that keeps a `done` from firing ([`holds_done`]).
+    verifying: Option<VerifyStatus>,
     /// The server listed no terminal with this id when the wait started.
     unlisted: bool,
 }
@@ -169,6 +172,10 @@ fn is_final(status: AgentStatus) -> bool {
     super::is_final(status)
 }
 
+fn open_verify(verify: &Verify) -> Option<VerifyStatus> {
+    holds_done(verify).then_some(verify.status)
+}
+
 impl TerminalTarget {
     /// The terminal closed or its process exited.
     /// The state as `listed` has it now, for a wait that subscribed again.
@@ -185,6 +192,13 @@ impl TerminalTarget {
         self.running = seen.running;
         self.exit_code = seen.exit_code;
         self.message = seen.message;
+        self.verifying = t.verify.as_ref().and_then(open_verify);
+    }
+
+    /// Whether the wait ends on this target.
+    fn fires(&self) -> bool {
+        let held = self.status == AgentStatus::Done && self.verifying.is_some();
+        !self.running && is_final(self.status) && !held
     }
 
     fn end(&mut self, exit_code: Option<u32>) {
@@ -207,6 +221,12 @@ impl TerminalTarget {
         }
         if let (Some(code), Some(o)) = (self.exit_code, v.as_object_mut()) {
             o.insert("exit_code".into(), json!(code));
+        }
+        if let (Some(verify), Some(o)) = (
+            self.verifying.filter(|_| self.status == AgentStatus::Done),
+            v.as_object_mut(),
+        ) {
+            o.insert("verify".into(), json!(verify));
         }
         if let Some(o) = v.as_object_mut().filter(|_| self.unlisted) {
             o.insert(
@@ -393,6 +413,7 @@ pub(super) fn wait_any(
                 running: seen.as_ref().is_some_and(|s| s.running),
                 exit_code: seen.as_ref().and_then(|s| s.exit_code),
                 message: seen.and_then(|s| s.message),
+                verifying: t.and_then(|t| t.verify.as_ref()).and_then(open_verify),
                 unlisted: t.is_none(),
             });
         }
@@ -404,7 +425,7 @@ pub(super) fn wait_any(
         }
         let hit = terminals
             .iter()
-            .position(|t| !t.running && is_final(t.status))
+            .position(TerminalTarget::fires)
             .map(|i| (true, i))
             .or_else(|| {
                 runs.iter()
@@ -457,6 +478,14 @@ pub(super) fn wait_any(
                             t.message = message;
                             // The agent ended, its command may still run.
                             t.running = t.from_command && status == AgentStatus::Gone;
+                        }
+                    }
+                    Event::TerminalVerifyChanged {
+                        terminal_id,
+                        verify,
+                    } => {
+                        if let Some(t) = terminals.iter_mut().find(|t| t.id == terminal_id) {
+                            t.verifying = open_verify(&verify);
                         }
                     }
                     Event::TerminalClosed { terminal_id, .. } => {
