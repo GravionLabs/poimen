@@ -8,7 +8,10 @@
 //! sweeper types it once the starter is idle or done. A starter that is gone or has no agent is
 //! not told. A report the starter already read (`terminal.report_read`, #1574) is `notified`: its
 //! line is never typed.
+//!
+//! A `succeeded` report also starts the project's `verify` (`verify.rs`).
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
@@ -20,6 +23,10 @@ use poimen_protocol::{AgentStatus, TerminalStatus};
 use serde_json::json;
 
 use crate::{ApiResult, Request, Shared, invalid, lock, now_millis, parsed, terminal_mut};
+
+#[path = "verify.rs"]
+mod verify;
+pub(crate) use verify::VerifyOrphans;
 
 /// How often a waiting line is tried again.
 const SWEEP: Duration = Duration::from_secs(1);
@@ -39,7 +46,7 @@ pub(crate) const METHODS: [&str; 3] = [
 ];
 
 /// Handles one of [`METHODS`].
-pub(crate) fn dispatch(method: &str, shared: &Shared, request: &Request) -> ApiResult {
+pub(crate) fn dispatch(method: &str, shared: &Arc<Shared>, request: &Request) -> ApiResult {
     match method {
         "terminal.dispatch" => terminal_dispatch(shared, parsed(request)?),
         "terminal.report_done" => terminal_report_done(shared, parsed(request)?),
@@ -60,7 +67,7 @@ fn terminal_dispatch(shared: &Shared, p: TerminalDispatch) -> ApiResult {
     Ok(json!(DispatchResult { dispatch }))
 }
 
-pub(crate) fn terminal_report_done(shared: &Shared, p: TerminalReportDone) -> ApiResult {
+pub(crate) fn terminal_report_done(shared: &Arc<Shared>, p: TerminalReportDone) -> ApiResult {
     if !OUTCOMES.contains(&p.outcome.as_str()) {
         return Err(invalid("outcome must be succeeded, failed or cancelled"));
     }
@@ -75,7 +82,11 @@ pub(crate) fn terminal_report_done(shared: &Shared, p: TerminalReportDone) -> Ap
             "at most {MAX_FILES} files of at most {MAX_FILE} characters"
         )));
     }
-    let report = {
+    // Decided before the lock: it asks git.
+    let planned = (p.outcome == "succeeded")
+        .then(|| shared.plan_verify(&p.terminal_id))
+        .flatten();
+    let (report, verify) = {
         let mut inner = lock(&shared.inner);
         let entry = terminal_mut(&mut inner, &p.terminal_id)?;
         if entry.info.status == TerminalStatus::Exited {
@@ -110,10 +121,16 @@ pub(crate) fn terminal_report_done(shared: &Shared, p: TerminalReportDone) -> Ap
             dispatch: latest,
         };
         entry.info.report = Some(report.clone());
+        // Under the same hold: no list shows this report without its verify.
+        let verify =
+            planned.and_then(|plan| shared.begin_verify(&mut inner, &p.terminal_id, plan, &report));
         shared.persist(&inner);
-        report
+        (report, verify)
     };
     shared.deliver_reports();
+    if let Some(verify) = verify {
+        shared.start_verify(verify);
+    }
     Ok(json!(report))
 }
 
@@ -202,8 +219,8 @@ impl Shared {
     }
 }
 
-/// Runs [`Shared::deliver_reports`], drops ended grants (ADR 0018) and times out the questions
-/// MCP tasks poll (#1601) on a timer for the life of the server.
+/// Runs [`Shared::deliver_reports`], drops ended grants (ADR 0018), times out the questions
+/// MCP tasks poll (#1601) and sweeps the verifies on a timer for the life of the server.
 pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
     let shared = std::sync::Arc::clone(shared);
     thread::spawn(move || {
@@ -212,6 +229,7 @@ pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
             shared.deliver_reports();
             shared.prune_grants();
             shared.sweep_questions();
+            shared.verify_sweep(now_millis());
         }
     });
 }

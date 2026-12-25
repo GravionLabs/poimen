@@ -259,4 +259,10 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         device_id: Option<String>,
     },
+    /// The verify of a terminal started or ended (`Terminal.verify`).
+    #[serde(rename = "terminal.verify_changed")]
+    TerminalVerifyChanged {
+        terminal_id: String,
+        verify: crate::verify::Verify,
+    },
 }

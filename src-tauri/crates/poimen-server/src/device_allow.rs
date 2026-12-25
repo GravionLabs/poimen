@@ -81,6 +81,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::SafeOutputAdded { .. }
         | Event::ScheduleDue { .. }
         | Event::TerminalPortsChanged { .. }
+        | Event::TerminalVerifyChanged { .. }
         | Event::DevicePairRequested { .. }
         | Event::DevicePairResolved { .. } => false,
     }

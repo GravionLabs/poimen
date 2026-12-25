@@ -321,6 +321,15 @@ fn the_list_holds_only_reads_and_no_terminal_output() {
         data: String::new(),
     };
     assert!(!shows(&output));
+    // The command and screen lines of a verify are not for a device.
+    let verify = serde_json::from_value(
+        json!({"status": "running", "command": "make", "started_at": 0, "timeout_ms": 1}),
+    )
+    .unwrap();
+    assert!(!shows(&Event::TerminalVerifyChanged {
+        terminal_id: "t1".into(),
+        verify,
+    }));
 }
 
 /// The next line on a raw device connection.
