@@ -24,7 +24,7 @@ check "names the package poimen-bin" grep -qx 'pkgname=poimen-bin' <<< "$pkgbuil
 check "sets the version" grep -qx 'pkgver=1.2.3' <<< "$pkgbuild"
 check "starts at pkgrel 1" grep -qx 'pkgrel=1' <<< "$pkgbuild"
 check "is x86_64 only" grep -qx "arch=('x86_64')" <<< "$pkgbuild"
-check "is MIT licensed" grep -qx "license=('MIT')" <<< "$pkgbuild"
+check "is MIT OR Apache-2.0 licensed" grep -qx "license=('MIT OR Apache-2.0')" <<< "$pkgbuild"
 check "depends on what the deb needs" \
   grep -qx "depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator')" <<< "$pkgbuild"
 check "wants openssh optionally" grep -qx "optdepends=('openssh: remote machines over SSH')" <<< "$pkgbuild"
