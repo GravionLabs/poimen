@@ -15,7 +15,7 @@
     "verifyPolicy": {
       "enum": ["report", "return"],
       "default": "report",
-      "description": "What a failed verify does. report (default): the result is reported. return: the work goes back to the agent. Read, but not acted on yet."
+      "description": "What a failed verify does. report (default): the result is reported. return: the work goes back to the agent."
     },
     "verifyTimeoutMinutes": {
       "type": "integer",
