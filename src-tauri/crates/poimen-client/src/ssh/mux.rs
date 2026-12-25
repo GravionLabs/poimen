@@ -346,7 +346,7 @@ mod tests {
     #[test]
     fn only_a_socket_file_is_removed_as_stale() {
         // A socket path is limited to about 100 bytes, `TMPDIR` may be long.
-        let tmp = tempfile::tempdir_in(crate::test_tmpdir::base()).unwrap();
+        let tmp = tempfile::tempdir_in(crate::test_socket::test_tmpdir::base()).unwrap();
         let base = tmp.path();
         let file = base.join("plain");
         std::fs::write(&file, b"x").unwrap();

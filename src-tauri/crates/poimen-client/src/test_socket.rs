@@ -2,7 +2,12 @@
 //! directory when it drops, also when the test panics (`docs/agents/tests.md`).
 use std::path::PathBuf;
 
-use crate::test_tmpdir;
+/// The environment of the processes the tests below start.
+#[cfg(all(test, unix))]
+#[path = "../../../test-support/test_env.rs"]
+mod test_env;
+#[path = "../../../test-support/test_tmpdir.rs"]
+pub(crate) mod test_tmpdir;
 
 pub(crate) fn temp_socket(name: &str) -> (tempfile::TempDir, PathBuf) {
     // A short name: a socket path is limited to about 100 bytes.
@@ -82,7 +87,7 @@ mod tests {
     }
 
     fn run_again(name: &str, value: impl AsRef<OsStr>) -> (bool, String) {
-        let command = crate::test_env::probe(std::env::current_exe().unwrap());
+        let command = super::test_env::probe(std::env::current_exe().unwrap());
         let out = test_tmpdir::rerun(command, module_path!(), name, value);
         let said = [out.stdout, out.stderr].concat();
         (out.status.success(), String::from_utf8(said).unwrap())
