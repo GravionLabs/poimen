@@ -4,7 +4,7 @@ import { SettingsStore, type SoundKind } from "../core/settings";
 
 /**
  * Setup step `notifications`: the sounds of agent states (`sounds.blocked`, `sounds.done`). Writes
- * only on a switch; poimen sends no OS notification (#676).
+ * only on a switch; the step sends no OS notification (#676).
  */
 @Component({
   selector: "app-notifications-step",

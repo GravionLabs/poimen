@@ -25,8 +25,8 @@ use crate::{
     layout_file, limits, notify_settings, pane_commands, paste, project, pull_request, quit,
     remote_files, remote_source, repo_groups, schedules, scripts, server_auto_restart,
     server_paths, settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create,
-    space_status, stream_commands, task_start, terminal_colors, terminal_resources, updater,
-    worktree_commands,
+    space_status, stream_commands, system_notifications, task_start, terminal_colors,
+    terminal_resources, updater, worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -296,6 +296,7 @@ commands! {
         settings::settings_import_apply,
         settings::settings_import_plan,
         settings::sound_file,
+        system_notifications::system_notify,
     }
     // Spaces, templates, the project file (spaces-and-layouts.md).
     spaces {

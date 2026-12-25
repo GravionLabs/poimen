@@ -53,6 +53,7 @@ export function createPoimenDemo(): DemoBackend {
   const backend = new DemoBackend();
   let nextStream = 1;
   backend.fixed({
+    system_notify: true,
     app_version: "0.31.0",
     app_channel: "stable",
     app_updates: true,

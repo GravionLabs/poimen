@@ -88,6 +88,8 @@ strip = true
 tauri-plugin-updater = "2"
 # `poimen://` links of the system (`deep_link.rs`).
 tauri-plugin-deep-link = "2"
+# System notifications (`system_notifications.rs`); 2.7.0 brought the kept D-Bus connection on Linux.
+tauri-plugin-notification = "2.8"
 
 # A link there arrives as an argument of a second process, which hands it to the running app; macOS does that itself.
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
