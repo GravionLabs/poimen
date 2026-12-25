@@ -75,7 +75,7 @@ export interface ActionTarget {
   crossRepo: boolean;
   state: string;
   review: string | null;
-  /** The pull request is on Azure DevOps, which `gh` does not reach. */
+  /** A pull request or work item on Azure DevOps, which `gh` does not reach. */
   azure?: boolean;
   /**
    * Set for the milestone target of the deliver dialog (its title): there is no issue then, so
@@ -353,7 +353,7 @@ export class AgentActions {
 
   /**
    * The repositories the lists have read, once each; the GitHub view calls this when they change,
-   * with the roots of the Azure DevOps list in `more`.
+   * with the roots of the Azure DevOps lists in `more`.
    */
   ensureLoaded(more: readonly string[] = []): void {
     const roots = [
@@ -361,7 +361,7 @@ export class AgentActions {
       ...(this.issues.result() ?? []).map((r) => r.root),
     ];
     for (const root of [...roots, ...more]) void this.load(root);
-    void this.issueTasks.load(roots);
+    void this.issueTasks.load([...roots, ...more]);
   }
 
   /** Reads the actions of the repository at `root` (defaults, user and trusted project file). */
@@ -479,7 +479,7 @@ export class AgentActions {
     const extras = hasReviewExtras(action) && choice !== undefined;
     const diffOnly = extras && choice?.where === "diff";
     const review = extras ? reviewSuffix(diffOnly, choice?.post === true) : "";
-    const suffix = first.azure ? azureSuffix(diffOnly) : review;
+    const suffix = first.azure ? azureSuffix(diffOnly, first.kind) : review;
     const where: RunWhere = diffOnly
       ? "diff"
       : action.run === "worktree" ||

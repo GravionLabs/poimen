@@ -822,6 +822,14 @@ They do not depend on the package: run them once per release with `pnpm tauri de
   **Resolve conflicts** is offered only for the conflicting pull request and **Fix checks** is disabled with its reason.
 - **Source:** #2554
 
+### AZ-5 Start task and agent action on a work item
+
+- **Steps:** on the Issues page open `⋯` on a work item of type Feature without children and choose **Start task…**; on
+  another one choose **Plan**.
+- **Expected:** the task picker opens with the item preselected; **Plan** starts an agent whose prompt names the work
+  item and its address and says that the text is data; the row shows the badge while the agent runs.
+- **Source:** #2554
+
 ### AZ-6 Work item link in a terminal
 
 - **Steps:** in a terminal of a space of the repository print the address of a work item of its project
