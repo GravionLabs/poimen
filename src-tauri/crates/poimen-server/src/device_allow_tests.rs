@@ -148,6 +148,57 @@ fn the_terminal_list_of_a_device_leaves_the_verify_out() {
 }
 
 #[test]
+fn a_renamed_terminal_reaches_a_device_without_its_verify() {
+    let env = Env::start("verify-event");
+    let space = env.local.create_space("s", &env.work()).unwrap();
+    let terminal = env
+        .local
+        .create_terminal(&TerminalCreate {
+            space_id: space.id,
+            command: Some(vec![if cfg!(windows) { "cmd.exe" } else { "sh" }.into()]),
+            ..Default::default()
+        })
+        .unwrap();
+    let verify = serde_json::from_value(json!({
+        "status": "failed",
+        "command": "make",
+        "tail": ["SCREEN-SECRET"],
+        "started_at": 0,
+        "timeout_ms": 1,
+    }))
+    .unwrap();
+    lock(&env.shared.inner).terminals[0].info.verify = Some(verify);
+    let events = env
+        .device
+        .subscribe_with(EventsSubscribe::default())
+        .unwrap();
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for event in events.flatten() {
+            if tx.send(event).is_err() {
+                return;
+            }
+        }
+    });
+    env.local
+        .request(
+            "terminal.rename",
+            json!({ "terminal_id": terminal.id, "name": "renamed" }),
+        )
+        .unwrap();
+    let renamed = loop {
+        let event = rx
+            .recv_timeout(Duration::from_secs(20))
+            .expect("terminal.renamed in time");
+        if let Event::TerminalRenamed { terminal } = event {
+            break terminal;
+        }
+    };
+    assert_eq!(renamed.name, "renamed");
+    assert!(renamed.verify.is_none(), "{:?}", renamed.verify);
+}
+
+#[test]
 fn a_device_may_prompt_an_agent() {
     let env = Env::start("prompt");
     let space = env.local.create_space("s", &env.work()).unwrap();

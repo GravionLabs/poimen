@@ -87,6 +87,14 @@ pub(crate) fn shows(event: &Event) -> bool {
     }
 }
 
+/// Takes out of an event of [`shows`] what a device must not get: the `verify` of a terminal,
+/// whose command and screen lines are terminal output.
+pub(crate) fn redact(event: &mut Event) {
+    if let Event::TerminalCreated { terminal } | Event::TerminalRenamed { terminal } = event {
+        terminal.verify = None;
+    }
+}
+
 #[cfg(test)]
 #[path = "device_allow_tests.rs"]
 mod tests;
