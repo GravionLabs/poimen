@@ -41,6 +41,7 @@ function item(id: number, over: Partial<WorkItem> = {}): WorkItem {
 
 const WEB: ProjectItems = {
   project: "acme/Web",
+  itemUrl: "https://dev.azure.com/acme/Web/_workitems/edit/",
   repos: ["acme/Web/site"],
   status: "ok",
   truncated: false,

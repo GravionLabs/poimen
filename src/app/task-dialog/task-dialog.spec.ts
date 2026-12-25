@@ -36,7 +36,10 @@ const ISSUES = [
     assignees: ["octo"],
   }),
   issue(10, "Tasks epic", { level: "epic", labels: ["epic"] }),
-  issue(7, "Crash on start", { level: "bug", labels: ["bug", "needs-decision"] }),
+  issue(7, "Crash on start", {
+    level: "bug",
+    labels: ["bug", "needs-decision"],
+  }),
   issue(3, "Typo"),
 ];
 const MODES = {
@@ -77,6 +80,7 @@ async function setup(
 ) {
   tauri.reset();
   tauri.answer("task_issues", issuesAnswer);
+  tauri.answer("azure_work_items", () => ({ projects: [] }));
   tauri.answer("get_task_modes", () => MODES);
   TestBed.resetTestingModule();
   TestBed.overrideComponent(TaskDialog, {
@@ -113,7 +117,16 @@ async function setup(
     await settle();
   };
   const rows = () => [...root.querySelectorAll(".issue")].map((r) => r.textContent!.trim());
-  return { picker, root, key, type, rows, opened, result: () => result, settle };
+  return {
+    picker,
+    root,
+    key,
+    type,
+    rows,
+    opened,
+    result: () => result,
+    settle,
+  };
 }
 
 describe("filterIssues and markers", () => {
@@ -229,7 +242,12 @@ describe("TaskDialog", () => {
     expect(root.textContent).toContain("Enter picks issue #42");
     await key("Enter");
     await opened;
-    expect(result()).toEqual({ number: 42, title: null, url: null, mode: "agent" });
+    expect(result()).toEqual({
+      number: 42,
+      title: null,
+      url: null,
+      mode: "agent",
+    });
   });
 
   it("Enter without a match or number returns nothing", async () => {
@@ -308,5 +326,187 @@ describe("TaskDialog machine selector", () => {
     press("Enter");
     await opened;
     expect(result()?.number).toBeTypeOf("number");
+  });
+});
+
+describe("TaskDialog with work items", () => {
+  const ITEM_URL = "https://dev.azure.com/acme/Web/_workitems/edit/";
+  const item = (id: number, type: string, title: string, state: string, assignee?: string) => ({
+    id,
+    type,
+    title,
+    state,
+    assignee: assignee ?? null,
+    parent: null,
+    mine: false,
+    url: `${ITEM_URL}${id}`,
+  });
+  const ITEMS = [
+    item(31, "User Story", "Add login", "Active", "Ada"),
+    item(32, "Bug", "Crash", "New"),
+    item(33, "User Story", "Add logout", "New"),
+  ];
+  const project = (over: object) => ({
+    project: "acme/Web",
+    repos: ["acme/Web/site"],
+    itemUrl: ITEM_URL,
+    ...over,
+  });
+  const LIST = project({ status: "ok", items: ITEMS, truncated: false });
+  const noIssues = () => {
+    throw { kind: "other", message: "no GitHub repository" };
+  };
+
+  async function open(answer: object = LIST) {
+    return setup(noIssues, async () => {
+      tauri.answer("azure_work_items", () => ({ projects: [answer] }));
+      tauri.answer("list_machines", () => [
+        { name: "dev", ssh: "me@dev", state: "connected", serverVersion: "1" },
+      ]);
+      await TestBed.inject(Machines).refresh();
+    });
+  }
+  const text = (root: HTMLElement, selector: string) =>
+    root.querySelector(selector)?.textContent?.trim().replace(/\s+/g, " ");
+  const levels = (root: HTMLElement) =>
+    [...root.querySelectorAll(".level")].map((b) => b.textContent!.trim());
+  const cells = (root: HTMLElement) =>
+    [...root.querySelectorAll(".issue")].map((r) =>
+      [...r.querySelectorAll("span")].map((s) => s.textContent!.trim()),
+    );
+
+  it("lists the work items with their texts, types as levels and no machine select", async () => {
+    const { root } = await open();
+    expect(tauri.calls("azure_work_items")).toEqual([{ dirs: ["/work/app"] }]);
+    expect(cells(root)).toEqual([
+      ["#31", "User Story", "Add login", "Active", "[@Ada]"],
+      ["#32", "Bug", "Crash", "New"],
+      ["#33", "User Story", "Add logout", "New"],
+    ]);
+    expect(levels(root)).toEqual(["User Story", "Bug"]);
+    expect(root.textContent).toContain("Pick a work item");
+    expect(root.querySelector("input")!.getAttribute("aria-label")).toBe("Filter work items");
+    expect(root.querySelector("ul")!.getAttribute("aria-label")).toBe("Open work items");
+    expect(root.querySelector(".error")).toBeNull();
+    expect(root.querySelector(".notice")).toBeNull();
+    expect(root.querySelector("hx-select")).toBeNull();
+  });
+
+  it("filters by id, title, state and type", async () => {
+    const { root, type, settle } = await open();
+    const ids = () => cells(root).map((c) => c[0]);
+    await type("32");
+    expect(ids()).toEqual(["#32"]);
+    await type("logout");
+    expect(ids()).toEqual(["#33"]);
+    await type("active");
+    expect(ids()).toEqual(["#31"]);
+    await type("zzz");
+    expect(text(root, ".hint")).toBe("No matching open work item.");
+    await type("");
+    [...root.querySelectorAll<HTMLButtonElement>(".level")][1].click();
+    await settle();
+    expect(ids()).toEqual(["#32"]);
+  });
+
+  it("picks a work item with Tab and Enter, without the remembered machine", async () => {
+    const { picker, key, opened, result } = await open();
+    picker.setMachine("dev");
+    await key("ArrowDown");
+    await key("Tab");
+    await key("Enter");
+    await opened;
+    expect(result()).toStrictEqual({
+      number: 32,
+      title: "Crash",
+      url: "https://dev.azure.com/acme/Web/_workitems/edit/32",
+      mode: "plain",
+    });
+  });
+
+  it("highlights a preselected id", async () => {
+    const { picker } = await open();
+    void picker.open("/work/app", 33);
+    await vi.waitFor(() => expect(picker.loading()).toBe(false));
+    expect(picker.activeIssue()?.number).toBe(33);
+    picker.cancel();
+  });
+
+  it("a typed id has the address of the project", async () => {
+    const { root, type, key, opened, result } = await open();
+    await type("#99");
+    expect(text(root, ".typed")).toBe("Enter picks work item #99.");
+    await key("Enter");
+    await opened;
+    expect(result()).toStrictEqual({
+      number: 99,
+      title: null,
+      url: "https://dev.azure.com/acme/Web/_workitems/edit/99",
+      mode: "agent",
+    });
+  });
+
+  it.each([
+    [
+      project({
+        status: "error",
+        error: { kind: "not-logged-in" },
+        message: "Run: az login",
+      }),
+      "Run: az login You can still type a work item id.",
+    ],
+    [
+      project({ status: "no-iteration", team: "Web Team" }),
+      "The team Web Team has no current iteration. Set one for the team in Azure DevOps. You can still type a work item id.",
+    ],
+  ])("says why the list is missing and takes a typed id (%#)", async (answer, notice) => {
+    const { root, type, key, opened, result } = await open(answer);
+    expect(text(root, ".notice")).toBe(notice);
+    expect(root.textContent).not.toContain("No matching");
+    expect(levels(root)).toEqual([]);
+    await type("7");
+    await key("Enter");
+    await opened;
+    expect(result()?.url).toBe("https://dev.azure.com/acme/Web/_workitems/edit/7");
+  });
+
+  it("says that a list is cut", async () => {
+    const { root, type } = await open(project({ status: "ok", items: ITEMS, truncated: true }));
+    expect(text(root, ".notice")).toBe(
+      "Only the first 200 work items are listed. You can still type the id of another one.",
+    );
+    await type("zzz");
+    expect(text(root, ".hint")).toBe("No matching open work item.");
+  });
+
+  it("shows the issues when the work item read fails", async () => {
+    const { rows, root, picker } = await setup(undefined, async () =>
+      tauri.answer("azure_work_items", () => {
+        throw "boom";
+      }),
+    );
+    expect(rows()).toHaveLength(4);
+    expect(picker.loading()).toBe(false);
+    expect(root.textContent).toContain("Pick an issue");
+  });
+
+  it("Enter while the list loads picks nothing, and a late answer changes nothing", async () => {
+    const { picker } = await setup();
+    let answer!: (value: unknown) => void;
+    tauri.answer("azure_work_items", () => new Promise((r) => (answer = r)));
+    void picker.open("/work/azure");
+    picker.setQuery("5");
+    picker.confirm();
+    expect(picker.isOpen()).toBe(true);
+    const late = answer;
+    tauri.answer("azure_work_items", () => ({ projects: [] }));
+    void picker.open("/work/app");
+    await vi.waitFor(() => expect(picker.loading()).toBe(false));
+    late({ projects: [LIST] });
+    await new Promise((r) => queueMicrotask(() => r(null)));
+    await Promise.resolve();
+    expect(picker.kind()).toBe("issue");
+    expect(picker.issues().map((i) => i.number)).toEqual([12, 10, 7, 3]);
+    picker.cancel();
   });
 });

@@ -50,6 +50,9 @@ pub struct ProjectItems {
     pub project: String,
     /// The known repositories of the project (`organization/project/name`), for the filter.
     pub repos: Vec<String>,
+    /// The address of a work item of the project without its id.
+    #[serde(rename = "itemUrl")]
+    pub item_url: String,
     #[serde(flatten)]
     pub outcome: Outcome,
 }
@@ -229,6 +232,14 @@ fn query<R: Runner>(
     }
 }
 
+/// What the id of a work item of `project` is appended to for its address.
+fn item_url(project: &Project) -> String {
+    format!(
+        "{}/_workitems/edit/",
+        azure_url(&project.organization, Some(&project.name), None)
+    )
+}
+
 fn parse_item(project: &Project, node: &Value) -> Option<WorkItem> {
     let id = node["id"].as_u64()?;
     let fields = &node["fields"];
@@ -245,10 +256,7 @@ fn parse_item(project: &Project, node: &Value) -> Option<WorkItem> {
             .map(str::to_owned),
         parent: fields["System.Parent"].as_u64(),
         mine: false,
-        url: format!(
-            "{}/_workitems/edit/{id}",
-            azure_url(&project.organization, Some(&project.name), None)
-        ),
+        url: format!("{}{id}", item_url(project)),
     })
 }
 
@@ -302,6 +310,7 @@ pub fn load_projects<R: Runner + Sync>(client: &Client<R>, projects: Vec<Project
                 .map(|(project, handle)| ProjectItems {
                     project: format!("{}/{}", project.organization, project.name),
                     repos: project.repos.clone(),
+                    item_url: item_url(project),
                     outcome: match handle.join() {
                         Ok(Ok(outcome)) => outcome,
                         Ok(Err(error)) => failed(error),
