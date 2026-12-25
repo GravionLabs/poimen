@@ -99,6 +99,9 @@ impl Sources {
             if let Some(s) = &c.teardown {
                 add(&mut out, "teardown".into(), s);
             }
+            if let Some(v) = &c.verify {
+                add(&mut out, "verify".into(), &v.command);
+            }
             for cmd in &c.commands {
                 add(&mut out, format!("command \"{}\"", cmd.name), &cmd.command);
             }
@@ -226,6 +229,7 @@ mod tests {
         "layout": {"panes": [{"name": "agent", "command": "claude"},
                              {"name": "sh", "split": {"direction": "down"}}]},
         "setup": "pnpm install", "teardown": "echo bye",
+        "verify": "pnpm check",
         "commands": [{"name": "test", "command": "pnpm test", "target": "terminal"}],
         "presets": [{"name": "duo", "panes": [{"name": "a", "command": "vim"}]}]
     }"#;
@@ -290,6 +294,7 @@ mod tests {
                 ("layout: pane \"agent\"", "claude"),
                 ("setup", "pnpm install"),
                 ("teardown", "echo bye"),
+                ("verify", "pnpm check"),
                 ("command \"test\"", "pnpm test"),
                 ("preset \"duo\": pane \"a\"", "vim"),
             ]
@@ -311,11 +316,31 @@ mod tests {
             Gate::Ask(req) => {
                 assert_eq!(req.root, ROOT);
                 assert_eq!(req.hash, sha256_hex(FILE));
-                assert_eq!(req.commands.len(), 5);
+                assert_eq!(req.commands.len(), 6);
                 assert_eq!(req.files, [format!("{ROOT}/{PROJECT_FILE}")]);
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_file_whose_only_command_is_verify_is_asked_about() {
+        let text = r#"{"verify": "pnpm check"}"#;
+        let s = sources(Some(text), None);
+        match gate(&s, &BTreeMap::new(), None) {
+            Gate::Ask(req) => assert_eq!(
+                req.commands,
+                [ListedCommand {
+                    what: "verify".into(),
+                    command: "pnpm check".into()
+                }]
+            ),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            gate(&s, &trusted(&sha256_hex(text)), None),
+            Gate::Run { store: None }
+        );
     }
 
     #[test]

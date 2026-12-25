@@ -38,6 +38,9 @@ A new space of this repository then gets an agent pane with a test pane on its r
 | `setup` | A command that runs once, visibly, in a tab named `setup` of a newly created space |
 | `setupPolicy` | `"start"` (default): the root pane starts at once, beside the setup. `"wait"`: the root pane's command is typed only after `setup` exited 0 |
 | `teardown` | A command that runs in a worktree before **Clean up merged tasks** removes it, and from *Project: Run teardown* in the palette |
+| `verify` | A command that checks the work in the repository, such as the tests. poimen reads it and asks for trust for it, but does not run it yet |
+| `verifyPolicy` | What a failed verify does: `"report"` (default) reports the result, `"return"` sends the work back to the agent |
+| `verifyTimeoutMinutes` | The longest the verify may run: a whole number of minutes from 1 to 120, default 10 |
 | `commands[]` | Palette entries *Project: &lt;name&gt;*: `name` (unique), `command` and `target`. `terminal` opens a tab named after the entry and types the command; `agent` sends the command as a prompt to the space's agent |
 | `presets[]` | Palette entries *Preset: &lt;name&gt;*: a `name` and `panes[]` or `tabs[]` as in `layout`. The preset adds its tabs at the end of the focused space |
 | `tasks` | Task modes of this repository (`modes[]`) and the worktree folder (`worktreeDir`), as `tasks` in your own config. A project mode replaces your mode of the same name; its `sandbox` can only make the [sandbox profile](/guide/sandbox) stricter (experimental) |
@@ -89,7 +92,7 @@ The teardown runs in the worktree through your shell (`$SHELL -lc`; PowerShell o
 
 ## Trust
 
-The layout commands, `setup`, `teardown`, `commands[]`, the panes of `presets[]`, the task modes, the agent actions and the copies of `worktree.copy` run only after you trusted the repository. Before a new space would run one, poimen asks.
+The layout commands, `setup`, `teardown`, `verify`, `commands[]`, the panes of `presets[]`, the task modes, the agent actions and the copies of `worktree.copy` run only after you trusted the repository. Before a new space would run one, poimen asks.
 
 <Screenshot src="trust-prompt-dark.png" light="trust-prompt-light.png" alt="The dialog Trust this project? with the repository path, the list of commands of the project file and the buttons Cancel, Run without project commands and Trust and run" caption="The trust prompt lists every command of the file (demo data, follows the site theme)." />
 
