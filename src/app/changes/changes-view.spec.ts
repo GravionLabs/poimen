@@ -23,7 +23,8 @@ import {
   type FileContent,
 } from "./changes";
 import { ChangesView } from "./changes-view";
-import { DiffEditor, diffThemeRules } from "./diff-editor";
+import { DiffEditor } from "./diff-editor";
+import { diffThemeRules } from "./diff-theme";
 import { choose, shown } from "../../testing/select";
 
 vi.mock("@tauri-apps/api/core", async () => ({
