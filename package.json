@@ -20,6 +20,8 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "check:changed": "node scripts/check-changed.mjs",
+    "load:server": "node scripts/server-load.mjs",
+    "load:test": "node --test scripts/server-load.test.mjs",
     "ratchets": "node scripts/ratchets/run-ratchets.mts",
     "ratchets:test": "node --test scripts/ratchets/checks.test.mjs",
     "fixtures:list": "node scripts/fixtures.mjs list",
