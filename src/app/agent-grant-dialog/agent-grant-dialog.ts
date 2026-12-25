@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { HxButton, HxCheckbox, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
 import { AgentGrants, durationText, type GrantRequest } from "../core/agent-grants";
 import { ShownRequest } from "../core/shown-request";
+import { holdsHiddenCharacters, visibleText } from "../core/visible-text";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 
 /** What the user changed in the request on screen: spaces left out, a lower limit, no worktrees. */
@@ -28,6 +29,9 @@ interface Edit {
 export class AgentGrantDialog {
   protected readonly grants = inject(AgentGrants);
   private readonly shown = new ShownRequest(this.grants.current);
+  /** Text an agent chose, with what the user would not see as escapes. */
+  protected readonly visible = visibleText;
+  protected readonly hidden = holdsHiddenCharacters;
   private readonly edit = signal<Edit | null>(null);
   protected readonly duration = durationText;
 

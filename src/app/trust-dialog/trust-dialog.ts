@@ -3,7 +3,7 @@ import { ScriptRuns } from "../core/script-runs";
 import { scheduleTime } from "../core/schedules-model";
 import type { TrustAnswer, TriggerAsk } from "../core/scripts";
 import { SpaceActions } from "../core/space-actions";
-import { hasHiddenCharacters, visibleText } from "../core/visible-text";
+import { holdsHiddenCharacters, visibleText } from "../core/visible-text";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 
@@ -30,13 +30,7 @@ export class TrustDialog {
   protected readonly visible = visibleText;
 
   /** Whether any text of the question holds such characters. */
-  protected hidden(question: object): boolean {
-    return Object.values(question).some((v) =>
-      typeof v === "string"
-        ? hasHiddenCharacters(v)
-        : typeof v === "object" && v !== null && this.hidden(v),
-    );
-  }
+  protected readonly hidden = holdsHiddenCharacters;
 
   protected answerScript(answer: TrustAnswer): void {
     void this.scripts.answerTrust(answer);

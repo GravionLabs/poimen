@@ -18,3 +18,11 @@ export function hasHiddenCharacters(text: string): boolean {
 export function visibleText(text: string): string {
   return text.replace(HIDDEN, (c) => `\\u{${c.codePointAt(0)!.toString(16).toUpperCase()}}`);
 }
+
+/** Whether any text of `value`, also a nested one, holds such characters. */
+export function holdsHiddenCharacters(value: unknown): boolean {
+  if (typeof value === "string") return hasHiddenCharacters(value);
+  return (
+    typeof value === "object" && value !== null && Object.values(value).some(holdsHiddenCharacters)
+  );
+}

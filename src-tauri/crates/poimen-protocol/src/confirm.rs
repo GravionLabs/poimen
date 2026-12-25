@@ -33,7 +33,8 @@ pub struct AgentConfirm {
     /// The terminal prompted; absent for a start in a new terminal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_id: Option<String>,
-    /// The prompt or the command line, shown to the user as is.
+    /// What the write does, shown to the user as is: the prompt or the command line; for
+    /// `start_shell` also the directory and the environment the call sets.
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait_ms: Option<u64>,

@@ -71,6 +71,29 @@ describe("AgentGrantDialog", () => {
     expect(root.textContent).toContain("8 hours");
   });
 
+  it.each([
+    ["a zero-width character", "a\u200bpi", "a\\u{200B}pi"],
+    ["a bidirectional override", "\u202eipa\u202c", "\\u{202E}ipa\\u{202C}"],
+  ])("shows %s in the plan and the names, with a warning", (_, raw, shown) => {
+    const inPlan = setup({ ...request, plan: raw }).root;
+    expect(inPlan.querySelector(".text")?.textContent).toBe(shown);
+    expect(inPlan.querySelector('[data-testid="hidden-characters"]')).not.toBeNull();
+    const lead = setup({ ...request, leadName: raw }).root;
+    expect(lead.querySelector("h2 strong")?.textContent).toBe(shown);
+    expect(lead.textContent).toContain(`when ${shown} ends`);
+    expect(lead.querySelector('[data-testid="hidden-characters"]')).not.toBeNull();
+    // Only a space carries it: the warning looks into the list too.
+    const space = setup({ ...request, spaces: [{ id: "s1", name: raw, path: `/w/${raw}` }] }).root;
+    expect(space.querySelector(".spaces strong")?.textContent).toBe(shown);
+    expect(space.querySelector(".spaces .path")?.textContent).toBe(`/w/${shown}`);
+    expect(space.querySelector('[data-testid="hidden-characters"]')).not.toBeNull();
+  });
+
+  it("warns of nothing for a plain request", () => {
+    const { root } = setup(request);
+    expect(root.querySelector('[data-testid="hidden-characters"]')).toBeNull();
+  });
+
   it("allows the whole plan as asked", () => {
     const { root, grants } = setup(request);
     root.querySelector<HTMLButtonElement>(".allow")!.click();

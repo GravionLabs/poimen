@@ -50,6 +50,37 @@ fn env_arg(args: &Value) -> Result<BTreeMap<String, String>, Fail> {
         .collect()
 }
 
+/// `text` on one line: a line break inside it is shown escaped, so it cannot pass for a line of
+/// its own.
+fn one_line(text: &str) -> String {
+    let mut line = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => line.push_str("\\n"),
+            '\r' => line.push_str("\\r"),
+            '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => {
+                line.push_str(&format!("\\u{{{:X}}}", u32::from(c)));
+            }
+            _ => line.push(c),
+        }
+    }
+    line
+}
+
+/// What the user reads about a call: the command line, the directory when the call sets one, then
+/// `variables`, each on a line of its own.
+fn call_text(
+    argv: &[String],
+    cwd: Option<&str>,
+    variables: impl Iterator<Item = String>,
+) -> String {
+    std::iter::once(one_line(&argv.join(" ")))
+        .chain(cwd.map(|d| format!("cwd: {}", one_line(d))))
+        .chain(variables)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// `start_shell {command, cwd?, name?, space?, env?}`.
 pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
     runs::only_keys(args, &["command", "cwd", "name", "space", "env"])?;
@@ -77,7 +108,21 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
     if !spaces.iter().any(|s| s.id == space_id) {
         return Err(Fail::Tool(format!("space {space_id} not found")));
     }
-    let command_line = argv.join(" ");
+    let cwd = text_arg(args, "cwd");
+    // The confirmation shows all the call sets; the notice stays in the notification center and
+    // names the variables only, because a value can be a secret.
+    let question = call_text(
+        &argv,
+        cwd,
+        extra
+            .iter()
+            .map(|(k, v)| format!("{}={}", one_line(k), one_line(v))),
+    );
+    let notice = call_text(
+        &argv,
+        cwd,
+        extra.keys().map(|k| format!("env: {}", one_line(k))),
+    );
     let allowed = authorize_as(
         client,
         env,
@@ -85,7 +130,7 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
             space_id: &space_id,
             action: AgentWriteAction::StartShell,
             terminal_id: None,
-            text: &command_line,
+            text: &question,
             always_ask: false,
             worktree: false,
             grant: None,
@@ -96,7 +141,7 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
     let terminal = client
         .create_terminal(&TerminalCreate {
             space_id: space_id.clone(),
-            cwd: text_arg(args, "cwd").map(str::to_owned),
+            cwd: cwd.map(str::to_owned),
             name: Some(text_arg(args, "name").map_or(program, str::to_owned)),
             command: Some(argv),
             env: extra,
@@ -125,7 +170,7 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
         &space_id,
         AgentWriteAction::StartShell,
         Some(&terminal.id),
-        &command_line,
+        &notice,
         confirmed,
     );
     Ok(json!({"terminal": terminal.id, "space": space_id, "name": terminal.name}))
