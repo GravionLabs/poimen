@@ -134,7 +134,8 @@ mod tests {
 
     #[test]
     fn set_text_writes_only_the_key_and_the_loader_reads_it_back() {
-        let text = "{\n  // mine\n  \"theme\": \"dark\",\n  \"notifications\": { \"blocked\": false }\n}";
+        let text =
+            "{\n  // mine\n  \"theme\": \"dark\",\n  \"notifications\": { \"blocked\": false }\n}";
         let out = set_text(text, "done", true).unwrap();
         assert!(out.contains("// mine"), "{out}");
         assert!(!out.contains("enabled"), "{out}");
