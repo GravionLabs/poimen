@@ -11,6 +11,19 @@
       "description": "What the root pane of a new space does while setup runs. start (default): its command starts at once, in parallel. wait: its command is typed only after setup exited 0; a failed setup leaves the pane at its prompt with a notice."
     },
     "teardown": { "$ref": "#/$defs/command" },
+    "verify": { "$ref": "#/$defs/command" },
+    "verifyPolicy": {
+      "enum": ["report", "return"],
+      "default": "report",
+      "description": "What a failed verify does. report (default): the result is reported. return: the work goes back to the agent. Read, but not acted on yet."
+    },
+    "verifyTimeoutMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "default": 10,
+      "description": "Longest the verify may run, in minutes."
+    },
     "tasks": {
       "type": "object",
       "description": "Task modes of this repository; merged by name over the user's modes (project wins). Needs trust.",

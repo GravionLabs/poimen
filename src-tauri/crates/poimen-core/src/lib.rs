@@ -56,6 +56,7 @@ mod pr_worktree;
 pub mod project;
 pub mod project_env;
 pub mod project_runner;
+pub mod project_verify;
 pub mod rate_limit_event;
 pub mod relay;
 pub mod release_download;
