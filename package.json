@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.87.0",
   "description": "Desktop GUI to coordinate AI coding agent sessions",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "ng": "ng",
@@ -21,6 +21,8 @@
     "format:check": "oxfmt --check",
     "check:changed": "node scripts/check-changed.mjs",
     "gate": "node scripts/gate.mjs",
+    "load:server": "node scripts/server-load.mjs",
+    "load:test": "node --test scripts/server-load.test.mjs",
     "ratchets": "node scripts/ratchets/run-ratchets.mts",
     "ratchets:test": "node --test scripts/ratchets/checks.test.mjs",
     "fixtures:list": "node scripts/fixtures.mjs list",

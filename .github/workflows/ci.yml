@@ -258,12 +258,18 @@ jobs:
 
   # The poimen backend on Windows: the server crates are tested on windows-latest (named pipes, ConPTY, cmd.exe),
   # the app crate is linted for the Windows target (its tests have Unix-only parts and run in `rust`).
+  # It was the longest job of a pull request, so nextest splits the tests over two runners; part 1 also runs what is
+  # needed once (clippy, doctests, the app crate with the frontend build) and saves the cache for both.
   windows:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    name: windows (server crates test, app clippy)
+    name: windows (server crates test ${{ matrix.part }}/2${{ matrix.part == 1 && ', app clippy' || '' }})
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     env:
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
@@ -273,19 +279,24 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The Tauri macros read the built frontend (frontendDist in tauri.conf.json).
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: matrix.part == 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: matrix.part == 1
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: matrix.part == 1
       - run: pnpm build
+        if: matrix.part == 1
       # fmt is platform-independent and checked in `rust-server`.
       - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
-          cache-save: ${{ github.event_name != 'pull_request' }}
+          cache-save: ${{ github.event_name != 'pull_request' && matrix.part == 1 }}
           packages: ${{ env.PACKAGES }}
           run-fmt: "false"
+          run-clippy: ${{ matrix.part == 1 }}
           run-tests: "false"
       # The runner of the tests (src-tauri/.config/nextest.toml): a process per test.
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
@@ -294,12 +305,15 @@ jobs:
       - name: Test
         shell: bash
         working-directory: src-tauri
+        env:
+          PART: ${{ matrix.part }}
         run: |
           scope=()
           for p in $PACKAGES; do scope+=(-p "$p"); done
-          cargo nextest run --locked "${scope[@]}"
-          cargo test --doc --locked "${scope[@]}"
+          cargo nextest run --locked "${scope[@]}" --partition "slice:$PART/2"
+          if [ "$PART" = 1 ]; then cargo test --doc --locked "${scope[@]}"; fi
       - name: App crate (clippy)
+        if: matrix.part == 1
         shell: bash
         working-directory: src-tauri
         run: cargo clippy -p poimen-app --locked -- -D warnings

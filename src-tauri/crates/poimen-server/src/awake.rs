@@ -8,19 +8,15 @@
 //! standard input, so the hold ends when the server drops the pipe (a release) and when the
 //! server dies (the pipe closes): nothing is left behind.
 
-use std::io;
-use std::process::{Child, Stdio};
+use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use poimen_core::gui_path;
-use poimen_core::keep_awake::keep_awake;
+use poimen_core::keep_awake::{keep_awake, platform_command, spawn};
 use poimen_core::settings::config_path;
 use poimen_protocol::{AgentStatus, Event, TerminalStatus};
-
-use std::sync::mpsc::Sender;
 
 use crate::{Server, Shared, lock, now_millis};
 
@@ -80,48 +76,6 @@ impl Drop for Awake {
     fn drop(&mut self) {
         self.release();
     }
-}
-
-/// The helper's command line for this platform; it waits until its standard input closes.
-fn platform_command() -> Vec<String> {
-    let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect();
-    if cfg!(target_os = "macos") {
-        words(&["caffeinate", "-i", "sh", "-c", "cat >/dev/null"])
-    } else if cfg!(windows) {
-        words(&[
-            "powershell",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] \
-             public static extern uint SetThreadExecutionState(uint f);'; \
-             [void][W.P]::SetThreadExecutionState(0x80000001); \
-             [void][Console]::In.ReadToEnd()",
-        ])
-    } else {
-        words(&[
-            "systemd-inhibit",
-            "--what=sleep:idle",
-            "--who=poimen",
-            "--why=An agent is working",
-            "--mode=block",
-            "sh",
-            "-c",
-            "cat >/dev/null",
-        ])
-    }
-}
-
-fn spawn(command: &[String]) -> io::Result<Child> {
-    let (program, args) = command
-        .split_first()
-        .ok_or_else(|| io::Error::other("empty command"))?;
-    let mut c = gui_path::command(program);
-    c.args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    c.spawn()
 }
 
 impl Shared {
@@ -241,13 +195,10 @@ impl Shared {
     /// Called under the `subscribers` lock: a change stored after the read here is published once
     /// the subscriber is listed (at most twice the same state, never a missed one). Takes no
     /// lock: the order is `awake`, `inner`, `subscribers` (and `runs` before `subscribers`).
-    pub(crate) fn announce_awake(&self, tx: &Sender<Event>, declared: bool) {
-        if !declared {
-            return;
-        }
-        let _ = tx.send(Event::ServerAwakeChanged {
+    pub(crate) fn awake_announcement(&self, declared: bool) -> Option<Event> {
+        declared.then(|| Event::ServerAwakeChanged {
             awake: self.awake.held.load(Ordering::SeqCst),
-        });
+        })
     }
 }
 

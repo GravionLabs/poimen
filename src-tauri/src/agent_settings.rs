@@ -292,11 +292,17 @@ pub fn set_terminal_history(
     poimen_core::settings::save_with(&home, |text| set_terminal_history_text(text, &value))
 }
 
-/// Writes only `agents.keepAwake` (#987); the server reads it from the file itself.
+/// Writes only `agents.keepAwake` (#987); the server reads it from the file itself, the app's
+/// hold for connected machines (#2399) is checked again at once.
 #[tauri::command]
-pub fn set_keep_awake(on: bool) -> Result<(), String> {
+pub fn set_keep_awake(
+    awake: tauri::State<'_, std::sync::Arc<crate::remote_awake::RemoteAwake>>,
+    on: bool,
+) -> Result<(), String> {
     let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_keep_awake(&home, on)
+    save_keep_awake(&home, on)?;
+    awake.refresh();
+    Ok(())
 }
 
 /// Returns `text` with `terminalPriority` set, touching nothing else.

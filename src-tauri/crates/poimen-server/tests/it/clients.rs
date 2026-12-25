@@ -10,6 +10,10 @@ use poimen_client::{Client, EventStream};
 use poimen_server::{Config, Server};
 
 fn start(name: &str) -> (Client, ServerDir) {
+    start_with_queue(name, None)
+}
+
+fn start_with_queue(name: &str, queue: Option<usize>) -> (Client, ServerDir) {
     let dir = ServerDir::new(&format!("poimen-clients-{name}-"));
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -23,6 +27,9 @@ fn start(name: &str) -> (Client, ServerDir) {
         pty_host: crate::server_dir::pty_host(&dir),
     };
     let server = Server::bind(config.clone()).unwrap();
+    if let Some(events) = queue {
+        server.set_subscriber_queue(events);
+    }
     dir.serve(server);
     (Client::new(&config.socket), dir)
 }
@@ -116,4 +123,49 @@ fn undeclared_subscribers_get_no_clients_changed() {
         client.ping().unwrap().clients,
         vec![ClientKind::Tui, ClientKind::Unknown]
     );
+}
+
+#[test]
+fn a_subscriber_that_never_reads_is_removed_and_the_client_can_subscribe_again() {
+    let (client, dir) = start_with_queue("slow", Some(8));
+    let log = dir.join("state").join("server.log");
+    let removed = || -> Vec<String> {
+        std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| l.contains("removed the subscriber"))
+            .map(str::to_string)
+            .collect()
+    };
+    let space = client
+        .create_space("work", &dir.join("state").display().to_string())
+        .unwrap()
+        .id;
+    let mut silent = client.subscribe_as(info(ClientKind::Tui)).unwrap();
+
+    // The socket takes some events before the queue of the subscription fills.
+    let mut renames = 0;
+    while removed().is_empty() {
+        renames += 1;
+        assert!(renames < 20_000, "the subscriber was never removed");
+        client
+            .rename_space(&space, &format!("name {renames}"))
+            .unwrap();
+    }
+
+    assert_eq!(client.ping().unwrap().clients, Vec::<ClientKind>::new());
+    // Its connection is closed: what is left to read ends.
+    assert!(silent.by_ref().any(|event| event.is_err()));
+    let lines = removed();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("(tui): more than 8 events waited"),
+        "{lines:?}"
+    );
+
+    let again = listen(client.subscribe_as(info(ClientKind::Tui)).unwrap());
+    client.rename_space(&space, "after").unwrap();
+    again
+        .recv_timeout(Duration::from_secs(10))
+        .expect("an event on the new subscription");
 }
