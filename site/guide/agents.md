@@ -56,6 +56,7 @@ The graph is laid out automatically, left to right or top to bottom (no manual p
 - Claude Code nodes also show their tokens: total input (input + cache read + cache creation) and output, compact (`12.3k`), live while the node runs. The main node adds the context fill at its latest message, a skill or subagent node the context fill when it started. The tooltip lists the four counts and the model. A skill's tokens are the calling agent's messages between its call and its result; a subagent's come from its own transcript and are not counted again in the parent. Without usage data (Copilot CLI logs none) the row is hidden, never zeros. There is no cost in currency.
 - A click on a subagent node opens its transcript in the Output tab.
 - The canvas zooms (buttons, `Ctrl`+wheel), pans (drag), fits, has a minimap and a direction toggle (kept), and keeps its view while new nodes appear.
+- With the focus on the canvas or a node, the arrow keys pan, `+` and `-` zoom and `0` fits.
 
 **A script's run.** When the terminal runs a script that [writes a run](/guide/runs#report-your-own-runs), such as a loop with several agent sessions, the Flow draws the run: its tasks and workers instead of one agent's transcript. A worker of Claude Code or Copilot CLI on this computer whose session was recorded has an arrow (**Show session of** …) that opens its skills and subagents below it; **Retry** reads a session again that could not be loaded.
 

@@ -1,59 +1,33 @@
-<f-flow
-  fDraggable
+<hx-flow
+  appKeepView
+  appFlowDots
+  appFlowEdges
+  appFlowMinimap
+  appFlowSpacing
   class="flow"
-  [attr.aria-label]="shownRun() ? 'Run flow' : 'Agent flow'"
-  (fFullRendered)="fit(false)"
+  [nodes]="steps()"
+  [connections]="connections()"
+  [direction]="direction()"
+  [label]="shownRun() ? 'Run flow' : 'Agent flow'"
+  (nodeChosen)="choose($event)"
 >
-  <f-background>
-    <f-circle-pattern />
-  </f-background>
-  <f-canvas fZoom [fZoomMinimum]="0.25" [fZoomMaximum]="1.8">
-    @for (edge of edges(); track edge.id) {
-      <f-connection
-        [fConnectionId]="edge.id"
-        [fSourceId]="'out:' + edge.from"
-        [fTargetId]="'in:' + edge.to"
-        fType="segment"
-        fBehavior="fixed"
-        [fOffset]="24"
-        [fRadius]="8"
-        [fReassignDisabled]="true"
-        [fSelectionDisabled]="true"
-      >
-        <f-connection-marker-arrow />
-      </f-connection>
-    }
-    @for (item of runNodes(); track item.node.id) {
+  <ng-template [hxFlowNode]="steps()" let-step>
+    @if (step.run; as node) {
       <div
-        fNode
         class="node run-node"
-        [class]="'node run-node ' + item.node.kind + ' tone-' + item.node.tone"
-        [class.running]="item.node.running"
-        [fNodeId]="item.node.id"
-        [fNodePosition]="item.position"
-        [fNodeSize]="{ width: width, height: height }"
-        [fNodeDraggingDisabled]="true"
-        [fNodeSelectionDisabled]="true"
-        [fConnectOnNode]="false"
-        [attr.aria-label]="item.node.title + ', ' + item.node.kind + ', ' + item.node.label"
+        [class]="'node run-node ' + node.kind + ' tone-' + node.tone"
+        [class.running]="node.running"
+        [appFlowNodeRole]="false"
       >
-        @if (item.node.kind !== "run") {
-          <span
-            fConnector
-            fConnectorType="target"
-            class="dot in"
-            [class.vertical]="direction() === 'TB'"
-            [fConnectorId]="'in:' + item.node.id"
-            [fConnectorConnectableSide]="inSide()"
-            [fConnectorDisabled]="true"
-          ></span>
+        @if (node.kind !== "run") {
+          <span class="dot in" [class.vertical]="direction() === 'TB'"></span>
         }
         <div class="row">
-          <span class="kind">{{ item.node.kind }}</span>
-          <span class="status" [attr.data-tone]="item.node.tone">{{ item.node.label }}</span>
+          <span class="kind">{{ node.kind }}</span>
+          <span class="status" [attr.data-tone]="node.tone">{{ node.label }}</span>
         </div>
-        <div class="title">{{ item.node.title }}</div>
-        @if (workers().get(item.node.id)?.state === "failed") {
+        <div class="title">{{ node.title }}</div>
+        @if (workers().get(node.id)?.state === "failed") {
           <hx-message class="load-error" severity="error" size="small">
             <span class="body">
               <span>Not loaded</span>
@@ -62,8 +36,8 @@
                 hx-button
                 variant="text"
                 size="small"
-                [attr.aria-label]="'Retry loading the session of ' + item.node.title"
-                (click)="retryWorker(item.node)"
+                [attr.aria-label]="'Retry loading the session of ' + node.title"
+                (click)="retryWorker(node)"
               >
                 Retry
               </button>
@@ -71,13 +45,13 @@
           </hx-message>
         } @else {
           <div class="meta">
-            @if (runDuration(item.node); as d) {
+            @if (runDuration(node); as d) {
               <span>{{ d }}</span>
             }
-            @if (item.node.detail) {
-              <span>{{ item.node.detail }}</span>
+            @if (node.detail) {
+              <span>{{ node.detail }}</span>
             }
-            @if (workers().get(item.node.id)?.state === "waiting") {
+            @if (workers().get(node.id)?.state === "waiting") {
               <span
                 class="type"
                 hx-tooltip="Waiting for the transcript"
@@ -87,10 +61,10 @@
             }
           </div>
         }
-        @if (workers().get(item.node.id)?.main; as main) {
+        @if (workers().get(node.id)?.main; as main) {
           <app-flow-node-tokens [node]="main" />
         }
-        @if (item.node.session) {
+        @if (node.session) {
           <button
             type="button"
             hx-button
@@ -99,100 +73,61 @@
             size="small"
             iconOnly
             class="expand"
-            [attr.aria-expanded]="expanded(item.node)"
-            [attr.aria-label]="expandLabel(item.node)"
-            [hx-tooltip]="expandLabel(item.node)"
-            (click)="toggleWorker(item.node)"
+            [attr.aria-expanded]="expanded(node)"
+            [attr.aria-label]="expandLabel(node)"
+            [hx-tooltip]="expandLabel(node)"
+            (click)="toggleWorker(node)"
           >
             <app-icon
               class="hx-button-icon"
-              [name]="expanded(item.node) ? 'chevronDown' : 'chevronRight'"
+              [name]="expanded(node) ? 'chevronDown' : 'chevronRight'"
             />
           </button>
         }
-        <span
-          fConnector
-          fConnectorType="source"
-          class="dot out"
-          [class.vertical]="direction() === 'TB'"
-          [fConnectorId]="'out:' + item.node.id"
-          [fConnectorConnectableSide]="outSide()"
-          [fConnectorDisabled]="true"
-        ></span>
+        <span class="dot out" [class.vertical]="direction() === 'TB'"></span>
       </div>
-    }
-    @for (item of nodes(); track item.node.id) {
+    } @else if (step.agent; as node) {
       <div
-        fNode
         class="node"
-        [class]="'node ' + item.node.kind"
-        [class.running]="item.node.status === 'running'"
-        [class.failed]="item.node.status === 'failed'"
-        [class.closed]="item.node.closed"
-        [class.link]="isLink(item.node)"
-        [fNodeId]="item.node.id"
-        [fNodePosition]="item.position"
-        [fNodeSize]="{ width: width, height: height }"
-        [fNodeDraggingDisabled]="true"
-        [fNodeSelectionDisabled]="true"
-        [fConnectOnNode]="false"
-        [attr.role]="isLink(item.node) ? 'button' : null"
-        [attr.tabindex]="isLink(item.node) ? 0 : null"
-        [attr.title]="tooltip(item.node)"
-        [attr.aria-label]="item.node.title + ', ' + item.node.kind + ', ' + statusText(item.node)"
-        (click)="open(item.node)"
-        (keydown)="onKey($event, item.node)"
+        [class]="'node ' + node.kind"
+        [class.running]="node.status === 'running'"
+        [class.failed]="node.status === 'failed'"
+        [class.closed]="node.closed"
+        [class.link]="isLink(node)"
+        [attr.title]="tooltip(node)"
+        [appFlowNodeRole]="isLink(node)"
       >
-        @if (item.node.kind !== "main") {
-          <span
-            fConnector
-            fConnectorType="target"
-            class="dot in"
-            [class.vertical]="direction() === 'TB'"
-            [fConnectorId]="'in:' + item.node.id"
-            [fConnectorConnectableSide]="inSide()"
-            [fConnectorDisabled]="true"
-          ></span>
+        @if (node.kind !== "main") {
+          <span class="dot in" [class.vertical]="direction() === 'TB'"></span>
         }
         <div class="row">
           <span class="kind">{{
-            item.node.kind === "agent"
+            node.kind === "agent"
               ? "subagent"
-              : item.node.kind === "terminal"
+              : node.kind === "terminal"
                 ? "started agent"
-                : item.node.kind
+                : node.kind
           }}</span>
-          <span class="status" [attr.data-status]="item.node.status">{{
-            statusText(item.node)
-          }}</span>
+          <span class="status" [attr.data-status]="node.status">{{ statusText(node) }}</span>
         </div>
-        <div class="title" [title]="item.node.title">{{ item.node.title }}</div>
+        <div class="title" [title]="node.title">{{ node.title }}</div>
         <div class="meta">
-          @if (item.node.type) {
-            <span class="type" [title]="item.node.type">{{ item.node.type }}</span>
+          @if (node.type) {
+            <span class="type" [title]="node.type">{{ node.type }}</span>
           }
-          @if (duration(item.node); as d) {
+          @if (duration(node); as d) {
             <span>{{ d }}</span>
           }
-          @if (item.node.tools) {
-            <span>{{ item.node.tools }} tool calls</span>
+          @if (node.tools) {
+            <span>{{ node.tools }} tool calls</span>
           }
         </div>
-        <app-flow-node-tokens [node]="item.node" />
-        <span
-          fConnector
-          fConnectorType="source"
-          class="dot out"
-          [class.vertical]="direction() === 'TB'"
-          [fConnectorId]="'out:' + item.node.id"
-          [fConnectorConnectableSide]="outSide()"
-          [fConnectorDisabled]="true"
-        ></span>
+        <app-flow-node-tokens [node]="node" />
+        <span class="dot out" [class.vertical]="direction() === 'TB'"></span>
       </div>
     }
-  </f-canvas>
-  <f-minimap class="minimap" [fMinSize]="600" />
-</f-flow>
+  </ng-template>
+</hx-flow>
 <ng-content />
 <div class="tools" role="toolbar" aria-label="Flow view">
   <button
