@@ -21,7 +21,10 @@ export interface ConfirmRequest {
   callerName: string;
   action: AgentWriteAction;
   spaceName: string;
-  /** The prompt or the command line, shown as is. */
+  /**
+   * The prompt or the command line; for `start_shell` also the directory and the environment the
+   * call sets. The dialog shows it through `visibleText`.
+   */
   text: string;
 }
 

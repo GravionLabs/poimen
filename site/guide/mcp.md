@@ -145,7 +145,9 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 - A **`start_shell`, `start_agent` without `worktree` and `create_space`** needs no confirmation in any space once you turned on [starts in other spaces](#starts-in-other-spaces-without-asking).
 - In **any other space**, for every **`create_space`**, and for a worktree start you did not allow, poimen asks you in the app and waits up to 60 seconds. A declined or unanswered request, or one while the app is not open, is refused.
 - `write_terminal` asks **every time**, also in the calling agent's own space, and the dialog shows the text. The only exception is a terminal the same agent started with `start_shell`. No setting turns the question off.
-- Every write shows in the notification center with the terminal that made it.
+- For `start_shell` the dialog shows all the call sets: the command line, then `cwd: <directory>` when the call sets `cwd`, then one `NAME=value` line per variable of `env`. A line break inside one of them is shown escaped (`\n`).
+- The agent confirmation and the grant dialog show characters you would not see, such as a zero-width character or one that reverses the text, as `\u{…}` and warn you.
+- Every write shows in the notification center with the terminal that made it. For every `start_shell`, asked or not, that notice has the command line, the directory and the names of the variables (`env: NAME`), never their values.
 
 <Screenshot src="agent-confirm-dialog-dark.png" light="agent-confirm-dialog-light.png" alt="The dialog claude wants to start an agent in billing-api: the prompt it runs, the note that the space is not the one of claude and that it waits up to 60 seconds, and the buttons Decline and Allow once" caption="An agent asks to start an agent in another space; poimen waits for your answer (demo data, follows the site theme)." />
 

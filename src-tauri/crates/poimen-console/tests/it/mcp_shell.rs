@@ -261,6 +261,73 @@ fn another_space_runs_after_approval() {
     assert!(screen_has(&f.client, id, "approved-run"));
 }
 
+/// Approves the one question of a `start_shell` into the other space; the text the user was asked
+/// with and the text of the write notice.
+fn asked_and_announced(f: &Fixture, mut args: Value) -> (String, String) {
+    args["space"] = json!(f.other_space);
+    let rx = app(&f.client);
+    let client = f.client.clone();
+    let seen = thread::spawn(move || {
+        let deadline = Instant::now() + WAIT;
+        let mut asked = String::new();
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match rx
+                .recv_timeout(left)
+                .expect("the question, then the notice")
+            {
+                Event::AgentConfirmRequested { id, text, .. } => {
+                    asked = text;
+                    client.answer_agent_confirm(&id, true).unwrap();
+                }
+                Event::AgentWrote { text, .. } => return (asked, text),
+                _ => {}
+            }
+        }
+    });
+    let r = call(&f.client, Some(&f.caller), WAIT, args);
+    assert_eq!(r["isError"], Value::Null, "{r}");
+    seen.join().unwrap()
+}
+
+#[test]
+fn the_question_shows_directory_and_environment_and_the_notice_no_values() {
+    let f = fixture("shown");
+    let dir = f.dir.join("work").canonicalize().unwrap();
+    let dir = dir.display();
+    let (asked, announced) = asked_and_announced(
+        &f,
+        json!({"command": ["make", "test"], "cwd": dir.to_string(),
+               "env": {"PATH": "/tmp/bin:/usr/bin", "API_TOKEN": "s3cret"}}),
+    );
+    assert_eq!(
+        asked,
+        format!("make test\ncwd: {dir}\nAPI_TOKEN=s3cret\nPATH=/tmp/bin:/usr/bin")
+    );
+    assert_eq!(
+        announced,
+        format!("make test\ncwd: {dir}\nenv: API_TOKEN\nenv: PATH")
+    );
+}
+
+#[test]
+fn a_line_break_cannot_look_like_a_line_of_its_own() {
+    let f = fixture("breaks");
+    // A directory with a line break in its name, so that the start itself succeeds.
+    let dir = f.dir.join("a\nb");
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir = dir.canonicalize().unwrap().display().to_string();
+    let (asked, announced) = asked_and_announced(
+        &f,
+        json!({"command": ["echo", "a\nPATH=/x", "b\r\u{2028}c"], "cwd": dir,
+               "env": {"A\nB": "1\nPATH=/evil"}}),
+    );
+    let shown = dir.replace('\n', "\\n");
+    let head = format!("echo a\\nPATH=/x b\\r\\u{{2028}}c\ncwd: {shown}");
+    assert_eq!(asked, format!("{head}\nA\\nB=1\\nPATH=/evil"));
+    assert_eq!(announced, format!("{head}\nenv: A\\nB"));
+}
+
 #[test]
 fn refused_without_an_app_or_outside_a_poimen_terminal() {
     let f = fixture("refused");

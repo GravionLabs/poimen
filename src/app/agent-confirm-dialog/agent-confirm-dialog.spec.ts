@@ -74,6 +74,28 @@ describe("AgentConfirmDialog", () => {
     expect(confirm.answer).toHaveBeenLastCalledWith("c1", false);
   });
 
+  it.each([
+    ["a zero-width character", "pnpm\u200b test", "pnpm\\u{200B} test"],
+    ["a bidirectional override", "echo \u202egro\u202c", "echo \\u{202E}gro\\u{202C}"],
+  ])("shows %s in the command and the names, with a warning", (_, raw, shown) => {
+    const { root } = setup({ ...request, action: "start_shell", text: raw });
+    expect(root.querySelector(".text")?.textContent).toBe(shown);
+    expect(root.querySelector('[data-testid="hidden-characters"]')).not.toBeNull();
+    const named = setup({ ...request, callerName: raw, spaceName: raw }).root;
+    expect([...named.querySelectorAll("h2 strong")].map((e) => e.textContent)).toEqual([
+      shown,
+      shown,
+    ]);
+    expect(named.textContent).toContain(`That space is not the one of ${shown}.`);
+    expect(named.querySelector('[data-testid="hidden-characters"]')).not.toBeNull();
+  });
+
+  it("warns of nothing for a plain request of several lines", () => {
+    const { root } = setup({ ...request, action: "start_shell", text: "make test\ncwd: /w" });
+    expect(root.querySelector(".text")?.textContent).toBe("make test\ncwd: /w");
+    expect(root.querySelector('[data-testid="hidden-characters"]')).toBeNull();
+  });
+
   it("declines on the backdrop and on Escape", () => {
     const { root, confirm } = setup({ ...request, action: "start_agent", text: "claude" });
     expect(root.querySelector("h2")?.textContent).toContain("start an agent");

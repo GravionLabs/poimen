@@ -259,6 +259,25 @@ fn allowed_starts_need_no_app_and_no_grant_and_are_announced() {
 }
 
 #[test]
+fn the_notice_of_an_unasked_start_names_the_variables_without_values() {
+    let f = fixture("notice", ALLOW);
+    let seen = app(&f.client);
+    let cwd = f.dir.join("other").display().to_string();
+    // The other space, which the setting allows, and the own one (no `space`).
+    for space in [json!(f.other), Value::Null] {
+        let r = call(
+            &f,
+            "start_shell",
+            json!({"space": space, "command": ["sleep", "60"], "cwd": cwd,
+                   "env": {"API_TOKEN": "s3cret"}}),
+        );
+        terminal_of(&r);
+        let (_, text) = next_write(&seen);
+        assert_eq!(text, format!("sleep 60\ncwd: {cwd}\nenv: API_TOKEN"));
+    }
+}
+
+#[test]
 fn a_terminal_the_caller_did_not_start_still_asks() {
     let f = fixture("not-own", ALLOW);
     let theirs = f
