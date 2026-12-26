@@ -282,7 +282,7 @@ describe("send to agent", () => {
         JSON.stringify({
           lineComments: { [DIR]: { pending: [{ ...stored, thread }], sent: [] } },
         }),
-      ).lineComments[DIR].pending;
+      ).lineComments?.[DIR]?.pending;
     expect(read("T1")).toEqual([{ ...stored, thread: "T1" }]);
     for (const other of [5, "", null]) expect(read(other)).toStrictEqual([stored]);
   });
