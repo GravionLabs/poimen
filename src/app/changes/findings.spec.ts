@@ -159,6 +159,7 @@ describe("findings in the Changes tab", () => {
 
   let threads: ReviewThread[] = [];
   let prHead = "3333333cccc";
+  let newText = "two";
 
   async function render(result: FindingsResult | Error) {
     tauri.answer("changes_pr_state", () => ({
@@ -182,7 +183,7 @@ describe("findings in the Changes tab", () => {
     tauri.answer("changes_file", () => ({
       state: "text",
       old: "one",
-      new: "two",
+      new: newText,
     }));
     tauri.answer("changes_findings", () => {
       if (result instanceof Error) throw result;
@@ -215,6 +216,7 @@ describe("findings in the Changes tab", () => {
     data = new Map();
     threads = [];
     prHead = "3333333cccc";
+    newText = "two";
   });
   afterEach(() => TestBed.resetTestingModule());
 
@@ -325,6 +327,18 @@ describe("findings in the Changes tab", () => {
     expect(panelText).toContain("Old thread.");
     expect(panelText).not.toContain("Placed thread.");
     expect(textOf(fx, "[role=status]")).not.toContain("review threads are for");
+  });
+
+  it.each([
+    ["from its start line", { startLine: 1, line: 2 }, "Lines 1-2"],
+    ["at its end line when it starts below it", { startLine: 2, line: 1 }, "Line 1"],
+  ])("shows a range %s", async (_name, range, lines) => {
+    newText = "two\nthree";
+    threads = [thread("T1", "Ranged thread.", range)];
+    const fx = await render({ state: "none" });
+    const diff = textOf(fx, ".cm-mergeView");
+    expect(diff).toContain(`review thread · ${lines}`);
+    expect(diff).toContain("Ranged thread.");
   });
 
   it("sends a thread from its box with the thread's own quote", async () => {
