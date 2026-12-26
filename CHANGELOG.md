@@ -5,7 +5,62 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.88.0] — 2026-12-26
+
+### Bug Fixes
+- **server**: Write a panic of the server and the PTY host to their logs (#2537)
+- **worktree**: Say why the cleanup leaves detached worktrees and needs GitHub (#2539)
+- **server**: Bound the event queue of a subscriber and pause when accept fails (#2542)
+- **worktree**: Clean up merged tasks handles fork pull requests and squash-merged branches (#2546)
+- **mcp**: Show the directory and environment of start_shell and mark hidden characters in agent dialogs (#2564)
+- **release**: Count rc and beta versions from the latest stable release (#2605)
+- **server**: Write nothing to the state directory after a shutdown (#2635)
+- **core**: Recognize a replaced session file on Windows by its file index (#2640)
+
+
+### Documentation
+- **adr**: Name the Features built before the freeze in ADR 0043 (#2607)
+- **site**: The comparison page adds missing tools and the columns sandbox, sign-in, telemetry and usage limits (#2606)
+
+
+### Features
+- **changes**: Poimen reads a review guide from .agents/state/guide.json (#2608)
+- **server**: A Codex CLI session resumes after hibernation and in an ended terminal (#2609)
+- **app**: Settings > Backend > Notifications sends a test system notification (#2611)
+- **task**: Start task lists the work items of the current iteration for an Azure DevOps repository (#2612)
+- **changes**: The Changes tab lists the unresolved review threads of the branch's pull request (#2610)
+- **project**: The project file takes verify, verifyPolicy and verifyTimeoutMinutes (#2614)
+- **github**: An Azure DevOps pull request row offers Open space and Check out (#2613)
+- **changes**: The Changes tab lists the steps of a review guide beside the file list (#2615)
+- **app**: Resume session lists the Codex CLI sessions of a directory (#2616)
+- **terminal**: A modifier click on a work item link opens the task picker (#2617)
+- **app**: A blocked or failed agent shows a system notification while the window is not focused (#2618)
+- **server**: A trusted verify command runs after report_done with succeeded (#2619)
+- **github**: Agent actions and the run badge on an Azure DevOps pull request row (#2620)
+- **settings**: Switches for system notifications in the settings view and the first-run setup (#2622)
+- **github**: The built-in agent action Write review guide writes guide.json for a pull request (#2621)
+- **changes**: A guide reference opens at its line, and n and p walk the guide (#2624)
+- **app**: The tab, the sidebar row and the agent board card show the verify result (#2625)
+- **core**: The session file of a Codex CLI session is read as a transcript (#2631)
+- **github**: Start task and issue agent actions on an Azure DevOps work item row (#2628)
+- **changes**: A step of the review guide can be marked as viewed until its files change (#2623)
+- **mcp**: Wait_agent and wait_any wait for the verify and return it (#2627)
+- **app**: Chat tab, Output panel, board card and token totals for Codex CLI panes (#2633)
+- **server**: VerifyPolicy "return" sends a failed verify back to the agent (#2629)
+- **app**: Project: Verify and the tab menu run the verify on demand (#2626)
+- **server**: The limits in a Codex CLI session file show in the limit display and count for the start gate (#2637)
+
+
+### Refactoring
+- **ui**: The frame comes from helix-app/workbench (#2536)
+- **flow**: The Flow tab draws with helix-flow (#2604)
+
+
 ## [0.87.0] — 2026-12-24
+
+### Documentation
+- Update CHANGELOG.md for v0.87.0 [skip ci]
+
 
 ### Features
 - **github**: Tell the user when the pull request of a space conflicts (#2514)
