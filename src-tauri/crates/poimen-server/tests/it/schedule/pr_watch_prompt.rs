@@ -3,7 +3,7 @@
 //! `github.rs`.
 
 use poimen_client::Attachment;
-use poimen_client::protocol::{Event, PrWatchInfo, PrWatchList, TerminalCreate};
+use poimen_client::protocol::{Event, PrWatchEnd, PrWatchInfo, PrWatchList, TerminalCreate};
 
 use super::*;
 
@@ -424,4 +424,156 @@ fn a_failed_read_of_the_checks_is_the_error_of_the_watch_and_prompts_nothing() {
     assert!(watch.error.is_some());
     assert_eq!(watch.prompts, 0);
     env.typed(&mut agent, 0);
+}
+
+/// Writes the two caps into the user config.
+fn caps(d: &Dirs, caps: Value) {
+    d.config(json!([]), json!({"github": {"prWatch": caps}}));
+}
+
+#[test]
+fn the_prompt_that_reaches_the_cap_without_a_commit_is_typed_and_ends_the_watch() {
+    let d = dirs();
+    let env = d.start();
+    let mut agent = env.agent("idle");
+    // Written while the server runs: read when the prompt is due.
+    caps(&d, json!({"maxPromptsWithoutCommit": 1}));
+    env.poll_and_deliver(NINE);
+    let watch = env.the_watch();
+    assert_eq!(
+        (watch.ended, watch.prompts),
+        (Some(PrWatchEnd::NoNewCommit), 1)
+    );
+    assert_eq!(
+        d.server_json()["pr_watches"][0]["ended"],
+        "no_new_commit",
+        "stored with the count"
+    );
+    env.typed(&mut agent, 1);
+
+    env.client
+        .request("server.shutdown", json!({"keep_terminals": true}))
+        .unwrap();
+    env.stopped.recv_timeout(LONG).unwrap();
+    drop(env);
+    let env = d.start();
+    let screen = env
+        .client
+        .attach(&agent.terminal, AttachMode::Observe, false)
+        .unwrap();
+    screen.set_read_timeout(Some(LONG)).unwrap();
+    agent.screen = screen;
+    head(&d, "b2");
+    checks(&d, "b2", Some("failure"));
+    env.turn(&mut agent);
+    env.poll_and_deliver(NINE + POLL);
+    let watch = env.the_watch();
+    assert_eq!(watch.ended, Some(PrWatchEnd::NoNewCommit));
+    assert_eq!(
+        (watch.head.as_deref(), watch.prompts),
+        (Some("a1"), 1),
+        "not polled"
+    );
+    env.typed(&mut agent, 1);
+
+    // Switched on again, both numbers start at 0.
+    caps(&d, json!({"maxPromptsWithoutCommit": 2, "maxPrompts": 2}));
+    let params = json!({"space_id": agent.space, "number": 7});
+    env.client.request("pr_watch.set", params).unwrap();
+    let watch = env.the_watch();
+    assert_eq!((watch.ended, watch.prompts), (None, 0));
+    env.turn(&mut agent);
+    env.poll_and_deliver(NINE + 2 * POLL);
+    assert_eq!(env.the_watch().ended, None);
+    assert_eq!(d.server_json()["pr_watches"][0]["head_prompts"], 1);
+    env.typed(&mut agent, 2);
+}
+
+#[test]
+fn the_prompt_that_reaches_the_total_ends_the_watch_with_prompt_limit() {
+    // With 1 for both, one prompt reaches both caps.
+    for (without_commit, total) in [(2, 2), (1, 1)] {
+        let d = dirs();
+        caps(
+            &d,
+            json!({"maxPromptsWithoutCommit": without_commit, "maxPrompts": total}),
+        );
+        let env = d.start();
+        let mut agent = env.agent("idle");
+        env.poll_and_deliver(NINE);
+        if total == 2 {
+            // Under both caps: a new head commit starts its number at 0.
+            assert_eq!(env.the_watch().ended, None);
+            env.typed(&mut agent, 1);
+            head(&d, "b2");
+            checks(&d, "b2", Some("failure"));
+            env.turn(&mut agent);
+            env.poll_and_deliver(NINE + POLL);
+        }
+        let watch = env.the_watch();
+        assert_eq!(
+            (watch.ended, watch.prompts),
+            (Some(PrWatchEnd::PromptLimit), total)
+        );
+        env.typed(&mut agent, total as usize);
+    }
+}
+
+#[test]
+fn an_invalid_cap_counts_as_the_default() {
+    let d = dirs();
+    caps(&d, json!({"maxPromptsWithoutCommit": 0, "maxPrompts": "1"}));
+    let env = d.start();
+    let mut agent = env.agent("idle");
+    env.poll_and_deliver(NINE);
+    let watch = env.the_watch();
+    assert_eq!((watch.ended, watch.prompts), (None, 1));
+    env.typed(&mut agent, 1);
+}
+
+#[test]
+fn the_end_by_a_cap_is_taken_back_with_a_count_that_cannot_be_written() {
+    let d = dirs();
+    caps(&d, json!({"maxPrompts": 1}));
+    let env = d.start();
+    let mut agent = env.agent("working");
+    env.poll_and_deliver(NINE);
+    let block = d.root.join("state/server.json.tmp");
+    env.report(&mut agent, "idle");
+    std::fs::create_dir(&block).unwrap();
+    env.tick(NINE);
+    let watch = env.the_watch();
+    assert_eq!((watch.ended, watch.prompts), (None, 0));
+    env.typed(&mut agent, 0);
+    std::fs::remove_dir(&block).unwrap();
+    env.turn(&mut agent);
+    env.tick(NINE + MINUTE);
+    assert_eq!(env.the_watch().ended, Some(PrWatchEnd::PromptLimit));
+    env.typed(&mut agent, 1);
+}
+
+#[test]
+fn a_poll_that_answers_after_a_cap_ended_the_watch_changes_nothing() {
+    let d = dirs();
+    caps(&d, json!({"maxPrompts": 1}));
+    let env = d.start();
+    let mut agent = env.agent("working");
+    env.poll_and_deliver(NINE);
+    // The next poll reads a merged pull request, and its answer waits.
+    d.gh.pulls.lock().unwrap().get_mut(PULL).unwrap()["merged"] = json!(true);
+    let (entered, called) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    d.gh.during_next_call(move || {
+        entered.send(()).unwrap();
+        released.recv_timeout(LONG).unwrap();
+    });
+    env.tick(NINE + POLL);
+    called.recv_timeout(LONG).unwrap();
+    env.report(&mut agent, "idle");
+    env.tick(NINE + POLL);
+    assert_eq!(env.the_watch().ended, Some(PrWatchEnd::PromptLimit));
+    release.send(()).unwrap();
+    env.poll(NINE + POLL);
+    assert_eq!(env.the_watch().ended, Some(PrWatchEnd::PromptLimit));
+    env.typed(&mut agent, 1);
 }

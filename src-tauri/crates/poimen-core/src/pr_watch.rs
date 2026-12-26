@@ -1,10 +1,59 @@
 //! The pure part of the pull request watch (ADR 0040): what the checks of a commit say, and the
-//! fixed text the server types into an agent about them.
+//! fixed text the server types into an agent about them; and the caps that end a watch.
+
+use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::github_hosts::GITHUB_COM;
+use crate::limit_gate::config_in;
+
+/// How many prompts end a watch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Caps {
+    /// `github.prWatch.maxPromptsWithoutCommit`: the prompts for one head commit.
+    pub max_prompts_without_commit: u32,
+    /// `github.prWatch.maxPrompts`: the prompts of the watch.
+    pub max_prompts: u32,
+}
+
+impl Default for Caps {
+    fn default() -> Self {
+        Self {
+            max_prompts_without_commit: 10,
+            max_prompts: 30,
+        }
+    }
+}
+
+/// The caps of the config `root`: each a whole number from 1 to 1000, the default for a missing
+/// or any other value.
+pub fn caps(root: &Value) -> Caps {
+    let watch = root.get("github").and_then(|g| g.get("prWatch"));
+    let cap = |key: &str, default: u32| {
+        watch
+            .and_then(|w| w.get(key))
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| (1..=1000).contains(n))
+            .unwrap_or(default)
+    };
+    let default = Caps::default();
+    Caps {
+        max_prompts_without_commit: cap(
+            "maxPromptsWithoutCommit",
+            default.max_prompts_without_commit,
+        ),
+        max_prompts: cap("maxPrompts", default.max_prompts),
+    }
+}
+
+/// [`caps`] of the config file below `home`, read now; the defaults when there is none or it
+/// cannot be read.
+pub fn caps_in(home: Option<&Path>) -> Caps {
+    caps(&config_in(home))
+}
 
 /// What happened to a watched pull request that its agent is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +158,46 @@ mod tests {
         let other = prompt(Event::Checks, "ghe.example.com", "o/r", 12);
         assert_eq!(other.matches("ghe.example.com/o/r").count(), 3, "{other}");
         assert_eq!(other.matches("o/r").count(), 3, "{other}");
+    }
+
+    #[test]
+    fn the_caps_are_whole_numbers_from_1_to_1000() {
+        let of = |watch: Value| {
+            let caps = caps(&json!({"github": {"prWatch": watch}}));
+            (caps.max_prompts_without_commit, caps.max_prompts)
+        };
+        for n in [1, 17, 1000] {
+            assert_eq!(of(json!({"maxPromptsWithoutCommit": n})), (n, 30));
+            assert_eq!(of(json!({"maxPrompts": n})), (10, n));
+        }
+        for bad in [
+            json!(0),
+            json!(1001),
+            json!(-1),
+            json!(2.5),
+            json!("5"),
+            json!(null),
+            json!(u64::from(u32::MAX) + 2),
+        ] {
+            let both = json!({"maxPromptsWithoutCommit": bad, "maxPrompts": bad});
+            assert_eq!(of(both), (10, 30), "{bad}");
+        }
+        assert_eq!(of(json!({})), (10, 30));
+        assert_eq!(of(json!(3)), (10, 30));
+        assert_eq!(caps(&Value::Null), Caps::default());
+    }
+
+    #[test]
+    fn the_caps_are_read_from_the_config_file_and_default_without_a_readable_one() {
+        assert_eq!(caps_in(None), Caps::default());
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(caps_in(Some(home.path())), Caps::default());
+        let path = crate::settings::config_path(home.path());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"github": {"prWatch": {"maxPrompts": 4}}}"#).unwrap();
+        assert_eq!(caps_in(Some(home.path())).max_prompts, 4);
+        std::fs::write(&path, r#"{"github": {"prWatch": {"maxPrompts": 4}"#).unwrap();
+        assert_eq!(caps_in(Some(home.path())), Caps::default());
     }
 
     #[test]
