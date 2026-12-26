@@ -48,6 +48,14 @@ export function threadLocation(t: ReviewThread): string {
 /** Whether the comment of a thread waits to be sent or was sent. */
 export type ThreadState = "pending" | "sent";
 
+/**
+ * Text of another person without what a terminal reads as a key press: line ends become `\n`, other
+ * control characters except `\n` and `\t` are removed.
+ */
+function plain(text: string): string {
+  return text.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "");
+}
+
 /** The pending comment of a thread, the counterpart of `findingComment`. */
 export function threadComment(t: ReviewThread): Omit<LineComment, "id"> {
   // An outdated thread and one without a line name the file only (0 to 0).
@@ -60,10 +68,10 @@ export function threadComment(t: ReviewThread): Omit<LineComment, "id"> {
     side: t.side === "left" ? "old" : "new",
     start,
     end,
-    quote: t.quote,
+    quote: plain(t.quote),
     thread: t.id,
     text: t.comments
-      .map((c) => `@${c.author ?? "ghost"} (${c.createdAt.slice(0, 10)}):\n${c.body}`)
+      .map((c) => `@${c.author ?? "ghost"} (${c.createdAt.slice(0, 10)}):\n${plain(c.body)}`)
       .join("\n\n"),
   };
 }

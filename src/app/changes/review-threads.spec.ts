@@ -368,6 +368,17 @@ describe("threadComment", () => {
   ])("places %s", (_name, over, expected) => {
     expect(threadComment(thread("T1", "x", over))).toMatchObject(expected);
   });
+
+  it.each([
+    ["CRLF", "a\r\nb", "a\nb"],
+    ["a lone CR", "a\rb", "a\nb"],
+    ["ESC, Ctrl-C, DEL and a C1 control", "a\u001b[31m\u0003\u007f\u009bb", "a[31mb"],
+    ["a tab and a line feed", "a\tb\nc", "a\tb\nc"],
+  ])("leaves no key press of %s in the body and the quote", (_name, raw, plain) => {
+    const comment = threadComment(thread("T1", raw, { quote: raw }));
+    expect(comment.text).toBe(`@octocat (2026-12-22):\n${plain}`);
+    expect(comment.quote).toBe(plain);
+  });
 });
 
 describe("threadLocation", () => {

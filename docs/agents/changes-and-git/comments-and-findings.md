@@ -26,6 +26,7 @@ Read before you touch line comments, review findings, review threads, sending to
 - A failed read never fails the diff.
 - The path of a thread comes from GitHub: it is shown, never used to read a file.
 - Anyone who can comment on the pull request writes a thread's text, so it reaches a prompt only through the user's click and only inside a fence below the line that marks it as data.
+- The prompt is typed into the terminal and `agent_prompt` does not pass the server's control character check, so `threadComment` removes them: a `\r` in a body would be Enter and send what follows as a prompt of its own, without the data line.
 - The quote is the tail of the diff hunk, not the working tree: local lines may have moved.
 - Only the first comment's hunk is read, because hunks are long and every comment of a thread repeats it.
 
