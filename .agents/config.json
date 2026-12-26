@@ -1,4 +1,5 @@
 {
+  "gate": "pnpm check:changed",
   "release": {
     "prerelease": "gh workflow run release.yml --ref release/next"
   },
