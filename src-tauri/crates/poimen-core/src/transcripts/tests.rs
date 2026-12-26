@@ -313,6 +313,39 @@ fn tailer_starts_over_when_the_file_shrinks() {
     assert_eq!(tailer.read_new(), vec!["new"]);
 }
 
+/// Gives `path` the creation time `time`; only Windows can set it.
+#[cfg(windows)]
+fn set_created(path: &Path, time: std::time::SystemTime) {
+    use std::os::windows::fs::FileTimesExt;
+    let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    file.set_times(std::fs::FileTimes::new().set_created(time))
+        .unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn tailer_starts_over_for_a_longer_file_with_the_same_creation_time() {
+    let dir = temp_dir("tailer-replaced");
+    let (path, other) = (dir.join("t.jsonl"), dir.join("other"));
+    append(&path, "one\n");
+    let created = std::fs::metadata(&path).unwrap().created().unwrap();
+    let mut tailer = Tailer::new(path.clone());
+    tailer.detect_replaced();
+    assert_eq!(tailer.read_new(), ["one"]);
+
+    append(&path, "two\n");
+    assert_eq!(tailer.read_new(), ["two"]);
+    assert!(!tailer.restarted(), "a file that grew is the same file");
+
+    append(&other, "new one\nnew two\nnew three\n");
+    set_created(&other, created);
+    std::fs::rename(&other, &path).unwrap();
+    let meta = std::fs::metadata(&path).unwrap();
+    assert_eq!(meta.created().unwrap(), created);
+    assert_eq!(tailer.read_new(), ["new one", "new two", "new three"]);
+    assert!(tailer.restarted());
+}
+
 fn session_fixture(name: &str) -> (TestDir, PathBuf) {
     let project = temp_dir(name);
     let sub = project.join("S").join("subagents");
