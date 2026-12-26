@@ -89,6 +89,13 @@ mod tests {
     }
 
     #[test]
+    fn the_list_names_its_watches() {
+        let list: PrWatchList = serde_json::from_value(json!({"watches": []})).unwrap();
+        assert_eq!(list, PrWatchList::default());
+        assert_eq!(serde_json::to_value(&list).unwrap(), json!({"watches": []}));
+    }
+
+    #[test]
     fn the_reasons_of_an_end_are_snake_case() {
         use PrWatchEnd::*;
         let all = [Closed, Merged, Fork, NotFound, NoNewCommit, PromptLimit];
