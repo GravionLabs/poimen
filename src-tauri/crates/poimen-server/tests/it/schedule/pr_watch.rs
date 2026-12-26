@@ -394,10 +394,12 @@ fn a_watch_poll_is_the_one_github_poll_under_way() {
     inside.recv_timeout(LONG).unwrap();
     assert!((env.polling)());
     env.tick(NINE + 3 * POLL);
-    assert_eq!(reads(&d, PULL_7), 1);
     release.send(()).unwrap();
     env.poll(NINE + 3 * POLL);
     assert!(!(env.polling)());
+    // Counted only now: a second poll would read on its own thread, later than its tick. The first
+    // one ended at this time, so the watch is not due again.
+    assert_eq!(reads(&d, PULL_7), 1);
 }
 
 #[test]
