@@ -1,7 +1,8 @@
 //! The delivery of a due prompt of a pull request watch to the agent of the space, in every
 //! sweep: the choice of the agent, its readiness, the start gate, the mark and the write. The
-//! mark is stored before anything is typed, so a prompt is typed at most once per head commit.
-//! A prompt that reaches a cap ([`Caps`](poimen_core::pr_watch::Caps)) ends the watch in the
+//! mark is stored before anything is typed, so a prompt is typed at most once per head commit,
+//! and the one about review comments once per time they became due. One prompt per sweep: of
+//! several due ones the next follows once the agent is idle or done again. A prompt that reaches a cap ([`Caps`](poimen_core::pr_watch::Caps)) ends the watch in the
 //! same write and is still typed.
 
 use poimen_core::limit_gate;
@@ -75,9 +76,7 @@ fn target(inner: &mut Inner, space_id: &str, now: u64) -> Option<Target> {
         return None;
     }
     let watch = inner.schedules.pr_watches.get_mut(space_id)?;
-    if !watch.due() {
-        return None;
-    }
+    watch.due()?;
     let found = agent_of(inner.terminals.iter().map(|t| &t.info), space_id);
     let entry = found.and_then(|found| inner.terminals.iter().find(|t| t.info.id == found.id));
     let blocked = match entry {
@@ -112,7 +111,7 @@ impl Shared {
             let inner = lock(&self.inner);
             let watches = inner.schedules.pr_watches.values();
             watches
-                .filter(|w| w.due())
+                .filter(|w| w.due().is_some())
                 .map(|w| w.space_id.clone())
                 .collect()
         };
@@ -146,12 +145,19 @@ impl Shared {
             watch.delivery.hold = Some((now + RETRY_MS, Some(reason)));
             return;
         }
+        let Some(event) = watch.due() else {
+            return;
+        };
         let data = format!(
             "{}\r",
-            prompt(Event::Checks, &watch.host, &watch.repo, watch.number)
+            prompt(event, &watch.host, &watch.repo, watch.number)
         );
         let former = (watch.prompted.clone(), watch.prompts, watch.head_prompts);
-        watch.prompted.push(Event::Checks.key().to_owned());
+        if event == Event::Review {
+            watch.review.due = false;
+        } else {
+            watch.prompted.push(event.key().to_owned());
+        }
         watch.prompts += 1;
         watch.head_prompts += 1;
         // A due watch has no end yet.
@@ -171,11 +177,14 @@ impl Shared {
             (watch.prompted, watch.prompts, watch.head_prompts) = former;
             watch.ended = None;
             watch.delivery.hold = Some((now + RETRY_MS, None));
+            watch.review.due |= event == Event::Review;
+            watch.delivery.typing_failed = false;
             watch.delivery.error = Some(NOT_WRITTEN.to_owned());
             return;
         }
         watch.delivery.hold = None;
         watch.delivery.error = None;
+        watch.delivery.typing_failed = false;
         let marked = watch.clone();
         if let Err((_, e)) = type_prompt(self, inner, &asked.terminal_id, &data) {
             let why = format!("the prompt could not be typed: {e}");
@@ -189,6 +198,7 @@ impl Shared {
                 && watch.head == marked.head
             {
                 watch.delivery.error = Some(why);
+                watch.delivery.typing_failed = true;
             }
         }
     }

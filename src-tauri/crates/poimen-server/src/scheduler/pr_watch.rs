@@ -5,10 +5,11 @@
 //! `gh` runs outside the `inner` lock; what it answered counts only while the watch it was asked
 //! for is still the stored one. The error and the next poll time are in memory only.
 //!
-//! A poll also reads the checks of the head commit; what follows from failed ones is in
-//! [`deliver`].
+//! A poll also reads `mergeable`, the checks of the head commit and, in [`review`], the review
+//! comments and reviews; what follows from them is in [`deliver`].
 
 mod deliver;
+mod review;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -37,7 +38,8 @@ pub(crate) struct StoredPrWatch {
     pub(crate) head: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ended: Option<PrWatchEnd>,
-    /// The events prompted for `head`, as [`Event::key`] names them.
+    /// The events prompted for `head`, as [`Event::key`] names them. Never `review`, which does
+    /// not depend on the head commit: see `review`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) prompted: Vec<String>,
     /// The prompts of the watch.
@@ -46,6 +48,8 @@ pub(crate) struct StoredPrWatch {
     /// The prompts for `head`.
     #[serde(default)]
     pub(crate) head_prompts: u32,
+    #[serde(default, skip_serializing_if = "review::Stored::is_empty")]
+    pub(super) review: review::Stored,
     #[serde(skip)]
     pub(super) poll: Poll,
     #[serde(skip)]
@@ -57,20 +61,30 @@ pub(crate) struct StoredPrWatch {
 struct Delivery {
     /// The checks of `head` failed at the last poll that read them.
     checks_failed: bool,
+    /// The pull request conflicted with its base when GitHub last said so for `head`.
+    conflict: bool,
     /// Why the prompt that is due was not typed at the last sweep.
     waiting: Option<String>,
     /// No delivery before this time; with the reason of the start gate when that refused.
     hold: Option<(u64, Option<String>)>,
     /// Why the last delivery failed.
     error: Option<String>,
+    /// The failure was the write to the terminal: the prompt is marked and not due any more.
+    typing_failed: bool,
 }
 
 impl StoredPrWatch {
-    /// Whether a prompt is due: the checks of the head commit failed and were not prompted.
-    fn due(&self) -> bool {
-        self.ended.is_none()
-            && self.delivery.checks_failed
-            && !self.prompted.iter().any(|p| p == Event::Checks.key())
+    /// The event to prompt now: the first of [`Event::ALL`] that is due.
+    fn due(&self) -> Option<Event> {
+        if self.ended.is_some() {
+            return None;
+        }
+        let unprompted = |e: Event| !self.prompted.iter().any(|p| p == e.key());
+        Event::ALL.into_iter().find(|&event| match event {
+            Event::Conflict => self.delivery.conflict && unprompted(event),
+            Event::Checks => self.delivery.checks_failed && unprompted(event),
+            Event::Review => self.review.due,
+        })
     }
 
     /// Whether `other` is this watch and not one that replaced it.
@@ -82,8 +96,9 @@ impl StoredPrWatch {
     fn info(&self, inner: &Inner) -> PrWatchInfo {
         let terminals = inner.terminals.iter().map(|t| &t.info);
         // A failed delivery of a prompt that was dropped since is no error any more.
+        let due = self.due().is_some();
         let delivery =
-            (self.delivery.error.as_ref()).filter(|_| self.due() || !self.prompted.is_empty());
+            (self.delivery.error.as_ref()).filter(|_| due || self.delivery.typing_failed);
         PrWatchInfo {
             space_id: self.space_id.clone(),
             host: self.host.clone(),
@@ -95,18 +110,21 @@ impl StoredPrWatch {
             error: self.poll.error.clone().or_else(|| delivery.cloned()),
             terminal_id: deliver::agent_of(terminals, &self.space_id).map(|t| t.id.clone()),
             prompts: self.prompts,
-            waiting: self.delivery.waiting.clone().filter(|_| self.due()),
+            waiting: self.delivery.waiting.clone().filter(|_| due),
         }
     }
 }
 
-/// What the server reads of a pull request. A missing key is another shape, not a `null`.
+/// What the server reads of a pull request. A missing key is another shape, not a `null`, except
+/// for `mergeable`: without the key it reads as `null`.
 #[derive(Deserialize)]
 struct Pull {
     head: Head,
     base: Base,
     merged: bool,
     state: String,
+    /// `null` while GitHub has not computed it.
+    mergeable: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -130,7 +148,10 @@ struct PullRepo {
 /// What a read of the pull request says about the watch.
 enum Seen {
     Ended(PrWatchEnd),
-    Head(String),
+    Open {
+        head: String,
+        mergeable: Option<bool>,
+    },
 }
 
 fn seen(body: &Value) -> Result<Seen, GhError> {
@@ -146,7 +167,10 @@ fn seen(body: &Value) -> Result<Seen, GhError> {
         } else if pull.state == "closed" {
             Seen::Ended(PrWatchEnd::Closed)
         } else {
-            Seen::Head(pull.head.sha)
+            Seen::Open {
+                head: pull.head.sha,
+                mergeable: pull.mergeable,
+            }
         },
     )
 }
@@ -210,6 +234,7 @@ fn new_watch(
         prompted: Vec::new(),
         prompts: 0,
         head_prompts: 0,
+        review: review::Stored::default(),
         poll: Poll::default(),
         delivery: Delivery::default(),
     })
@@ -334,13 +359,17 @@ impl Shared {
             Err(GhError::NotFound) => Ok(Seen::Ended(PrWatchEnd::NotFound)),
             Err(e) => Err(e),
         };
-        let checks = match &answer {
-            Ok(Seen::Head(sha)) => Some(read_checks(&reader, &asked, sha)),
-            _ => None,
+        let (checks, review) = match &answer {
+            Ok(Seen::Open { head, .. }) => (
+                Some(read_checks(&reader, &asked, head)),
+                Some(review::read(&reader, &asked)),
+            ),
+            _ => (None, None),
         };
         let failures = [
             answer.as_ref().err(),
-            checks.iter().flat_map(|c| c.as_ref().err()).next(),
+            checks.as_ref().and_then(|c| c.as_ref().err()),
+            review.as_ref().and_then(|r| r.as_ref().err()),
         ];
         for failure in failures.into_iter().flatten() {
             if let GhError::Other { message } = failure {
@@ -364,19 +393,35 @@ impl Shared {
             return;
         }
         let former = (watch.head.clone(), watch.ended);
+        let former_review = watch.review.clone();
+        // A read of the review comments that failed fails the whole poll: nothing of it counts.
+        let (answer, review) = match review {
+            Some(Err(e)) => (Err(e), None),
+            review => (answer, review.and_then(Result::ok)),
+        };
         let error = match answer {
             Ok(Seen::Ended(end)) => {
                 watch.ended = Some(end);
                 None
             }
-            Ok(Seen::Head(head)) => {
-                // A new head commit: what was remembered and what was due was for the former.
+            Ok(Seen::Open { head, mergeable }) => {
+                // A new head commit: what was remembered and what was due for it was for the
+                // former. A review that is due stays.
                 if watch.head.as_ref() != Some(&head) {
                     watch.head = Some(head);
                     watch.prompted.clear();
                     watch.head_prompts = 0;
                     watch.delivery.checks_failed = false;
+                    watch.delivery.conflict = false;
                     watch.delivery.error = None;
+                    watch.delivery.typing_failed = false;
+                }
+                // Not computed yet: what GitHub said before stays.
+                if let Some(mergeable) = mergeable {
+                    watch.delivery.conflict = !mergeable;
+                }
+                if let Some(review) = review {
+                    watch.review.take(review);
                 }
                 match checks {
                     Some(Ok(failed)) => {
@@ -392,8 +437,15 @@ impl Shared {
         };
         let error = error.map(|e| error_text(&watch.repo, e));
         watch.poll.done(now, error);
-        if (watch.head.clone(), watch.ended) != former {
-            self.persist(&inner);
+        let review_changed = watch.review != former_review;
+        if ((watch.head.clone(), watch.ended) != former || review_changed)
+            && !self.persist(&inner)
+            && review_changed
+        {
+            // Not kept: the next poll finds the same comments new again.
+            if let Some(watch) = inner.schedules.pr_watches.get_mut(&asked.space_id) {
+                watch.review = former_review;
+            }
         }
     }
 }

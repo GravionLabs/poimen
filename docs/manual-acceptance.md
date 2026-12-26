@@ -281,7 +281,14 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   of the space panel and switch **Watch pull request** on.
 - **Expected:** within 6 minutes the mark on the space card and on the tab, one prompt that starts with
   `Pull request watch:` and names the repository and the number, and no second prompt for the same commit.
-- **Source:** #2583.
+- **Steps (review comment):** with a second account that is a collaborator of the repository, comment on a line of
+  the pull request. Then answer it with your own account.
+- **Expected:** within 6 minutes one prompt that says the pull request has new review comments and holds no text of the
+  comment; your answer causes none.
+- **Steps (conflict):** push a commit to the base branch that conflicts with the branch of the pull request.
+- **Expected:** within 6 minutes of GitHub showing the conflict, one prompt that says the pull request conflicts with its
+  base branch.
+- **Source:** #2583, #2585.
 
 ## Windows: `-setup.exe`
 
