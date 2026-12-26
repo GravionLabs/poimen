@@ -80,6 +80,9 @@ impl StoredPrWatch {
 
     fn info(&self, inner: &Inner) -> PrWatchInfo {
         let terminals = inner.terminals.iter().map(|t| &t.info);
+        // A failed delivery of a prompt that was dropped since is no error any more.
+        let delivery =
+            (self.delivery.error.as_ref()).filter(|_| self.due() || !self.prompted.is_empty());
         PrWatchInfo {
             space_id: self.space_id.clone(),
             host: self.host.clone(),
@@ -88,7 +91,7 @@ impl StoredPrWatch {
             since_ms: self.since_ms,
             head: self.head.clone(),
             ended: self.ended,
-            error: (self.poll.error.clone()).or_else(|| self.delivery.error.clone()),
+            error: self.poll.error.clone().or_else(|| delivery.cloned()),
             terminal_id: deliver::agent_of(terminals, &self.space_id).map(|t| t.id.clone()),
             prompts: self.prompts,
             waiting: self.delivery.waiting.clone().filter(|_| self.due()),

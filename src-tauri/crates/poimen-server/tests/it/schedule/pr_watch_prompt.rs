@@ -373,6 +373,27 @@ fn a_mark_that_cannot_be_written_is_taken_back_and_tried_again_after_a_minute() 
 }
 
 #[test]
+fn the_error_of_a_mark_that_was_not_written_goes_with_its_dropped_prompt() {
+    let d = dirs();
+    let env = d.start();
+    let mut agent = env.agent("working");
+    env.poll_and_deliver(NINE);
+    let block = d.root.join("state/server.json.tmp");
+    env.report(&mut agent, "idle");
+    std::fs::create_dir(&block).unwrap();
+    env.tick(NINE);
+    assert!(env.the_watch().error.is_some());
+    std::fs::remove_dir(&block).unwrap();
+    checks(&d, "a1", Some("success"));
+    // The sweep that starts the poll would still deliver to an idle agent.
+    env.report(&mut agent, "working");
+    env.poll(NINE + POLL);
+    assert_eq!(env.the_watch().error, None);
+    env.report(&mut agent, "idle");
+    env.typed(&mut agent, 0);
+}
+
+#[test]
 fn nothing_is_typed_once_the_shutdown_began() {
     let d = dirs();
     let env = d.start();
