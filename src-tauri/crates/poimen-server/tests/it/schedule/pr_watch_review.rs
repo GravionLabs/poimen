@@ -301,6 +301,28 @@ fn ids_that_cannot_be_written_are_new_again_at_the_next_poll() {
 }
 
 #[test]
+fn a_due_review_stays_when_the_mark_of_its_prompt_cannot_be_written() {
+    let d = green();
+    let env = d.start();
+    let mut agent = env.agent("working");
+    env.poll_and_deliver(NINE);
+    set(&d, COMMENTS, json!([comment(1)]));
+    env.poll_and_deliver(NINE + POLL);
+    // A directory in the place of the temporary file: no save succeeds.
+    let block = d.root.join("state/server.json.tmp");
+    env.report(&mut agent, "idle");
+    std::fs::create_dir(&block).unwrap();
+    env.tick(NINE + POLL);
+    assert_eq!(env.state(), (0, None));
+    env.typed_text(&mut agent, "");
+    std::fs::remove_dir(&block).unwrap();
+    env.turn(&mut agent);
+    env.tick(NINE + POLL + MINUTE);
+    assert_eq!(env.state(), (1, None));
+    env.typed_text(&mut agent, REVIEW);
+}
+
+#[test]
 fn a_full_page_is_followed_by_the_next_up_to_the_most_pages() {
     let d = green();
     let env = d.start();

@@ -115,7 +115,8 @@ impl StoredPrWatch {
     }
 }
 
-/// What the server reads of a pull request. A missing key is another shape, not a `null`.
+/// What the server reads of a pull request. A missing key is another shape, not a `null`, except
+/// for `mergeable`: without the key it reads as `null`.
 #[derive(Deserialize)]
 struct Pull {
     head: Head,
