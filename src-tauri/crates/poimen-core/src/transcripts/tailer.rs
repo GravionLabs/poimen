@@ -5,15 +5,25 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-/// What tells a file from another one at the same path: its inode (Unix) and creation time.
-type Identity = (u64, Option<SystemTime>);
+/// What tells a file from another one at the same path: its number in the file system and its
+/// creation time. The time alone is not enough: two files can be created within one clock tick.
+type Identity = (Option<(u64, u64)>, Option<SystemTime>);
 
-fn identity(meta: &Metadata) -> Identity {
-    #[cfg(unix)]
-    let inode = std::os::unix::fs::MetadataExt::ino(meta);
-    #[cfg(not(unix))]
-    let inode = 0;
-    (inode, meta.created().ok())
+#[cfg(unix)]
+fn file_number(_file: &File, meta: &Metadata) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    Some((meta.dev(), meta.ino()))
+}
+
+/// The volume serial number and the file index.
+#[cfg(windows)]
+fn file_number(file: &File, _meta: &Metadata) -> Option<(u64, u64)> {
+    let info = winapi_util::file::information(file).ok()?;
+    Some((info.volume_serial_number(), info.file_index()))
+}
+
+fn identity(file: &File, meta: &Metadata) -> Identity {
+    (file_number(file, meta), meta.created().ok())
 }
 
 /// Reads the lines a file gained since the last call. A half-written last line waits for its
@@ -60,7 +70,7 @@ impl Tailer {
         let len = meta.as_ref().map(Metadata::len).unwrap_or(0);
         let replaced = self.detect_replaced
             && meta.is_ok_and(|m| {
-                let now = identity(&m);
+                let now = identity(&file, &m);
                 self.identity.replace(now).is_some_and(|old| old != now)
             });
         if len < self.offset || replaced {
