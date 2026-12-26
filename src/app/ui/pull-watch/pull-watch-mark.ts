@@ -10,14 +10,7 @@ import { Icon } from "../icon/icon";
 @Component({
   selector: "app-pull-watch-mark",
   imports: [Icon, HxTooltip],
-  template: `@if (watch; as w) {
-    <app-icon
-      [name]="w.ended ? 'eyeOff' : 'eye'"
-      [size]="12"
-      [label]="text(w)"
-      [hx-tooltip]="text(w)"
-    />
-  }`,
+  templateUrl: "./pull-watch-mark.html",
   styles: `
     :host {
       display: inline-flex;

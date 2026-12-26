@@ -144,6 +144,10 @@ test.describe("space panel", () => {
     await rail("Checks").click();
     await expect(panel.getByRole("button", { name: "#12" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Open the log of test" })).toBeVisible();
+    // The app reads the watches by itself at the start of the server session (app.config.ts).
+    await expect
+      .poll(async () => (await calls(page)).some((c) => c.command === "pr_watch_list"))
+      .toBe(true);
     const watch = panel.getByRole("switch", { name: "Watch pull request" });
     await expect(watch).not.toBeChecked();
     await watch.click();

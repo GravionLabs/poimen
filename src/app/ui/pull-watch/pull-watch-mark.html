@@ -1,0 +1,8 @@
+@if (watch; as w) {
+  <app-icon
+    [name]="w.ended ? 'eyeOff' : 'eye'"
+    [size]="12"
+    [label]="text(w)"
+    [hx-tooltip]="text(w)"
+  />
+}
