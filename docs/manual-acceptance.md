@@ -836,6 +836,15 @@ They do not depend on the package: run them once per release with `pnpm tauri de
   changed on Azure DevOps.
 - **Source:** #2554.
 
+### AZ-3 Clean up after a completed pull request
+
+- **Steps:** complete the pull request of a task worktree on Azure DevOps with a squash merge and with the source branch
+  deleted; keep one worktree with an active pull request and one with uncommitted changes; run
+  `git fetch --prune origin` in the repository, wait 30 seconds and run **Clean up merged tasks**.
+- **Expected:** only the worktree of the completed pull request is removed, with its local branch, and its space is
+  closed; the other two stay and the notice counts them.
+- **Source:** #2554
+
 ### AZ-4 Agent action on a pull request
 
 - **Steps:** open `⋯` on a pull request row and run **Review**; run it again with Shift and "Diff only"; create a

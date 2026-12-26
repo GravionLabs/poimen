@@ -395,3 +395,82 @@ fn each_az_error_of_list_and_create() {
         assert_eq!(err, error_text(&expected));
     }
 }
+
+#[test]
+fn completed_asks_for_the_completed_pull_requests_of_the_repository() {
+    let f = fake(vec![ok("[]")]);
+    assert_eq!(completed(&Client::new(&f), &repo()).unwrap(), []);
+    let calls = f.calls.borrow();
+    assert_eq!(
+        calls[0],
+        [
+            "repos",
+            "pr",
+            "list",
+            "--repository",
+            "web",
+            "--status",
+            "completed",
+            "--top",
+            "500",
+            "--organization",
+            "https://dev.azure.com/acme",
+            "--project",
+            "FLEX Business",
+            "--output",
+            "json",
+            "--only-show-errors"
+        ]
+    );
+    assert_no_secret(&calls[0]);
+}
+
+#[test]
+fn completed_maps_each_usable_entry_to_a_candidate() {
+    let head = "0123456789abcdef0123456789ABCDEF01234567";
+    let entry = |id: u64, status: &str, source: &str, commit: &str| {
+        serde_json::json!({
+            "pullRequestId": id,
+            "status": status,
+            "sourceRefName": source,
+            "lastMergeSourceCommit": {"commitId": commit},
+        })
+    };
+    let mut fork = entry(3, "completed", "refs/heads/feat/fork", head);
+    fork["forkSource"] = serde_json::json!({"name": "x"});
+    let mut own = entry(1, "completed", "refs/heads/feat/a", head);
+    own["forkSource"] = Value::Null;
+    let list = serde_json::json!([
+        own,
+        entry(2, "completed", "refs/heads/feat/a", "abc123"),
+        fork,
+        entry(4, "abandoned", "refs/heads/feat/gone", head),
+        entry(5, "active", "refs/heads/feat/open", head),
+        entry(6, "completed", "refs/tags/v1", head),
+        entry(7, "completed", "refs/heads/feat/b", &"z".repeat(40)),
+        {"status": "completed", "sourceRefName": "refs/heads/feat/no-id"},
+        {"pullRequestId": 8, "status": "completed"},
+    ]);
+    let f = fake(vec![ok(&list.to_string())]);
+    let pr = |branch: &str, number: u64, head: Option<&str>| MergedPr {
+        branch: branch.into(),
+        number,
+        head: head.map(str::to_owned),
+    };
+    assert_eq!(
+        completed(&Client::new(&f), &repo()).unwrap(),
+        [
+            pr("feat/a", 1, Some(head)),
+            pr("feat/a", 2, None),
+            pr("feat/b", 7, None),
+        ]
+    );
+}
+
+#[test]
+fn completed_fails_when_az_fails_or_answers_no_list() {
+    for answer in [fail("boom"), ok("{}"), ok("nope")] {
+        let f = fake(vec![answer]);
+        assert!(completed(&Client::new(&f), &repo()).is_err());
+    }
+}

@@ -92,6 +92,7 @@ pub(crate) fn worktree_cleanup(shared: &Arc<Shared>, p: WorktreeCleanup) -> ApiR
         .map(|m| worktree::MergedPr {
             branch: m.branch,
             number: m.number,
+            head: None,
         })
         .collect();
     let report = worktree::cleanup_merged(
