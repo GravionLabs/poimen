@@ -414,7 +414,7 @@ export class App {
           (id) => this.tabTitle(id),
           Date.now(),
         );
-        this.alerts.report(observed, viewed);
+        this.alerts.report(observed, viewed, (id) => this.openPaneById(id));
       });
     });
     effect(() => {

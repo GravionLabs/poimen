@@ -428,7 +428,10 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
 ### W-S-19 System notification for a blocked agent
 
 - **Steps:** as M-15.
-- **Expected:** as M-15; the toast carries the name and icon of poimen, not of PowerShell.
+- **Expected:** as M-15; the toast carries the name and icon of poimen, not of PowerShell. A click on it while it is on
+  screen brings poimen to the front, also when minimized, and opens the tab of the agent; a click on the test
+  notification only brings poimen to the front. Once it moved to the notification center of Windows the click is not
+  reported.
 - **Source:** #2555.
 
 ### W-S-20 Several hundred notifications leave the window responsive
@@ -510,7 +513,7 @@ section.
 ### W-M-11 System notification for a blocked agent
 
 - **Steps:** as W-S-19.
-- **Expected:** as W-S-19.
+- **Expected:** as W-S-19, including what a click on the toast does.
 - **Source:** #2555.
 
 ## Linux: `.deb`
