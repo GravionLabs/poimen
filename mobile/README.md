@@ -3,6 +3,8 @@
 The phone app of [ADR 0037](../docs/adr/0037-phone-app-and-relay.md): it pairs with a machine and reaches it through a self-hosted relay, end to end with Noise.
 Tauri 2 mobile, Angular and helix-ui; its Rust core in `src-tauri` uses `poimen-link` and the device messages of `poimen_relay::wire`.
 The code is platform-neutral; `.github/workflows/mobile.yml` builds it for Android and iOS on pull requests that touch it.
+The Android job keeps the Gradle wrapper distribution and dependencies in the GitHub Actions cache, keyed by the Gradle files of `src-tauri/gen/android`; a pull request restores what its own earlier runs saved.
+Its APK build and Gradle tests run through `scripts/retry-download.sh`: a refused download (e.g. a 429 of Maven Central) runs the command again, at most twice more, 60 seconds apart.
 
 ## What it does
 
