@@ -1,10 +1,12 @@
 //! The delivery of a due prompt of a pull request watch to the agent of the space, in every
 //! sweep: the choice of the agent, its readiness, the start gate, the mark and the write. The
 //! mark is stored before anything is typed, so a prompt is typed at most once per head commit.
+//! A prompt that reaches a cap ([`Caps`](poimen_core::pr_watch::Caps)) ends the watch in the
+//! same write and is still typed.
 
 use poimen_core::limit_gate;
-use poimen_core::pr_watch::{Event, prompt};
-use poimen_protocol::{AgentStatus, Terminal, TerminalStatus};
+use poimen_core::pr_watch::{Event, caps_in, prompt};
+use poimen_protocol::{AgentStatus, PrWatchEnd, Terminal, TerminalStatus};
 
 use crate::agent_prompt::{draft, type_prompt};
 use crate::{Inner, Shared, lock};
@@ -130,6 +132,7 @@ impl Shared {
                 let what = format!("the pull request watch of space {space_id}");
                 self.start_gate(agent, &account, &what)
             });
+        let caps = caps_in(self.home.as_deref());
         let mut inner = lock(&self.inner);
         // Everything may have changed meanwhile; another agent is asked at the next sweep.
         if target(&mut inner, space_id, now).as_ref() != Some(&asked) {
@@ -151,6 +154,14 @@ impl Shared {
         watch.prompted.push(Event::Checks.key().to_owned());
         watch.prompts += 1;
         watch.head_prompts += 1;
+        // A due watch has no end yet.
+        watch.ended = if watch.prompts >= caps.max_prompts {
+            Some(PrWatchEnd::PromptLimit)
+        } else if watch.head_prompts >= caps.max_prompts_without_commit {
+            Some(PrWatchEnd::NoNewCommit)
+        } else {
+            None
+        };
         let stored = self.persist(&inner);
         let Some(watch) = inner.schedules.pr_watches.get_mut(space_id) else {
             return;
@@ -158,6 +169,7 @@ impl Shared {
         watch.delivery.waiting = None;
         if !stored {
             (watch.prompted, watch.prompts, watch.head_prompts) = former;
+            watch.ended = None;
             watch.delivery.hold = Some((now + RETRY_MS, None));
             watch.delivery.error = Some(NOT_WRITTEN.to_owned());
             return;

@@ -1,6 +1,7 @@
 //! The watch of a space on its pull request (#2581, ADR 0040): while the server runs it reads the
 //! pull request with the user's `gh`, every [`POLL_MS`](super::github::POLL_MS) like a bot
 //! trigger, and ends the watch when the pull request is closed, merged, not found or from a fork.
+//! The delivery ends it too, when a cap of prompts is reached.
 //! `gh` runs outside the `inner` lock; what it answered counts only while the watch it was asked
 //! for is still the stored one. The error and the next poll time are in memory only.
 //!
@@ -358,7 +359,8 @@ impl Shared {
         let Some(watch) = state.pr_watches.get_mut(&asked.space_id) else {
             return;
         };
-        if !watch.same(&asked) {
+        // A prompt may have reached a cap while `gh` ran: that end stays.
+        if !watch.same(&asked) || watch.ended.is_some() {
             return;
         }
         let former = (watch.head.clone(), watch.ended);
