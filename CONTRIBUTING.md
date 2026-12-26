@@ -111,6 +111,17 @@ The Cargo package of the app is `poimen-app` (library `poimen_lib`).
 The product name, the identifier `dev.gravionlabs.poimen` and with them the config directory stay `poimen`.
 The RC overlay builds `poimen-rc` and `poimen-server-rc`.
 
+## Bug labels
+
+The labels `regression` and `critical` feed the 1.0 gate; [ADR 0043](docs/adr/0043-poimen-1-0-scope-and-release-gate-from-own-use.md) says which bugs count.
+
+- `regression`: the bug breaks something that an earlier release shipped.
+- `critical`: the bug blocks daily work or loses data.
+
+The maintainer who triages a bug, or an agent they ask to, sets both when the bug is first looked at, before work on it starts, and corrects them when the analysis of the cause changes an answer.
+Both bug forms ask the two questions; the answers set no label by themselves, and the reporter sets none.
+For a bug filed without a form, triage answers the questions itself.
+
 ## Releases
 
 - Work branches are cut from `release/next` and merge into it; the `Release branch` workflow keeps the release PR `release/next` → `main` open and current (`github-release` skill).
