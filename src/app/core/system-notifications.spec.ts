@@ -133,6 +133,7 @@ describe("SystemNotifications", () => {
     expect(t.invoke).toHaveBeenCalledWith("system_notify", {
       title: "Claude Code is waiting for you",
       body: "ALPHA / fix-login",
+      pane: "a",
     });
     expect(t.titles()).toEqual(["Claude Code is waiting for you", "Claude Code failed"]);
     t.notifications.notify([done]);
