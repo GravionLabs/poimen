@@ -43,7 +43,7 @@ impl Dirs {
         self.gh.pulls.lock().unwrap().insert(path.into(), answer);
     }
 
-    fn server_json(&self) -> Value {
+    pub(super) fn server_json(&self) -> Value {
         let text = std::fs::read_to_string(self.root.join("state/server.json")).unwrap();
         serde_json::from_str(&text).unwrap()
     }

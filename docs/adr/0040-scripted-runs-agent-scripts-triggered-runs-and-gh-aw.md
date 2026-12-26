@@ -2,7 +2,7 @@
 
 - Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
-- Amended: 2026-12-26 (#2581: the pull request watch)
+- Amended: 2026-12-26 (#2581: the pull request watch; #2582: its prompt about failed checks)
 - Issues: #2144, #2217
 - Supersedes: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md)
 - Supersedes: [ADR 0017](0017-script-environment-for-runs.md)
@@ -384,7 +384,7 @@ Its rules:
 - It is off by default: only the user's request switches it on for a space.
 - It never watches a fork: a pull request whose head is in another repository ends the watch before anything else of it is used.
 - It prompts with a fixed text.
-  The server sends no prompt yet.
+  The server sends one when the checks of the head commit failed, at most once per head commit.
 
 ### GitHub Agentic Workflows (gh-aw)
 

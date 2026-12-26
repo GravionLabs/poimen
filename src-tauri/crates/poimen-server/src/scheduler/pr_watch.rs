@@ -3,18 +3,25 @@
 //! trigger, and ends the watch when the pull request is closed, merged, not found or from a fork.
 //! `gh` runs outside the `inner` lock; what it answered counts only while the watch it was asked
 //! for is still the stored one. The error and the next poll time are in memory only.
+//!
+//! A poll also reads the checks of the head commit; what follows from failed ones is in
+//! [`deliver`].
+
+mod deliver;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::thread;
 
 use poimen_core::github::{GhError, repo_of};
+use poimen_core::pr_watch::{Event, checks_failed};
 use poimen_protocol::{ErrorCode, PrWatchEnd, PrWatchInfo, PrWatchList, PrWatchSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::github::{Poll, Polling, error_text};
-use crate::{ApiResult, Shared, lock};
+use super::conditional::Reader;
+use super::github::{PAGE, Poll, Polling, error_text};
+use crate::{ApiResult, Inner, Shared, lock};
 
 /// A watch, as `server.json` keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,12 +36,50 @@ pub(crate) struct StoredPrWatch {
     pub(crate) head: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ended: Option<PrWatchEnd>,
+    /// The events prompted for `head`, as [`Event::key`] names them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) prompted: Vec<String>,
+    /// The prompts of the watch.
+    #[serde(default)]
+    pub(crate) prompts: u32,
+    /// The prompts for `head`.
+    #[serde(default)]
+    pub(crate) head_prompts: u32,
     #[serde(skip)]
     pub(super) poll: Poll,
+    #[serde(skip)]
+    delivery: Delivery,
+}
+
+/// What of the delivery is in memory only.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Delivery {
+    /// The checks of `head` failed at the last poll that read them.
+    checks_failed: bool,
+    /// Why the prompt that is due was not typed at the last sweep.
+    waiting: Option<String>,
+    /// No delivery before this time; with the reason of the start gate when that refused.
+    hold: Option<(u64, Option<String>)>,
+    /// Why the last delivery failed.
+    error: Option<String>,
 }
 
 impl StoredPrWatch {
-    fn info(&self) -> PrWatchInfo {
+    /// Whether a prompt is due: the checks of the head commit failed and were not prompted.
+    fn due(&self) -> bool {
+        self.ended.is_none()
+            && self.delivery.checks_failed
+            && !self.prompted.iter().any(|p| p == Event::Checks.key())
+    }
+
+    /// Whether `other` is this watch and not one that replaced it.
+    fn same(&self, other: &Self) -> bool {
+        (&self.host, &self.repo, self.number, self.since_ms)
+            == (&other.host, &other.repo, other.number, other.since_ms)
+    }
+
+    fn info(&self, inner: &Inner) -> PrWatchInfo {
+        let terminals = inner.terminals.iter().map(|t| &t.info);
         PrWatchInfo {
             space_id: self.space_id.clone(),
             host: self.host.clone(),
@@ -43,7 +88,10 @@ impl StoredPrWatch {
             since_ms: self.since_ms,
             head: self.head.clone(),
             ended: self.ended,
-            error: self.poll.error.clone(),
+            error: (self.poll.error.clone()).or_else(|| self.delivery.error.clone()),
+            terminal_id: deliver::agent_of(terminals, &self.space_id).map(|t| t.id.clone()),
+            prompts: self.prompts,
+            waiting: self.delivery.waiting.clone().filter(|_| self.due()),
         }
     }
 }
@@ -155,7 +203,11 @@ fn new_watch(
         since_ms: shared.clock_ms(),
         head: None,
         ended: None,
+        prompted: Vec::new(),
+        prompts: 0,
+        head_prompts: 0,
         poll: Poll::default(),
+        delivery: Delivery::default(),
     })
 }
 
@@ -177,7 +229,7 @@ pub(super) fn set(shared: &Shared, params: PrWatchSet) -> ApiResult {
         None => match watches.remove(&id) {
             Some(former) => Some(former),
             // Off already: nothing to write.
-            None => return Ok(answer(watches.values())),
+            None => return Ok(answer(&inner)),
         },
     };
     if !shared.persist(&inner) {
@@ -191,24 +243,41 @@ pub(super) fn set(shared: &Shared, params: PrWatchSet) -> ApiResult {
             "server.json could not be written".to_owned(),
         ));
     }
-    Ok(answer(inner.schedules.pr_watches.values()))
+    Ok(answer(&inner))
 }
 
-fn answer<'a>(watches: impl Iterator<Item = &'a StoredPrWatch>) -> Value {
+fn answer(inner: &Inner) -> Value {
+    let watches = inner.schedules.pr_watches.values();
     json!(PrWatchList {
-        watches: watches.map(StoredPrWatch::info).collect(),
+        watches: watches.map(|w| w.info(inner)).collect(),
     })
+}
+
+/// The checks of the commit `sha` of the watch's pull request: whether they failed. Only the
+/// first [`PAGE`] check runs and statuses are read.
+fn read_checks(reader: &Reader, watch: &StoredPrWatch, sha: &str) -> Result<bool, GhError> {
+    let unknown = |message| GhError::Other { message };
+    if !plain(sha) {
+        return Err(unknown("the head commit is no commit id".to_owned()));
+    }
+    let commit = format!("repos/{}/commits/{sha}", watch.repo);
+    let read = |what| reader.get(&watch.host, format!("{commit}/{what}?per_page={PAGE}"));
+    let (runs, statuses) = (read("check-runs")?, read("status")?);
+    checks_failed(&runs, &statuses)
+        .map_err(|e| unknown(format!("the checks have an unknown shape: {e}")))
 }
 
 /// `pr_watch.list`: the watches.
 pub(super) fn list(shared: &Shared) -> ApiResult {
-    Ok(answer(lock(&shared.inner).schedules.pr_watches.values()))
+    Ok(answer(&lock(&shared.inner)))
 }
 
 impl Shared {
     /// The watch part of a sweep at `now`: drops the watches of closed spaces and starts a poll
-    /// of the ones that are due on its own thread; one poll of GitHub at a time.
+    /// of the ones that are due on its own thread; one poll of GitHub at a time. Then types the
+    /// prompts that are due.
     pub(super) fn sweep_pr_watch(self: &Arc<Self>, now: u64) {
+        self.deliver_pr_watches(now);
         let asked: Vec<StoredPrWatch> = {
             let mut guard = lock(&self.inner);
             let inner = &mut *guard;
@@ -249,21 +318,33 @@ impl Shared {
             let inner = lock(&self.inner);
             let state = &inner.schedules;
             // Shut down, switched off or replaced since the sweep: nothing is read.
-            if state.halted || state.pr_watches.get(&asked.space_id) != Some(&asked) {
+            let current = state.pr_watches.get(&asked.space_id);
+            if state.halted || !current.is_some_and(|w| w.same(&asked)) {
                 return;
             }
         }
         let path = format!("repos/{}/pulls/{}", asked.repo, asked.number);
-        let answer = match self.github_reader().get(&asked.host, path) {
+        let reader = self.github_reader();
+        let answer = match reader.get(&asked.host, path) {
             Ok(body) => seen(&body),
             Err(GhError::NotFound) => Ok(Seen::Ended(PrWatchEnd::NotFound)),
             Err(e) => Err(e),
         };
-        if let Err(GhError::Other { message }) = &answer {
-            self.log(
-                "pr watch",
-                &format!("{}#{}: {message}", asked.repo, asked.number),
-            );
+        let checks = match &answer {
+            Ok(Seen::Head(sha)) => Some(read_checks(&reader, &asked, sha)),
+            _ => None,
+        };
+        let failures = [
+            answer.as_ref().err(),
+            checks.iter().flat_map(|c| c.as_ref().err()).next(),
+        ];
+        for failure in failures.into_iter().flatten() {
+            if let GhError::Other { message } = failure {
+                self.log(
+                    "pr watch",
+                    &format!("{}#{}: {message}", asked.repo, asked.number),
+                );
+            }
         }
         let now = self.clock_ms();
         let mut inner = lock(&self.inner);
@@ -274,20 +355,39 @@ impl Shared {
         let Some(watch) = state.pr_watches.get_mut(&asked.space_id) else {
             return;
         };
-        if *watch != asked {
+        if !watch.same(&asked) {
             return;
         }
-        match answer {
-            Ok(Seen::Ended(end)) => watch.ended = Some(end),
-            Ok(Seen::Head(head)) => watch.head = Some(head),
-            Err(e) => {
-                let error = error_text(&watch.repo, e);
-                watch.poll.done(now, Some(error));
-                return;
+        let former = (watch.head.clone(), watch.ended);
+        let error = match answer {
+            Ok(Seen::Ended(end)) => {
+                watch.ended = Some(end);
+                None
             }
-        }
-        watch.poll.done(now, None);
-        if watch.head != asked.head || watch.ended != asked.ended {
+            Ok(Seen::Head(head)) => {
+                // A new head commit: what was remembered and what was due was for the former.
+                if watch.head.as_ref() != Some(&head) {
+                    watch.head = Some(head);
+                    watch.prompted.clear();
+                    watch.head_prompts = 0;
+                    watch.delivery.checks_failed = false;
+                    watch.delivery.error = None;
+                }
+                match checks {
+                    Some(Ok(failed)) => {
+                        watch.delivery.checks_failed = failed;
+                        None
+                    }
+                    // What the last read of this head said stays.
+                    Some(Err(e)) => Some(e),
+                    None => None,
+                }
+            }
+            Err(e) => Some(e),
+        };
+        let error = error.map(|e| error_text(&watch.repo, e));
+        watch.poll.done(now, error);
+        if (watch.head.clone(), watch.ended) != former {
             self.persist(&inner);
         }
     }
