@@ -340,6 +340,7 @@ mod tests {
         let merged = [worktree::MergedPr {
             branch: "feat/7-x".into(),
             number: 70,
+            head: None,
         }];
         let p = remote_cleanup_params(&repo, &merged, Some("s1".into()), true);
         assert_eq!((p.owner.as_str(), p.repo.as_str()), ("o", "app"));

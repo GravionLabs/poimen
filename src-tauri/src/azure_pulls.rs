@@ -1,7 +1,7 @@
 //! Pull requests of Azure DevOps repositories through `az repos pr` (ADR 0030, #1001): the pull
 //! request of a branch for the sidebar chip and the Changes view, mapped to the neutral
-//! `BranchPull` of `github_branches.rs`, its checks from the policy evaluations, and the creation
-//! of a pull request. Every call carries `--organization` and `--project`; no token, no
+//! `BranchPull` of `github_branches.rs`, its checks from the policy evaluations, the creation
+//! of a pull request and the completed ones for "Clean up merged tasks". Every call carries `--organization` and `--project`; no token, no
 //! `az devops configure --defaults`, no login.
 
 use std::collections::{BTreeMap, HashMap};
@@ -10,6 +10,7 @@ use std::sync::Mutex;
 
 use poimen_core::azure_devops::{AzError, Client, Runner, argv};
 use poimen_core::remote::{Remote, azure_repo_name, azure_url};
+use poimen_core::worktree::MergedPr;
 use serde_json::Value;
 
 use crate::git;
@@ -92,6 +93,58 @@ pub fn list_argv(repo: &AzureRepo, branch: &str) -> Vec<String> {
         &repo.organization,
         Some(&repo.project),
     )
+}
+
+/// `az repos pr list` argv: the newest 500 completed pull requests of the repository.
+pub fn completed_argv(repo: &AzureRepo) -> Vec<String> {
+    argv(
+        &[
+            "repos",
+            "pr",
+            "list",
+            "--repository",
+            &repo.name,
+            "--status",
+            "completed",
+            "--top",
+            "500",
+        ],
+        &repo.organization,
+        Some(&repo.project),
+    )
+}
+
+/// A completed pull request as a candidate of the cleanup; `None` for any other status, without
+/// an id or source branch, and from a fork (its head branch is in another repository).
+fn completed_pull(node: &Value) -> Option<MergedPr> {
+    if node["status"].as_str() != Some("completed")
+        || node.get("forkSource").is_some_and(|f| !f.is_null())
+    {
+        return None;
+    }
+    let branch = node["sourceRefName"]
+        .as_str()?
+        .strip_prefix("refs/heads/")?;
+    let head = node["lastMergeSourceCommit"]["commitId"]
+        .as_str()
+        .filter(|c| c.len() == 40 && c.bytes().all(|b| b.is_ascii_hexdigit()));
+    Some(MergedPr {
+        branch: branch.to_owned(),
+        number: node["pullRequestId"].as_u64()?,
+        head: head.map(str::to_owned),
+    })
+}
+
+/// The completed pull requests of `repo`, for "Clean up merged tasks".
+pub fn completed<R: Runner>(
+    client: &Client<R>,
+    repo: &AzureRepo,
+) -> Result<Vec<MergedPr>, AzError> {
+    let answer = parse_json(&client.read(completed_argv(repo))?, "list")?;
+    let list = answer.as_array().ok_or_else(|| AzError::Other {
+        message: "unexpected output of az repos pr list: not a list".into(),
+    })?;
+    Ok(list.iter().filter_map(completed_pull).collect())
 }
 
 /// `az repos pr policy list` argv: the policy evaluations of pull request `id`.
