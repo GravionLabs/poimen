@@ -30,7 +30,15 @@ poimen also tells you when such a pull request starts to conflict with its base.
 
 ## Watching a pull request
 
-The **Checks** view of the space panel has the switch **Watch pull request** below the line of an open pull request of a GitHub repository. It is off by default: nothing is watched until you switch it on. While it is on, failed checks of the newest commit prompt the agent of the space, once per commit and only while the agent is idle or done. The prompt is a fixed text: the agent reads the logs itself and treats them as data. The watch ends after 10 prompts without a new commit or after 30 prompts in total ([settings](/guide/settings#tasks-and-schedules) `github.prWatch.maxPromptsWithoutCommit` and `github.prWatch.maxPrompts`); the last of these prompts is still typed. The reason shows in the line below the switch and in the tooltip of the mark, and switching the watch on again starts anew. A pull request from a fork is never watched. `poimen-server` asks GitHub every 5 minutes with `gh`, also while the app is closed.
+The **Checks** view of the space panel has the switch **Watch pull request** below the line of an open pull request of a GitHub repository. It is off by default: nothing is watched until you switch it on. While it is on, three events prompt the agent of the space, only while it is idle or done:
+
+- **A conflict** with the base branch, once per newest commit. The agent is asked to merge the base branch, without rebase or force-push.
+- **Failed checks** of the newest commit, once per commit.
+- **New review comments**: line comments, and reviews that request changes or comment. Those that arrive while a prompt waits are part of it. The agent is asked not to answer on GitHub. Conversation comments of the pull request are not read.
+
+A review comment or review counts only when its author is a person with access to the repository (owner, member or collaborator) or a bot, so someone without access cannot wake your agent. Yours never count: the agent answers under your `gh` login, and that would start a loop. Comments that are already there when you switch the watch on are not reported; a conflict and failed checks that already exist are. When several events wait, they are typed one at a time: conflict, checks, review.
+
+Each prompt is a fixed text with no text of GitHub in it: the agent reads with `gh` itself and treats what it reads as data. The watch ends after 10 prompts without a new commit or after 30 prompts in total ([settings](/guide/settings#tasks-and-schedules) `github.prWatch.maxPromptsWithoutCommit` and `github.prWatch.maxPrompts`); the last of these prompts is still typed. The reason shows in the line below the switch and in the tooltip of the mark, and switching the watch on again starts anew. A pull request from a fork is never watched. `poimen-server` asks GitHub every 5 minutes with `gh`, also while the app is closed.
 
 The header of the space card and the tab of the agent's terminal show a mark while a space has a watch: an eye, or a crossed-out eye once the watch ended. When nothing happens, the line below the switch says why (the watch ended, `gh` is missing or not logged in, the space has no agent, or a prompt waits). The tooltip of the mark says the same, also when the Checks view is hidden because no pull request is known.
 

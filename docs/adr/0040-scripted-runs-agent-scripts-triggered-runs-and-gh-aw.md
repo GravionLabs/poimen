@@ -2,7 +2,7 @@
 
 - Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
-- Amended: 2026-12-26 (#2581: the pull request watch; #2582: its prompt about failed checks)
+- Amended: 2026-12-26 (#2581: the pull request watch; #2582: its prompt about failed checks; #2585: its prompts about conflicts and review comments)
 - Issues: #2144, #2217
 - Supersedes: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md)
 - Supersedes: [ADR 0017](0017-script-environment-for-runs.md)
@@ -384,7 +384,9 @@ Its rules:
 - It is off by default: only the user's request switches it on for a space.
 - It never watches a fork: a pull request whose head is in another repository ends the watch before anything else of it is used.
 - It prompts with a fixed text.
-  The server sends one when the checks of the head commit failed, at most once per head commit.
+  The server sends one when the pull request conflicts with its base branch and one when the checks of the head commit failed, each at most once per head commit, and one for new review comments and reviews.
+- Unlike a bot, it prompts on comments, which others write.
+  Only those of a person with access to the repository (owner, member, collaborator) or of a bot count, never those of the login of `gh`, and no text of them is typed.
 
 ### GitHub Agentic Workflows (gh-aw)
 

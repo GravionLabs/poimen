@@ -16,7 +16,7 @@ const TEXT: &str = "Pull request watch: the checks of pull request #7 of the Git
     in it. Then fix what failed.\r";
 
 /// The checks of the commit `sha`: one run with `conclusion`, without one a run under way.
-fn checks(d: &Dirs, sha: &str, conclusion: Option<&str>) {
+pub(super) fn checks(d: &Dirs, sha: &str, conclusion: Option<&str>) {
     let status = if conclusion.is_some() {
         "completed"
     } else {
@@ -33,7 +33,7 @@ fn checks(d: &Dirs, sha: &str, conclusion: Option<&str>) {
     );
 }
 
-fn head(d: &Dirs, sha: &str) {
+pub(super) fn head(d: &Dirs, sha: &str) {
     d.gh.pulls.lock().unwrap().insert(
         PULL.into(),
         json!({
@@ -44,7 +44,7 @@ fn head(d: &Dirs, sha: &str) {
 }
 
 /// A repository of `o/r` whose pull request 7 has failed checks on `a1`, at `NINE`.
-fn dirs() -> Dirs {
+pub(super) fn dirs() -> Dirs {
     let d = Dirs::new();
     for args in [
         &["init", "-q"][..],
@@ -65,10 +65,10 @@ fn dirs() -> Dirs {
 }
 
 /// A space with a terminal that echoes what is typed.
-struct Agent {
-    space: String,
-    terminal: String,
-    screen: Attachment,
+pub(super) struct Agent {
+    pub(super) space: String,
+    pub(super) terminal: String,
+    pub(super) screen: Attachment,
     /// What was typed so far.
     typed: String,
     seq: u64,
@@ -100,7 +100,7 @@ impl Env<'_> {
     }
 
     /// A space whose only terminal is an agent with `status`, and a watch on pull request 7.
-    fn agent(&self, status: &str) -> Agent {
+    pub(super) fn agent(&self, status: &str) -> Agent {
         let space = self.client.create_space("s", &self.dirs.repo()).unwrap().id;
         // The space starts a shell of its own, which is no agent.
         let (terminal, screen) = self.echo(&space);
@@ -117,7 +117,7 @@ impl Env<'_> {
         agent
     }
 
-    fn report(&self, agent: &mut Agent, status: &str) {
+    pub(super) fn report(&self, agent: &mut Agent, status: &str) {
         agent.seq += 1;
         self.client
             .request(
@@ -128,7 +128,7 @@ impl Env<'_> {
             .unwrap();
     }
 
-    fn the_watch(&self) -> PrWatchInfo {
+    pub(super) fn the_watch(&self) -> PrWatchInfo {
         let result = self.client.request("pr_watch.list", json!({})).unwrap();
         let mut list: PrWatchList = serde_json::from_value(result).unwrap();
         assert_eq!(list.watches.len(), 1);
@@ -136,13 +136,13 @@ impl Env<'_> {
     }
 
     /// Polls at `ms`, then sweeps again: the delivery of what the poll read.
-    fn poll_and_deliver(&self, ms: u64) {
+    pub(super) fn poll_and_deliver(&self, ms: u64) {
         self.poll(ms);
         self.tick(ms);
     }
 
     /// The prompts counted and why the due one waits.
-    fn state(&self) -> (u32, Option<String>) {
+    pub(super) fn state(&self) -> (u32, Option<String>) {
         let watch = self.the_watch();
         (watch.prompts, watch.waiting)
     }
@@ -150,6 +150,11 @@ impl Env<'_> {
     /// Asserts that exactly `prompts` prompts, and nothing else, were typed: a marker typed now
     /// comes after them.
     fn typed(&self, agent: &mut Agent, prompts: usize) {
+        self.typed_text(agent, &TEXT.repeat(prompts));
+    }
+
+    /// Asserts that exactly `text` was typed so far.
+    pub(super) fn typed_text(&self, agent: &mut Agent, text: &str) {
         self.client
             .request(
                 "terminal.input",
@@ -161,11 +166,11 @@ impl Env<'_> {
             let more = output(&mut agent.screen);
             agent.typed.push_str(&more);
         }
-        assert_eq!(agent.typed.replace('@', ""), TEXT.repeat(prompts));
+        assert_eq!(agent.typed.replace('@', ""), text);
     }
 
     /// A turn of the agent: what was typed before it is no longer unsent input.
-    fn turn(&self, agent: &mut Agent) {
+    pub(super) fn turn(&self, agent: &mut Agent) {
         let since = self.terminal(&agent.terminal).unwrap();
         let since = since.agent.unwrap().status_since.unwrap();
         wait_past(since.max(now_ms()));
