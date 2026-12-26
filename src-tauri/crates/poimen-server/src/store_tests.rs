@@ -177,6 +177,37 @@ fn the_terminal_list_round_trips_with_endpoint_seq_status_and_tokens() {
 }
 
 #[test]
+fn the_pull_request_watches_round_trip_and_a_bad_one_costs_only_itself() {
+    let (_dir, path) = temp("prw");
+    let watch: StoredPrWatch = serde_json::from_value(serde_json::json!({
+        "space_id": "s1", "host": "github.com", "repo": "o/r", "number": 7,
+        "since_ms": 5, "head": "a1", "ended": "merged",
+    }))
+    .unwrap();
+    let schedules = Persisted {
+        pr_watches: vec![watch.clone()],
+        ..Persisted::default()
+    };
+    save(&path, &layout(&["s1"]), 2, Vec::new(), schedules, &[]).unwrap();
+    assert_eq!(
+        load(&path).unwrap().schedules.pr_watches,
+        vec![watch.clone()]
+    );
+
+    let mut file: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let list = file["pr_watches"].as_array_mut().unwrap();
+    list.insert(
+        0,
+        serde_json::json!({"space_id": "s1", "ended": "a_newer_reason"}),
+    );
+    fs::write(&path, file.to_string()).unwrap();
+    assert_eq!(load(&path).unwrap().schedules.pr_watches, vec![watch]);
+
+    save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();
+    assert!(!fs::read_to_string(&path).unwrap().contains("pr_watches"));
+}
+
+#[test]
 fn a_file_without_terminals_has_no_terminal_key_and_loads_an_empty_list() {
     let (_dir, path) = temp("noterms");
     save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();

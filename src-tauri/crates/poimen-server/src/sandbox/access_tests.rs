@@ -24,6 +24,8 @@ fn what_acts_for_the_user_is_refused() {
         "worktree.cleanup",
         "repo.clone",
         "schedule.set",
+        "pr_watch.set",
+        "pr_watch.list",
         "scripts.read",
         "device.list",
         "a.new_method",

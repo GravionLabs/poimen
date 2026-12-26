@@ -21,7 +21,7 @@ const POLL: u64 = 5 * MINUTE;
 
 /// How `gh` fails.
 #[derive(Clone, Copy)]
-enum Failure {
+pub(super) enum Failure {
     Missing,
     Stderr(&'static str),
     /// The answer of `--include` and what `gh` says to it.
@@ -39,6 +39,8 @@ pub(super) struct FakeGh {
     pub(super) issues: Mutex<Vec<Value>>,
     pub(super) comments: Mutex<Vec<Value>>,
     failure: Mutex<Option<Failure>>,
+    /// The pull requests by path (`pr_watch.rs`).
+    pub(super) pulls: Mutex<std::collections::HashMap<String, Value>>,
     /// Calls of a path with this part fail.
     broken: Mutex<Option<&'static str>>,
     calls: Mutex<Vec<String>>,
@@ -68,7 +70,7 @@ impl FakeGh {
         self.events.lock().unwrap().insert(0, event);
     }
 
-    fn fail(&self, failure: Option<Failure>) {
+    pub(super) fn fail(&self, failure: Option<Failure>) {
         *self.failure.lock().unwrap() = failure;
     }
 
@@ -76,7 +78,7 @@ impl FakeGh {
         *self.broken.lock().unwrap() = part;
     }
 
-    fn during_next_call(&self, hook: impl FnOnce() + Send + 'static) {
+    pub(super) fn during_next_call(&self, hook: impl FnOnce() + Send + 'static) {
         *self.hook.lock().unwrap() = Some(Box::new(hook));
     }
 }
