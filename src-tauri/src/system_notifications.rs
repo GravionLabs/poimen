@@ -3,12 +3,20 @@
 //!
 //! The app registers no action listener with the plugin, so a send never waits for the user
 //! (`docs/agents/agents-and-hooks/status.md`; `tests/system_notifications_never_wait.rs`).
+//! Windows shows the toast itself, because only there a click is reported without waiting.
 
 use std::collections::VecDeque;
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use tauri_plugin_notification::NotificationExt;
+#[cfg(windows)]
+#[path = "system_notifications_windows.rs"]
+mod windows;
+
+/// Carries the terminal id of the notification the user clicked, to the frontend.
+#[cfg(windows)]
+const CLICK_EVENT: &str = "system-notification-click";
 
 /// The title of a notification whose own title is empty.
 const FALLBACK_TITLE: &str = "poimen";
@@ -66,47 +74,88 @@ fn plain(text: &str, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// Hands the cleaned title and body to `show` when `gate` allows a send at `now`; `false` for a
+/// The app id a Windows toast is shown under, by the rule of the notification plugin: none when
+/// the executable runs from a build directory, where no installed app carries the identifier.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn toast_app_id<'a>(exe_dir: &Path, identifier: &'a str) -> Option<&'a str> {
+    let dir = exe_dir.to_string_lossy();
+    let built = [r"\target\debug", r"\target\release"]
+        .iter()
+        .any(|end| dir.ends_with(end));
+    (!built).then_some(identifier)
+}
+
+/// Hands the cleaned title and body to `show` when `gate` allows a send at `now`; `None` for a
 /// send the gate dropped.
-fn send(
+fn send<T>(
     gate: &Mutex<Gate>,
     now: Instant,
     title: &str,
     body: &str,
-    show: impl FnOnce(String, String) -> Result<(), String>,
-) -> Result<bool, String> {
+    show: impl FnOnce(String, String) -> T,
+) -> Option<T> {
     let allowed = gate
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .allow(now);
     if !allowed {
         eprintln!("system notification not sent: too many in a short time");
-        return Ok(false);
+        return None;
     }
     let mut title = plain(title, TITLE_CHARS);
     if title.is_empty() {
         title = FALLBACK_TITLE.into();
     }
-    show(title, plain(body, BODY_CHARS))?;
-    Ok(true)
+    Some(show(title, plain(body, BODY_CHARS)))
 }
 
-/// Shows one system notification; `false` when too many were sent in a short time. It is `async`
-/// so it stays off the main thread: the first send on macOS resolves the app's bundle.
+#[cfg(not(windows))]
+async fn show(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+    _pane: Option<String>,
+) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(windows)]
+async fn show(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+    pane: Option<String>,
+) -> Result<(), String> {
+    // The toast makes COM calls and sleeps, so it stays off the workers of the async runtime.
+    tauri::async_runtime::spawn_blocking(move || windows::show(app, &title, &body, pane))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Shows one system notification; `false` when too many were sent in a short time. `pane` is the
+/// terminal a click leads to, reported on Windows only. It is `async` so it stays off the main
+/// thread: the first send on macOS resolves the app's bundle.
 #[tauri::command]
 pub async fn system_notify(
     app: tauri::AppHandle,
     title: String,
     body: String,
+    pane: Option<String>,
 ) -> Result<bool, String> {
-    send(&GATE, Instant::now(), &title, &body, |title, body| {
-        app.notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-            .map_err(|e| e.to_string())
-    })
+    let sent = send(&GATE, Instant::now(), &title, &body, |title, body| {
+        show(app, title, body, pane)
+    });
+    match sent {
+        Some(shown) => shown.await.map(|()| true),
+        None => Ok(false),
+    }
 }
 
 #[cfg(test)]
@@ -151,9 +200,8 @@ mod tests {
         for (title, body) in [(" <> ", "a\nb"), (&*"t".repeat(100), &*"b".repeat(300))] {
             let sent = send(&gate, Instant::now(), title, body, |t, b| {
                 shown.push((t, b));
-                Ok(())
             });
-            assert_eq!(sent, Ok(true));
+            assert_eq!(sent, Some(()));
         }
         assert_eq!(shown[0], ("poimen".into(), "a b".into()));
         assert_eq!(shown[1].0.chars().count(), 80);
@@ -165,10 +213,21 @@ mod tests {
         let gate = Mutex::new(Gate::new());
         let now = Instant::now();
         for _ in 0..10 {
-            let failed = send(&gate, now, "t", "b", |_, _| Err("no service".into()));
-            assert_eq!(failed, Err("no service".into()));
+            let failed = send(&gate, now, "t", "b", |_, _| Err::<(), _>("no service"));
+            assert_eq!(failed, Some(Err("no service")));
         }
-        let dropped = send(&gate, now, "t", "b", |_, _| panic!("shown"));
-        assert_eq!(dropped, Ok(false));
+        let dropped = send(&gate, now, "t", "b", |_, _| -> () { panic!("shown") });
+        assert_eq!(dropped, None);
+    }
+
+    #[test]
+    fn an_installed_app_shows_toasts_under_its_identifier_and_a_build_does_not() {
+        let id = |dir: &str| toast_app_id(Path::new(dir), "dev.example.app");
+        assert_eq!(id(r"C:\Program Files\poimen"), Some("dev.example.app"));
+        assert_eq!(id(r"C:\src\poimen\target\debug"), None);
+        assert_eq!(id(r"C:\src\poimen\target\release"), None);
+        // Only the directory itself counts.
+        assert_eq!(id(r"C:\target\release\poimen"), Some("dev.example.app"));
+        assert_eq!(id(r"C:\mytarget\debug"), Some("dev.example.app"));
     }
 }
