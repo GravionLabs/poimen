@@ -23,6 +23,7 @@ import { Icon, type IconName } from "../ui/icon/icon";
 import { portTags } from "../core/ports";
 import { PortTags } from "../ui/port-tags/port-tags";
 import { PauseIcon } from "../ui/pause/pause-icon";
+import { PullWatchMark } from "../ui/pull-watch/pull-watch-mark";
 import { SpaceResources } from "../ui/space-resources/space-resources";
 import { TerminalResources } from "../ui/terminal-resources/terminal-resources";
 import { ModelBars } from "../ui/model-bars/model-bars";
@@ -130,6 +131,7 @@ export interface SpaceOrigin {
     Icon,
     ModelBars,
     PauseIcon,
+    PullWatchMark,
     PortTags,
     NgTemplateOutlet,
     SpaceEditFocus,

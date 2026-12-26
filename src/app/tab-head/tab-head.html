@@ -11,6 +11,7 @@
   ></span>
 }
 <app-icon [name]="icon" [size]="16" [label]="kind" />
+<app-pull-watch-mark [terminalId]="pane.terminal_id" />
 @if (tier; as t) {
   <app-model-bars [tier]="t" [hx-tooltip]="kind" />
 }

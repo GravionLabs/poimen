@@ -199,6 +199,8 @@ export function createPoimenDemo(): DemoBackend {
     close_terminal: null,
     schedules_list: { paused: false, schedules: [] },
     schedules_alerts: { alerts: [] },
+    pr_watch_list: { watches: [] },
+    pr_watch_set: { watches: [] },
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
     changes_guide: GUIDE,
