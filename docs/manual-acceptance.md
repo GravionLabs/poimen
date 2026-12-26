@@ -91,16 +91,17 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
 
 ### G-1 Unresolved review threads in the Changes tab
 
-- **Steps:** on a branch whose open pull request on github.com has one unresolved and one resolved
-  review thread, open the Changes tab and press **Refresh**.
-- **Expected:** the unresolved thread is listed with author, age and text, the resolved one is not,
-  and **Open on GitHub** opens it in the browser. With a `github.hosts` host at hand the same holds
-  there.
-- **Steps:** with an agent running in the worktree, press **Send to agent** on the thread, then
+- **Steps:** on a branch whose open pull request on github.com has one unresolved thread on a
+  changed line, one unresolved outdated thread and one resolved thread, open the Changes tab in the
+  **Base** scope and press **Refresh**.
+- **Expected:** the first shows below its line with author, age and text, the outdated one is listed
+  under **Other review threads** and **Open on GitHub** opens it in the browser, the resolved one is
+  not shown. With a `github.hosts` host at hand the same holds there.
+- **Steps:** with an agent running in the worktree, press **Send to agent** on the first thread, then
   **Send to agent** of the Comments panel.
 - **Expected:** the agent's prompt holds the file, the lines, the code, the author and the line that
   marks the text as data; the thread reads **Sent to agent**.
-- **Source:** #2572, #2573.
+- **Source:** #2572, #2573, #2574.
 
 ## macOS: `.dmg`
 

@@ -244,6 +244,9 @@
 @if (guide.staleNote(); as note) {
   <p class="findings-note stale" role="status">{{ note }}</p>
 }
+@if (threads.staleNote(); as note) {
+  <p class="findings-note stale" role="status">{{ note }}</p>
+}
 @if (threads.error(); as note) {
   <p class="findings-note invalid" role="status">{{ note }}</p>
 }
@@ -525,9 +528,9 @@
     />
   }
 }
-@if (threads.all().length || threads.more()) {
+@if (mappedThreads().other.length || threads.more()) {
   <app-review-threads-panel
-    [items]="threads.all()"
+    [items]="mappedThreads().other"
     [number]="threads.number()"
     [more]="threads.more()"
     [states]="threadStates()"

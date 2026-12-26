@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { TauriBridge } from "../core/tauri";
 import type { LineComment } from "../core/ui-state";
 import { errorText, ghErrorOf } from "../github/pulls";
+import { shortSha } from "./findings";
 
 /** `ThreadComment` of `src-tauri/src/review_threads.rs`. */
 export interface ThreadComment {
@@ -29,7 +30,18 @@ export interface ReviewThread {
 /** `ThreadsResult` of `src-tauri/src/review_threads.rs`. */
 export type ThreadsResult =
   | { state: "none" }
-  | { state: "ok"; number: number; more: boolean; threads: ReviewThread[] };
+  | {
+      state: "ok";
+      number: number;
+      /** The head commit of the pull request on GitHub. */
+      prHead: string;
+      /** The local `HEAD`; empty when it cannot be read. */
+      head: string;
+      /** `head` is not the commit `prHead`. */
+      stale: boolean;
+      more: boolean;
+      threads: ReviewThread[];
+    };
 
 const NONE: ThreadsResult = { state: "none" };
 
@@ -43,6 +55,44 @@ export function threadLocation(t: ReviewThread): string {
   const range =
     t.startLine !== null && t.startLine !== t.line ? `${t.startLine}-${t.line}` : `${t.line}`;
   return `${t.path}:${range}${t.side === "left" ? " (removed lines)" : ""}`;
+}
+
+export interface MappedThreads {
+  /** Threads that show below their line, by file path. */
+  located: Map<string, ReviewThread[]>;
+  /** Everything else, in the order of the input. */
+  other: ReviewThread[];
+}
+
+/**
+ * Maps threads onto the diff, like `mapFindings`: `lines` is what `lineCounts` returns. Outdated
+ * threads, threads on removed lines or without a line, and threads whose file or line is not there
+ * are "other".
+ */
+export function mapThreads(
+  threads: readonly ReviewThread[],
+  lines: ReadonlyMap<string, number | undefined>,
+): MappedThreads {
+  const located = new Map<string, ReviewThread[]>();
+  const other: ReviewThread[] = [];
+  for (const t of threads) {
+    const count = lines.get(t.path);
+    // A deleted file has the count 0; an unknown count is `undefined`.
+    const placed =
+      !t.outdated &&
+      t.side === "right" &&
+      t.line !== null &&
+      lines.has(t.path) &&
+      (count === undefined || t.line <= count);
+    if (!placed) {
+      other.push(t);
+      continue;
+    }
+    const list = located.get(t.path) ?? [];
+    list.push(t);
+    located.set(t.path, list);
+  }
+  return { located, other };
 }
 
 /** Whether the comment of a thread waits to be sent or was sent. */
@@ -92,6 +142,12 @@ export class ReviewThreads {
   readonly all = computed(() => this.ok()?.threads ?? []);
   readonly number = computed(() => this.ok()?.number ?? null);
   readonly more = computed(() => this.ok()?.more ?? false);
+  /** Why the lines of the threads may be off, for the note. */
+  readonly staleNote = computed(() => {
+    const r = this.ok();
+    if (!r?.stale) return null;
+    return `These review threads are for ${shortSha(r.prHead)}, but HEAD is ${shortSha(r.head)}: their lines may have moved.`;
+  });
 
   private run = 0;
   private shown = "";
