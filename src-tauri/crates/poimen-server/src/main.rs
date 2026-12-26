@@ -9,7 +9,8 @@ mod sandbox_run;
 mod script_run;
 
 use poimen_server::{
-    Config, Server, StartError, claude, claude_hold, hook, integration, report, safe_outputs, stdio,
+    Config, Server, StartError, claude, claude_hold, hook, integration, log, report, safe_outputs,
+    stdio,
 };
 
 const HELP: &str = "\
@@ -137,7 +138,10 @@ fn subcommand(args: &[String]) -> ExitCode {
 }
 
 fn serve() -> ExitCode {
-    match Server::bind(Config::from_env()) {
+    let config = Config::from_env();
+    // Both ways the server is started give it no stderr, so a panic is only seen in the log.
+    log::install_panic_hook(log::path(&config.state_file));
+    match Server::bind(config) {
         Ok(server) => {
             eprintln!("poimen-server: listening on {}", server.socket().display());
             // `server.shutdown`: the app asked after the user confirmed; the terminals are gone.

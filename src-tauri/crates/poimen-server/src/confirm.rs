@@ -74,7 +74,8 @@ impl Shared {
                 return true;
             }
             let alive = s.tx.send(event.clone()).is_ok();
-            sent |= alive;
+            // A full queue takes nothing more: that app is about to be removed (#2528).
+            sent |= alive && !s.tx.is_full();
             alive
         });
         sent

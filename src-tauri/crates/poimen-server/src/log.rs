@@ -2,8 +2,9 @@
 //! [`crate::hook`] and the `hosts/<terminal id>.log` of every PTY host.
 //!
 //! A line is `<UTC timestamp> <component> <message>`. Terminal output, input, prompts and
-//! environment values are never logged. A full log moves to `<name>.1` (replacing an older one),
-//! the files are private (mode 0600). Writing never fails the caller.
+//! environment values are never logged (a panic message, cut short, can quote what the code was
+//! working on). A full log moves to `<name>.1` (replacing an older one), the files are private
+//! (mode 0600). Writing never fails the caller.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -37,6 +38,18 @@ pub fn line(log: &Path, component: &str, message: &str) {
     append(log, &line);
 }
 
+/// Makes every panic of this process one line in `log` (and on stderr, for a server started by
+/// hand) in place of Rust's own text. The hook takes no lock of the server and ignores what it
+/// cannot write, so the process ends as it would without it.
+pub fn install_panic_hook(log: PathBuf) {
+    std::panic::set_hook(Box::new(move |info| {
+        let line = poimen_protocol::panic_line::hook_line(info);
+        append(&log, &line);
+        // Not `eprintln!`, which panics when stderr is gone.
+        let _ = writeln!(std::io::stderr(), "{line}");
+    }));
+}
+
 /// Logs an `exit` of a host whose process tree is unconfirmed (#968).
 pub fn tree_end(log: &Path, endpoint: &Path, message: &HostMessage) {
     if !matches!(
@@ -59,11 +72,13 @@ pub fn tree_end(log: &Path, endpoint: &Path, message: &HostMessage) {
     );
 }
 
-/// Appends `line` to the log, moving a full log to `<name>.1` first. Never fails the caller.
+/// Appends `line` to the log, moving a full log to `<name>.1` first. Never fails the caller. It
+/// creates no directory, so a late line cannot bring back a removed state directory, and writes
+/// nothing once the server of the directory has shut down.
 pub fn append(log: &Path, line: &str) {
-    if let Some(dir) = log.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
+    let Ok(_writing) = crate::sealed::writing(log) else {
+        return;
+    };
     if std::fs::metadata(log).is_ok_and(|m| m.len() >= MAX_LOG) {
         let mut old = log.as_os_str().to_owned();
         old.push(".1");
@@ -115,6 +130,14 @@ mod tests {
     }
 
     #[test]
+    fn a_line_does_not_bring_back_a_removed_directory() {
+        let dir = temp("removed");
+        let state = dir.join("state");
+        line(&state.join("server.log"), "relay", "left");
+        assert!(!state.exists());
+    }
+
+    #[test]
     fn only_an_unconfirmed_tree_is_logged_with_the_terminal_id() {
         let dir = temp("tree");
         let log = dir.join("server.log");
@@ -163,6 +186,33 @@ mod tests {
             let mode = std::fs::metadata(&log).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    // The hook is one per process: nextest runs each test in its own.
+    #[test]
+    fn a_panic_is_one_line_in_the_log_and_an_unwritable_log_changes_nothing() {
+        let dir = temp("panic");
+        let log = path(&dir.join("server.json"));
+        let previous = std::panic::take_hook();
+        install_panic_hook(log.clone());
+        let line = line!() + 1;
+        let caught = std::panic::catch_unwind(|| panic!("no thread\nfor {}", "it"));
+        // A directory where the log should be: nothing can be written.
+        install_panic_hook(dir.to_path_buf());
+        let unwritable = std::panic::catch_unwind(|| panic!("lost"));
+        std::panic::set_hook(previous);
+        assert!(caught.is_err() && unwritable.is_err());
+
+        let text = std::fs::read_to_string(&log).unwrap();
+        let thread = std::thread::current();
+        let expected = format!(
+            " panic {} panicked at {}:{line}: no thread for it\n",
+            thread.name().unwrap(),
+            file!()
+        );
+        assert!(text.ends_with(&expected), "{text}");
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(poimen_protocol::panic_line::panic_time(&text).is_some());
     }
 
     #[test]

@@ -2,12 +2,13 @@
 
 use super::tests::{Fixture, run};
 use super::*;
-use crate::snapshot::{Space, Terminal};
+use crate::snapshot::{Snapshot, Space, Terminal};
+use crate::worktree_cleanup::default_branch;
 use std::sync::Mutex;
 
 /// Records `close_space` calls; `fail` makes them fail with `boom`.
 #[derive(Default)]
-struct FakeBackend {
+pub(super) struct FakeBackend {
     snapshot: Mutex<Snapshot>,
     calls: Mutex<Vec<String>>,
     fail: Mutex<bool>,
@@ -37,7 +38,7 @@ impl Spaces for FakeBackend {
 
 impl Fixture {
     /// A task worktree `../app-<nr>` on `feat/<nr>-x`, pushed to origin.
-    fn task(&self, nr: u64) -> PathBuf {
+    pub(super) fn task(&self, nr: u64) -> PathBuf {
         let path = self.base.join(format!("app-{nr}"));
         let branch = format!("feat/{nr}-x");
         run(
@@ -55,7 +56,7 @@ impl Fixture {
         path
     }
 
-    fn merged(nrs: &[u64]) -> Vec<MergedPr> {
+    pub(super) fn merged(nrs: &[u64]) -> Vec<MergedPr> {
         nrs.iter()
             .map(|n| MergedPr {
                 branch: format!("feat/{n}-x"),
@@ -64,11 +65,11 @@ impl Fixture {
             .collect()
     }
 
-    fn branches(&self) -> String {
+    pub(super) fn branches(&self) -> String {
         run(&self.repo, &["branch", "--format=%(refname:short)"])
     }
 
-    fn clean(
+    pub(super) fn clean(
         &self,
         merged: &[MergedPr],
         backend: &FakeBackend,
@@ -120,6 +121,38 @@ fn a_worktree_whose_pull_request_is_not_merged_is_untouched() {
     assert_eq!(report.removed.len(), 1);
     assert!(wt.exists() && !other.exists());
     assert!(f.branches().contains("feat/7-x"));
+}
+
+#[test]
+fn a_detached_worktree_is_left_with_the_reason_and_not_removed() {
+    let f = Fixture::new(true);
+    let merged_wt = f.task(7);
+    let detached = f.base.join("review");
+    run(
+        &f.repo,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            detached.to_str().unwrap(),
+            "feat/7-x",
+        ],
+    );
+    // A detached main worktree is not a candidate and is not listed.
+    run(&f.repo, &["checkout", "--detach"]);
+    let report = f.clean(&Fixture::merged(&[7]), &FakeBackend::default(), None);
+    assert_eq!(
+        report.left,
+        vec![Left {
+            path: detached.to_string_lossy().into_owned(),
+            branch: String::new(),
+            pr: 0,
+            reason: "kept: no branch, so no merged pull request can be matched".into(),
+            command: String::new(),
+        }]
+    );
+    assert_eq!(report.removed.len(), 1);
+    assert!(detached.exists() && !merged_wt.exists());
 }
 
 #[test]
@@ -203,7 +236,10 @@ fn an_unpushed_commit_removes_the_worktree_but_keeps_the_branch() {
     assert_eq!(report.removed.len(), 1);
     assert!(!report.removed[0].branch_deleted);
     let note = report.removed[0].note.as_deref().unwrap();
-    assert!(note.contains("no remote branch"), "{note}");
+    assert!(
+        note.contains("the head of pull request #107 could not be fetched"),
+        "{note}"
+    );
     assert!(!wt.exists());
     assert!(f.branches().contains("feat/7-x"), "commits are kept");
 }
@@ -624,13 +660,17 @@ fn issue_numbers_come_from_the_branch_name() {
 }
 
 #[test]
-fn merged_pull_requests_are_parsed_and_the_highest_number_wins() {
+fn merged_pull_requests_are_parsed_and_each_is_kept() {
     let json = r#"[{"headRefName":"a","number":3},{"headRefName":"a","number":9},
         {"headRefName":"b","number":4},{"number":5}]"#;
     let got = parse_merged_prs(json).unwrap();
     assert_eq!(
         got,
         vec![
+            MergedPr {
+                branch: "a".into(),
+                number: 3
+            },
             MergedPr {
                 branch: "a".into(),
                 number: 9

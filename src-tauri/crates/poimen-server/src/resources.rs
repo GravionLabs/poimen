@@ -314,7 +314,7 @@ pub(crate) fn terminal_resources(shared: &Shared, p: TerminalResources) -> ApiRe
 }
 
 #[path = "resources_file.rs"]
-mod resources_file;
+pub(crate) mod resources_file;
 
 #[cfg(test)]
 #[path = "resources_tests.rs"]

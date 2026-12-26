@@ -2,6 +2,7 @@
 // A command that is not answered here fails the run with its name (`kit/backend.ts`).
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
+import { GUIDE } from "./guide";
 import { MACHINE_CHECK } from "./machine-check";
 import {
   BRANCH_PULL,
@@ -53,6 +54,7 @@ export function createPoimenDemo(): DemoBackend {
   const backend = new DemoBackend();
   let nextStream = 1;
   backend.fixed({
+    system_notify: true,
     app_version: "0.31.0",
     app_channel: "stable",
     app_updates: true,
@@ -104,6 +106,7 @@ export function createPoimenDemo(): DemoBackend {
     get_worktree_rule: { mode: "unset", limit: 4, cross_space: false },
     remote_files_send: [],
     set_terminal_colors: null,
+    set_system_notification: null,
     set_source_roots: null,
     account_add: { dir: `${HOME}/.claude-work` },
     account_login: null,
@@ -190,6 +193,7 @@ export function createPoimenDemo(): DemoBackend {
     terminal_input: null,
     tab_focus: null,
     pane_mark_seen: null,
+    pane_verify: { state: "none" },
     project_entries: { commands: [], presets: [], locked: false },
     terminal_resize: null,
     close_terminal: null,
@@ -197,6 +201,8 @@ export function createPoimenDemo(): DemoBackend {
     schedules_alerts: { alerts: [] },
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
+    changes_guide: GUIDE,
+    changes_review_threads: { state: "none" },
     worktree_branches: [],
     item_link_parse: ITEM_TARGET,
     item_link_take: null,
@@ -205,6 +211,7 @@ export function createPoimenDemo(): DemoBackend {
     // The worktree has a space already: it is only focused.
     create_space: { space_id: SNAPSHOT.spaces[0].space_id, created: false },
     azure_pulls: { viewer: null, repos: [] },
+    azure_repo: null,
     azure_work_items: { projects: [] },
     scripts_watch: null,
     bots_home_dir: HOME,

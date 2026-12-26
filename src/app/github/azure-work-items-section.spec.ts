@@ -5,7 +5,11 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../core/tauri.mock";
 import { workItemRows, type ProjectItems, type WorkItem } from "./azure-work-items";
+import { AgentActions } from "./agent-actions";
+import { AgentRuns } from "./agent-runs";
+import { AZURE_WORK_ITEM_SUFFIX, azureSuffix } from "./azure-targets";
 import { AzureWorkItemsSection } from "./azure-work-items-section";
+import { EditorTabs } from "../core/editor-tabs";
 import { GithubFilter } from "./github-filter";
 import { GithubIssues } from "./issues";
 
@@ -41,7 +45,9 @@ function item(id: number, over: Partial<WorkItem> = {}): WorkItem {
 
 const WEB: ProjectItems = {
   project: "acme/Web",
+  itemUrl: "https://dev.azure.com/acme/Web/_workitems/edit/",
   repos: ["acme/Web/site"],
+  roots: ["/src/site"],
   status: "ok",
   truncated: false,
   items: [
@@ -154,6 +160,8 @@ describe("Azure DevOps work items", () => {
       {
         project: "acme/Empty",
         repos: [],
+        roots: [],
+        itemUrl: "",
         status: "ok",
         items: [],
         truncated: false,
@@ -161,6 +169,8 @@ describe("Azure DevOps work items", () => {
       {
         project: "acme/Ops",
         repos: [],
+        roots: [],
+        itemUrl: "",
         status: "no-iteration",
         team: "Ops Team",
       },
@@ -198,6 +208,8 @@ describe("Azure DevOps work items", () => {
     const failed = (project: string): ProjectItems => ({
       project,
       repos: [],
+      roots: [],
+      itemUrl: "",
       status: "error",
       error: { kind: "not-logged-in" },
       message: "Run: az login",
@@ -208,5 +220,122 @@ describe("Azure DevOps work items", () => {
 
     TestBed.resetTestingModule();
     expect((await render([])).el.textContent?.trim()).toBe("");
+  });
+
+  const menuButtons = (all: (id: string) => HTMLElement[]) =>
+    all("work-item-menu") as HTMLButtonElement[];
+  const menuTargets = () => TestBed.inject(AgentActions).menu()?.targets;
+  const rightClick = (el: HTMLElement) => {
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+  };
+
+  it("opens the menu from the button and the context menu without opening the browser", async () => {
+    const { el, all, settle } = await render([WEB]);
+    const button = menuButtons(all)[1];
+    expect(button.getAttribute("aria-label")).toBe("Actions for work item #3");
+    expect(button.disabled).toBe(false);
+    const selected = () => el.querySelectorAll("[aria-selected=true]").length;
+
+    button.click();
+    for (const key of ["Enter", " "]) {
+      button.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    }
+    await settle();
+    expect(menuTargets()).toEqual([
+      expect.objectContaining({
+        kind: "issue",
+        repo: "acme/Web",
+        root: "/src/site",
+        number: 3,
+        title: "item 3",
+        url: `${URL}3`,
+        level: "Task",
+        labels: [],
+        hasChildren: false,
+        state: "open",
+        azure: true,
+      }),
+    ]);
+
+    TestBed.inject(AgentActions).closeMenu();
+    expect(rightClick(all("work-item")[0]).defaultPrevented).toBe(true);
+    expect(menuTargets()?.[0]).toMatchObject({ number: 1, level: "Feature", hasChildren: true });
+    expect(opener.openUrl).not.toHaveBeenCalled();
+    expect(selected()).toBe(0);
+  });
+
+  it("counts a child of the project's list even when the filter hides it", async () => {
+    const { all, settle } = await render([
+      { ...WEB, status: "ok", truncated: false, items: [item(1), item(3, { parent: 1 })] },
+    ]);
+    TestBed.inject(GithubIssues).text.set("item 1");
+    await settle();
+    expect(all("work-item")).toHaveLength(1);
+    menuButtons(all)[0].click();
+    expect(menuTargets()?.[0].hasChildren).toBe(true);
+  });
+
+  it("runs in the filtered repository, else the only one, else nowhere", async () => {
+    const { all, settle } = await render([
+      {
+        ...WEB,
+        status: "ok",
+        truncated: false,
+        repos: ["acme/Web/site", "acme/Web/api"],
+        roots: ["/src/site", "/src/api"],
+      },
+    ]);
+    const button = menuButtons(all)[0];
+    expect(button.disabled).toBe(true);
+    button.dispatchEvent(new MouseEvent("mouseenter"));
+    await settle();
+    expect(document.body.textContent).toContain(
+      "Choose a repository in the filter: the project has several.",
+    );
+    button.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(rightClick(all("work-item")[0]).defaultPrevented).toBe(true);
+    expect(menuTargets()).toBeUndefined();
+
+    TestBed.inject(GithubFilter).repo.set("acme/web/API");
+    await settle();
+    expect(menuButtons(all)[0].disabled).toBe(false);
+    menuButtons(all)[0].click();
+    expect(menuTargets()?.[0].root).toBe("/src/api");
+    expect(opener.openUrl).not.toHaveBeenCalled();
+  });
+
+  it("shows the badge of the run on the item, not of a pull request with its number", async () => {
+    const { all, settle } = await render([WEB]);
+    const runs = TestBed.inject(AgentRuns);
+    const run = { actionId: "plan", label: "Plan" };
+    runs.add({ ...run, paneId: "pr", repo: "acme/Web/site", numbers: [1] });
+    runs.observe(new Map([["pr", "working"]]));
+    await settle();
+    expect(all("run-badge")).toEqual([]);
+
+    runs.add({ ...run, paneId: "wi", repo: "acme/Web", numbers: [1] });
+    runs.observe(
+      new Map([
+        ["pr", "working"],
+        ["wi", "working"],
+      ]),
+    );
+    await settle();
+    expect(all("run-badge").map((b) => b.textContent!.trim())).toEqual(["Plan running"]);
+
+    const open = vi.spyOn(TestBed.inject(EditorTabs), "open").mockImplementation(() => {});
+    all("run-badge")[0].click();
+    all("run-badge")[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(open).toHaveBeenCalledWith("wi");
+    expect(opener.openUrl).not.toHaveBeenCalled();
+  });
+
+  it("gives a work item the data note and a pull request its own", () => {
+    expect(azureSuffix(false, "issue")).toBe(AZURE_WORK_ITEM_SUFFIX);
+    expect(azureSuffix(false)).not.toBe(AZURE_WORK_ITEM_SUFFIX);
   });
 });

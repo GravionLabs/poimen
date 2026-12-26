@@ -17,6 +17,7 @@ mod changes_class;
 mod changes_content;
 mod changes_files;
 mod changes_git;
+mod changes_guide;
 mod changes_op;
 mod changes_stack;
 mod commands;
@@ -63,6 +64,7 @@ mod remote_source;
 mod remote_transcripts;
 mod repo_groups;
 mod repo_roots_commands;
+mod review_threads;
 mod sandbox_install;
 mod sandbox_sources;
 mod schedules;
@@ -83,6 +85,7 @@ mod space_create;
 mod space_status;
 mod spaces;
 mod stream_commands;
+mod system_notifications;
 mod task_start;
 mod terminal_colors;
 mod terminal_resources;
@@ -91,6 +94,9 @@ mod test_dir;
 #[cfg(test)]
 #[path = "../test-support/test_env.rs"]
 mod test_env;
+#[cfg(test)]
+#[path = "../test-support/test_tmpdir.rs"]
+mod test_tmpdir;
 mod updater;
 mod watches;
 mod worktree;
@@ -191,7 +197,8 @@ pub fn run() {
         .plugin(navigation::guard())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init());
     // An rc build never updates itself (no updater artifacts, no endpoint in tauri.rc.conf.json),
     // nor does a build with `POIMEN_UPDATES=off`.
     let builder = if updater::enabled_here() {

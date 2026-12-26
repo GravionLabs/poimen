@@ -22,6 +22,10 @@ use poimen_server::{Config, PtyHost, Server, StartError};
 
 use super::test_env;
 
+/// The one choice of the base directory, for `server_dir::test_tmpdir::base()`.
+#[path = "test_tmpdir.rs"]
+pub mod test_tmpdir;
+
 /// The safety net of every wait below.
 const END: Duration = Duration::from_secs(20);
 /// How long a host gets to greet a new connection.
@@ -35,15 +39,9 @@ pub struct ServerDir {
 }
 
 impl ServerDir {
-    /// A new directory `<prefix><random>` for sockets: in `/tmp` on Unix, because a socket path has
-    /// a limit of about 100 bytes (`sun_path`) and `TMPDIR` may be long; else in the temp directory.
+    /// A new directory `<prefix><random>` for sockets, in [`test_tmpdir::base`].
     pub fn new(prefix: &str) -> Self {
-        let base = if cfg!(unix) {
-            PathBuf::from("/tmp")
-        } else {
-            std::env::temp_dir()
-        };
-        Self::new_in(&base, prefix)
+        Self::new_in(&test_tmpdir::base(), prefix)
     }
 
     /// As [`ServerDir::new`], in `base`.

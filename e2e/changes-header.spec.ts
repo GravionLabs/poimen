@@ -17,6 +17,7 @@ const answers = () => ({
     files: [],
   },
   changes_findings: null,
+  changes_guide: null,
   changes_pr_state: { branch: "feat/x", base: "release/next", pushed: false, existing: null },
 });
 

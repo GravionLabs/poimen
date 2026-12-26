@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -14,12 +14,13 @@ use serde_json::{Value, json};
 
 use super::{allows, shows};
 use crate::test_dir::server_dir::ServerDir;
-use crate::{Config, Server};
+use crate::{Config, Server, Shared, lock};
 
 /// The local client, the device's client, and the directory that ends the server.
 struct Env {
     local: Client,
     device: Client,
+    shared: Arc<Shared>,
     dir: ServerDir,
 }
 
@@ -37,10 +38,12 @@ impl Env {
         let device_socket = dir.join("run").join("device.sock");
         let server = Server::bind(config.clone()).unwrap();
         server.serve_devices_at(&device_socket, "phone-1").unwrap();
+        let shared = Arc::clone(&server.shared);
         dir.serve(server);
         Self {
             local: Client::new(&config.socket),
             device: Client::new(&device_socket),
+            shared,
             dir,
         }
     }
@@ -86,6 +89,7 @@ fn a_device_is_refused_input_attach_starts_and_unknown_methods() {
         ),
         ("terminal.create", json!({ "space_id": space.id })),
         ("terminal.close", json!({ "terminal_id": id })),
+        ("terminal.verify", json!({ "terminal_id": id })),
         ("space.create", json!({ "name": "x", "cwd": env.work() })),
         (
             "agent.confirm_answer",
@@ -118,6 +122,81 @@ fn a_device_gets_the_listed_reads() {
     assert!(env.device.ping().is_ok());
     assert_eq!(env.device.list_spaces().unwrap().len(), 1);
     assert!(env.device.list_terminals(None).unwrap().is_empty());
+}
+
+#[test]
+fn the_terminal_list_of_a_device_leaves_the_verify_out() {
+    let env = Env::start("verify");
+    let space = env.local.create_space("s", &env.work()).unwrap();
+    env.local
+        .create_terminal(&TerminalCreate {
+            space_id: space.id,
+            command: Some(vec![if cfg!(windows) { "cmd.exe" } else { "sh" }.into()]),
+            ..Default::default()
+        })
+        .unwrap();
+    let verify = serde_json::from_value(json!({
+        "status": "failed",
+        "command": "make",
+        "tail": ["SCREEN-SECRET"],
+        "started_at": 0,
+        "timeout_ms": 1,
+    }))
+    .unwrap();
+    lock(&env.shared.inner).terminals[0].info.verify = Some(verify);
+    assert!(env.local.list_terminals(None).unwrap()[0].verify.is_some());
+    assert!(env.device.list_terminals(None).unwrap()[0].verify.is_none());
+}
+
+#[test]
+fn a_renamed_terminal_reaches_a_device_without_its_verify() {
+    let env = Env::start("verify-event");
+    let space = env.local.create_space("s", &env.work()).unwrap();
+    let terminal = env
+        .local
+        .create_terminal(&TerminalCreate {
+            space_id: space.id,
+            command: Some(vec![if cfg!(windows) { "cmd.exe" } else { "sh" }.into()]),
+            ..Default::default()
+        })
+        .unwrap();
+    let verify = serde_json::from_value(json!({
+        "status": "failed",
+        "command": "make",
+        "tail": ["SCREEN-SECRET"],
+        "started_at": 0,
+        "timeout_ms": 1,
+    }))
+    .unwrap();
+    lock(&env.shared.inner).terminals[0].info.verify = Some(verify);
+    let events = env
+        .device
+        .subscribe_with(EventsSubscribe::default())
+        .unwrap();
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for event in events.flatten() {
+            if tx.send(event).is_err() {
+                return;
+            }
+        }
+    });
+    env.local
+        .request(
+            "terminal.rename",
+            json!({ "terminal_id": terminal.id, "name": "renamed" }),
+        )
+        .unwrap();
+    let renamed = loop {
+        let event = rx
+            .recv_timeout(Duration::from_secs(20))
+            .expect("terminal.renamed in time");
+        if let Event::TerminalRenamed { terminal } = event {
+            break terminal;
+        }
+    };
+    assert_eq!(renamed.name, "renamed");
+    assert!(renamed.verify.is_none(), "{:?}", renamed.verify);
 }
 
 #[test]
@@ -321,6 +400,15 @@ fn the_list_holds_only_reads_and_no_terminal_output() {
         data: String::new(),
     };
     assert!(!shows(&output));
+    // The command and screen lines of a verify are not for a device.
+    let verify = serde_json::from_value(
+        json!({"status": "running", "command": "make", "started_at": 0, "timeout_ms": 1}),
+    )
+    .unwrap();
+    assert!(!shows(&Event::TerminalVerifyChanged {
+        terminal_id: "t1".into(),
+        verify,
+    }));
 }
 
 /// The next line on a raw device connection.

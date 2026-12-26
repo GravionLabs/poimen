@@ -10,7 +10,7 @@ use std::path::Path;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use poimen_protocol::{
-    AccountLimits, CLAUDE_AGENT, COPILOT_AGENT, LimitReading, OPENCODE_AGENT, Paused,
+    AccountLimits, CLAUDE_AGENT, CODEX_AGENT, COPILOT_AGENT, LimitReading, OPENCODE_AGENT, Paused,
 };
 use serde_json::{Map, Value};
 
@@ -175,11 +175,11 @@ pub fn thresholds_in(home: Option<&Path>) -> Thresholds {
     start_gate_thresholds(&config_in(home), &mut Vec::new())
 }
 
-/// The harness of `program` when its account is the one of the start: the Claude or the Copilot
-/// CLI. What a start is gated on, opencode included, is [`start_account`].
+/// The harness of `program` when its account is the one of the start: the Claude, the Copilot or
+/// the Codex CLI. What a start is gated on, opencode included, is [`start_account`].
 pub fn gated_agent(program: &str) -> Option<&'static str> {
     let stem = Path::new(program).file_stem()?.to_str()?;
-    [CLAUDE_AGENT, COPILOT_AGENT]
+    [CLAUDE_AGENT, COPILOT_AGENT, CODEX_AGENT]
         .into_iter()
         .find(|agent| stem.eq_ignore_ascii_case(agent))
 }
@@ -286,6 +286,7 @@ pub fn start_gate(
             let label = window_label(&r.reading.window);
             let agent = match r.reading.agent.as_str() {
                 COPILOT_AGENT => "Copilot".to_owned(),
+                CODEX_AGENT => "Codex".to_owned(),
                 // Its accounts are the providers.
                 OPENCODE_AGENT => format!("opencode {}", r.reading.account),
                 _ => "Claude".to_owned(),
@@ -774,12 +775,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_claude_and_copilot_clis_are_gated() {
+    fn only_the_claude_copilot_and_codex_clis_are_gated() {
         for program in ["claude", "/opt/bin/claude", "claude.cmd"] {
             assert_eq!(gated_agent(program), Some("claude"));
         }
         assert_eq!(gated_agent("/usr/bin/copilot"), Some("copilot"));
-        for program in ["codex", "claude-wrapper", ""] {
+        assert_eq!(gated_agent("/usr/bin/codex"), Some("codex"));
+        for program in ["gemini", "claude-wrapper", ""] {
             assert_eq!(gated_agent(program), None);
         }
     }

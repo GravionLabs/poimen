@@ -4,11 +4,13 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GITHUB_TAB } from "../core/editor-tabs";
+import { SpaceActions } from "../core/space-actions";
 import { UiState } from "../core/ui-state";
 import { tauri } from "../core/tauri.mock";
 import { specialTabItem } from "../tab-bar-special";
 import { injectGithubTab } from "./github-tab";
 import { RESULT } from "../../testing/github-pulls-fixture";
+import { AgentRuns } from "./agent-runs";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AzurePulls, type AzurePull, type AzurePullsResult } from "./azure-pulls";
 import { AzureWorkItemsSection } from "./azure-work-items-section";
@@ -50,9 +52,11 @@ function row(number: number, over: Partial<AzurePull> = {}): AzurePull {
     createdAt: "2026-11-30T10:00:00.000000+00:00",
     headRef: "feat/a",
     baseRef: "main",
+    isCrossRepository: false,
     reviewDecision: null,
     reviewRequests: [],
     checks: { state: "none", passed: 0, failed: 0, pending: 0 },
+    conflicting: false,
     ...over,
   };
 }
@@ -126,7 +130,7 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
   });
   afterEach(() => TestBed.resetTestingModule());
 
-  it("lists them with draft, checks and votes, without size or write actions", async () => {
+  it("lists them with draft, checks and votes, without size or selection", async () => {
     const { el, scope } = await render(AZURE);
     expect(tauri.calls("azure_pulls")).toEqual([{ dirs: expect.any(Array) }]);
     scope("all");
@@ -142,7 +146,7 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     const table = el.querySelector("[data-testid=azure-pulls]")!;
     expect(table.textContent).not.toContain("Size");
     expect(table.querySelector("input")).toBeNull();
-    expect(table.querySelector("[data-testid=row-menu], [data-testid=check-out]")).toBeNull();
+    expect(first.querySelector("[data-testid=check-out]")).not.toBeNull();
     expect(el.querySelector("[data-testid=count-pulls]")!.textContent).toBe("6");
   });
 
@@ -284,5 +288,222 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     const { el } = await render(new Promise<never>(() => undefined) as never);
     expect(el.querySelectorAll("tbody tr.row").length).toBeGreaterThan(0);
     expect(el.querySelector("[data-testid=azure-pulls]")).toBeNull();
+  });
+
+  describe("agent actions", () => {
+    const ACTIONS = {
+      actions: [
+        { id: "review", label: "Review", on: "pr", prompt: "p", source: "default" },
+        {
+          id: "resolve",
+          label: "Resolve conflicts",
+          on: "pr",
+          prompt: "p",
+          when: { conflicting: true },
+          source: "default",
+        },
+        {
+          id: "fix-checks",
+          label: "Fix checks",
+          on: "pr",
+          prompt: "{log}",
+          when: { checks: "failed" },
+          source: "default",
+        },
+      ],
+    };
+
+    async function open(how: "button" | "contextmenu", pulls = AZURE) {
+      tauri.answer("get_agent_actions", () => ACTIONS);
+      const view = await render(pulls, NO_GITHUB);
+      view.scope("all");
+      await view.fixture.whenStable();
+      view.fixture.detectChanges();
+      const tr = view.el.querySelector<HTMLElement>("tr.azure-row")!;
+      if (how === "button") tr.querySelector<HTMLElement>("[data-testid=row-menu]")!.click();
+      else tr.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      view.fixture.detectChanges();
+      const entries = () =>
+        [...view.el.querySelectorAll<HTMLElement>("[data-testid=menu-action]")].map((e) => [
+          e.querySelector(".label")!.textContent!.trim(),
+          e.getAttribute("title"),
+        ]);
+      return { ...view, tr, entries };
+    }
+
+    it.each(["button", "contextmenu"] as const)(
+      "opens the menu of the row's actions by %s, not the browser",
+      async (how) => {
+        const { entries } = await open(how);
+        expect(entries()).toEqual([
+          ["Review", null],
+          ["Fix checks", "The logs of Azure Pipelines are not read."],
+        ]);
+        expect(tauri.calls("get_agent_actions")).toContainEqual({ root: "/src/site" });
+        expect(tauri.calls("scripts_list")).toEqual([]);
+        expect(opener.openUrl).not.toHaveBeenCalled();
+      },
+    );
+
+    it("puts the button between Check out and the browser button", async () => {
+      const { tr } = await open("button");
+      expect(
+        [...tr.querySelectorAll("td.actions button")].map((b) => b.getAttribute("aria-label")),
+      ).toEqual([null, "Agent actions for #41", "Open #41 in browser"]);
+    });
+
+    it("offers Resolve conflicts for a conflicting pull request", async () => {
+      const conflicting: AzurePullsResult = {
+        viewer: null,
+        repos: [
+          {
+            root: "/src/site",
+            repo: "acme/Web/site",
+            status: "ok",
+            pulls: [row(41, { conflicting: true })],
+          },
+        ],
+      };
+      const { entries } = await open("button", conflicting);
+      expect(entries().map(([label]) => label)).toEqual(["Review", "Resolve conflicts"]);
+    });
+
+    it("shows the badge of a running agent; a click shows its pane", async () => {
+      const { fixture, el } = await render(AZURE, NO_GITHUB);
+      TestBed.inject(GithubPulls).scope.set("all");
+      const runs = TestBed.inject(AgentRuns);
+      const focus = vi.spyOn(runs, "focus").mockImplementation(() => undefined);
+      runs.add({
+        paneId: "p1",
+        repo: "acme/Web/site",
+        numbers: [41],
+        actionId: "review",
+        label: "Review",
+      });
+      runs.observe(new Map([["p1", "working"]]));
+      fixture.detectChanges();
+      const badges = el.querySelectorAll<HTMLElement>("tr.azure-row [data-testid=run-badge]");
+      expect([...badges].map((b) => b.textContent!.trim())).toEqual(["Review running"]);
+      badges[0].click();
+      expect(focus).toHaveBeenCalledWith("p1");
+      expect(opener.openUrl).not.toHaveBeenCalled();
+    });
+  });
+
+  it("loads the actions and task worktrees of the work item roots", async () => {
+    tauri.answer("azure_work_items", () => ({
+      projects: [
+        {
+          project: "acme/Ops",
+          repos: ["acme/Ops/infra"],
+          roots: ["/src/infra"],
+          itemUrl: "",
+          status: "ok",
+          items: [],
+          truncated: false,
+        },
+      ],
+    }));
+    await render({ viewer: null, repos: [] }, NO_GITHUB);
+    await vi.waitFor(() => {
+      expect(tauri.calls("get_agent_actions")).toEqual([{ root: "/src/infra" }]);
+      expect(tauri.calls("worktree_branches")).toEqual([{ dir: "/src/infra" }]);
+    });
+  });
+
+  describe("check out", () => {
+    const WT = { path: "/src/site-pr41", branch: "feat/a" };
+    const ONE: AzurePullsResult = {
+      viewer: null,
+      repos: [
+        {
+          root: "/src/site",
+          repo: "acme/Web/site",
+          status: "ok",
+          pulls: [
+            row(41),
+            row(42, { headRef: "feat/b" }),
+            row(43, { headRef: "feat/a", isCrossRepository: true }),
+          ],
+        },
+      ],
+    };
+
+    async function all(worktrees: () => unknown, pulls: AzurePullsResult = ONE) {
+      tauri.answer("worktree_branches", worktrees);
+      tauri.answer("create_space", () => ({ space_id: "s1", created: true }));
+      const view = await render(pulls, NO_GITHUB);
+      view.scope("all");
+      const button = (nr: number, id: "open-space" | "check-out") =>
+        view.el.querySelector<HTMLButtonElement>(
+          `tr.azure-row[data-key$="#${nr}"] [data-testid=${id}]`,
+        );
+      const shown = async (nr: number, id: "open-space" | "check-out") =>
+        vi.waitFor(() => {
+          view.fixture.detectChanges();
+          expect(button(nr, id)).not.toBeNull();
+        });
+      return { ...view, button, shown };
+    }
+
+    it("offers Open space for a checked out source branch, neither for a fork", async () => {
+      const { button, shown } = await all(() => [WT]);
+      await shown(41, "open-space");
+      expect(button(41, "check-out")).toBeNull();
+      expect(button(42, "check-out")).not.toBeNull();
+      expect(button(42, "open-space")).toBeNull();
+      expect(button(43, "check-out")).toBeNull();
+      expect(button(43, "open-space")).toBeNull();
+      expect(tauri.calls("worktree_branches")).toEqual([{ dir: "/src/site" }]);
+    });
+
+    it("opens the space of the worktree, not the browser", async () => {
+      const { button, shown } = await all(() => [WT]);
+      await shown(41, "open-space");
+      button(41, "open-space")!.click();
+      await vi.waitFor(() => expect(tauri.calls("create_space")).toHaveLength(1));
+      expect(tauri.calls("create_space")[0]).toMatchObject({ cwd: WT.path, label: "#41" });
+      expect(tauri.calls("pr_worktree")).toEqual([]);
+      expect(opener.openUrl).not.toHaveBeenCalled();
+    });
+
+    it("checks out, opens the space and reads the worktrees again", async () => {
+      let worktrees: unknown[] = [];
+      tauri.answer("pr_worktree", () => {
+        worktrees = [WT];
+        return { ...WT, created: true };
+      });
+      const { button, shown } = await all(() => worktrees);
+      button(41, "check-out")!.click();
+      await shown(41, "open-space");
+      expect(tauri.calls("pr_worktree")).toEqual([
+        { repoDir: "/src/site", nr: 41, headRef: "feat/a" },
+      ]);
+      expect(tauri.calls("create_space")[0]).toMatchObject({ cwd: WT.path, label: "#41" });
+      expect(tauri.calls("worktree_branches")).toHaveLength(2);
+      expect(opener.openUrl).not.toHaveBeenCalled();
+    });
+
+    it("says why a check out failed and creates no space", async () => {
+      tauri.answer("pr_worktree", () => {
+        throw "the source branch feat/a of pull request #41 is not on origin";
+      });
+      const { button } = await all(() => []);
+      const fail = vi.spyOn(TestBed.inject(SpaceActions), "fail");
+      button(41, "check-out")!.click();
+      await vi.waitFor(() => expect(tauri.calls("worktree_branches")).toHaveLength(2));
+      expect(fail).toHaveBeenCalledWith(
+        "Pull request #41: the source branch feat/a of pull request #41 is not on origin",
+      );
+      expect(tauri.calls("create_space")).toEqual([]);
+      expect(opener.openUrl).not.toHaveBeenCalled();
+    });
+
+    it("leaves Check out when the worktrees cannot be read", async () => {
+      const { button } = await all(() => {
+        throw "git failed";
+      });
+      expect(button(41, "check-out")).not.toBeNull();
+    });
   });
 });

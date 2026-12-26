@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Attention, warningIds } from "./attention";
+import { paneWarning } from "./snapshot";
 import { tabMarks, withWarning } from "./agent-priority";
 import { DEFAULT_SIDEBAR_ROWS, recordRows, renderRow } from "../sidebar/spaces";
 import {
@@ -154,5 +155,37 @@ describe("done with a warning (#1152)", () => {
     expect(tab).toContain('[class.warning]="warning"');
     const card = readFileSync("src/app/sidebar/space-card.html", "utf8");
     expect(card.match(/\[class\.warning\]/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("done with a verify", () => {
+  const failed = { status: "failed", exit_code: 3 };
+
+  it("says the phrase after done, only for done", () => {
+    expect(statusText(pane({ verify: { status: "passed" } }))).toBe("done, verify passed");
+    expect(statusText(pane({ verify: failed }))).toBe("done, verify failed (exit 3)");
+    expect(stateText("done", { tone: "warning", verify: { status: "running" } })).toBe(
+      "done: warning, verifying",
+    );
+    expect(statusText(pane({ agent_status: "working", verify: failed }))).toBe("working");
+    expect(statusText(pane({ agent_status: "idle", verify: failed }))).toBe("idle");
+  });
+
+  it("is a warning when the verify of a done pane failed or timed out", () => {
+    for (const verify of [failed, { status: "timed_out" }]) {
+      expect(paneWarning(pane({ verify }))).toBe(true);
+      expect(paneNeedsAttention(pane({ verify }))).toBe(true);
+    }
+    for (const status of ["running", "passed", "returned"]) {
+      expect(paneNeedsAttention(pane({ verify: { status } }))).toBe(false);
+    }
+    expect(paneNeedsAttention(pane({ agent_status: "working", verify: failed }))).toBe(false);
+  });
+
+  it("does not ring or list a failed verify, and keeps no foreign tone for it", () => {
+    expect([...warningIds(new Map([["p1", pane({ verify: failed })]]))]).toEqual([]);
+    const wire = toSnapshot({ terminals: [pane({ verify: failed, agent_tone: "evil" })] });
+    expect(wire.terminals[0]!.agent_tone).toBeUndefined();
+    expect(wire.terminals[0]!.verify).toEqual({ status: "failed", exit_code: 3 });
   });
 });

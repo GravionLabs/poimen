@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 /** The status bar keeps its warn and error colors across helix-app updates (#1360). */
 describe("status bar tones", () => {
   const css = readFileSync("src/styles/literal-colors.css", "utf8");
-  const helix = readFileSync("node_modules/@gravionlabs/helix-app/frame.css", "utf8");
+  const helix = readFileSync("node_modules/@gravionlabs/helix-app/styles.css", "utf8");
 
   it.each([
     ["warn", "#b45309"],

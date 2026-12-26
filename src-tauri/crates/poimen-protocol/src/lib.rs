@@ -24,6 +24,7 @@ pub mod host;
 pub mod lead;
 mod limits;
 mod machine_check;
+pub mod panic_line;
 mod private_dir;
 mod question;
 mod repo_list;
@@ -46,6 +47,7 @@ mod tab_requests;
 mod terminal_create;
 mod terminal_processes;
 mod terminal_resources;
+pub mod verify;
 mod worktree_cleanup;
 mod worktree_rule;
 pub use agent_prompt::*;
@@ -515,6 +517,9 @@ pub struct Terminal {
     /// What the agent in the terminal reported with `report_done` (#980); the last one wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<report::AgentReport>,
+    /// The check of that work by the project's `verify`; absent when none ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify: Option<verify::Verify>,
     /// The latest assignment of the terminal's agent (`terminal.dispatch`, #1347).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispatch: Option<String>,

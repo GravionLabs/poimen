@@ -74,6 +74,7 @@ export interface PoimenCommand {
     | "openInEditor"
     | "cleanupTasks"
     | "projectTeardown"
+    | "projectVerify"
     | "quitAndStopServer"
     | "projectEntry"
     | "detectedEntry"
@@ -150,6 +151,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "openInEditor", title: "Open in Editor" },
   { id: "cleanupTasks", title: "Clean up merged tasks" },
   { id: "projectTeardown", title: "Project: Run teardown" },
+  { id: "projectVerify", title: "Project: Verify" },
   { id: "quitAndStopServer", title: "Quit poimen and stop server" },
 ];
 
@@ -285,6 +287,7 @@ export class CommandPalette {
         c.id === "openInEditor" ||
         c.id === "cleanupTasks" ||
         c.id === "projectTeardown" ||
+        c.id === "projectVerify" ||
         c.id === "quitAndStopServer" ||
         c.id === "projectEntry" ||
         c.id === "detectedEntry" ||

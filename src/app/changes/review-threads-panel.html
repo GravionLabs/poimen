@@ -1,0 +1,36 @@
+<header>
+  <strong>Review threads</strong>
+  <span class="number">#{{ number }}</span>
+  <span class="count">{{ items.length }}</span>
+</header>
+<ul aria-label="Review threads">
+  @for (thread of items; track thread.id) {
+    <li>
+      <div class="thread">
+        <span class="where">{{ location(thread) }}</span>
+        @for (comment of thread.comments; track $index) {
+          <div class="comment">
+            <strong class="author">{{ "@" + (comment.author ?? "ghost") }}</strong>
+            <span class="age">{{ age(comment.createdAt) }}</span>
+            <p class="text">{{ comment.body }}</p>
+          </div>
+        }
+      </div>
+      @if (url(thread); as target) {
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          (click)="openOnGithub(target)"
+        >
+          Open on GitHub
+        </button>
+      }
+    </li>
+  }
+</ul>
+@if (more) {
+  <p class="more">Only the first 100 threads are shown.</p>
+}

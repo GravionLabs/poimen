@@ -1,6 +1,6 @@
 # Changes and review
 
-The Changes tab shows what changed in a space: the files and their diffs, against the base branch or against the last commit. From there you comment on lines and send the comments to the agent of the space, read the findings of a review, stage, commit, push and open a pull request. Fetch and pull live in the Explorer.
+The Changes tab shows what changed in a space: the files and their diffs, against the base branch or against the last commit. From there you comment on lines and send the comments to the agent of the space, read the findings of a review and the review threads of the pull request, stage, commit, push and open a pull request. Fetch and pull live in the Explorer.
 
 ## Open the Changes tab
 
@@ -25,7 +25,7 @@ The header shows the **Base** ref and a scope switch:
 - **Totals and classes.** The header counts added and removed lines and files, and splits the counts into *source*, *tests* and *generated* (a lockfile or a file marked `linguist-generated`). Click a class to list only its files; click it again to show all files.
 - **Layout.** **Inline** or **Side by side**. In a narrow window the diff is always inline.
 - **All files.** **All files** shows every changed file in one scrolling diff, **Single file** goes back to one file at a time.
-- **Keys.** Up and Down move through the file list, `n` and `p` jump to the next and previous change.
+- **Keys.** Up and Down move through the file list, `n` and `p` jump to the next and previous change. While the [review guide](#review-guide) is shown, `n` and `p` open the next and previous reference instead.
 - **Large diffs.** A large file shows its counts and **Load diff** instead of the diff. Above 120,000 changed lines or 1 MiB no diff is offered.
 - **Images.** A changed PNG, JPEG, GIF or WebP shows both versions: **Side by side**, **Swipe** or **Onion skin**.
 - **Preview.** **Preview** opens the selected file in a preview tab; right-click a file for **Open in editor** or **Preview**.
@@ -53,6 +53,29 @@ A review, by an agent or a skill such as `code-review`, can leave its findings i
 - A finding with a file and a line shows as a box below that line on the new side, with its severity (`blocking` or `note`), title and explanation.
 - Findings without a line, without a file or in a file without a diff are listed under **Other findings**.
 - **Send to agent** on a finding adds it to the pending comments (the button then reads **Added to comments**); it goes out with the next **Send to agent** of the Comments panel.
+
+## Review guide
+
+An agent can write a review guide about its change: the order in which to read it, step by step. It lies in `.agents/state/guide.json` of the worktree. The [agent action](/guide/github#agent-actions) *Write review guide* of a pull request, or any agent or skill that follows [docs/guide.md](https://github.com/GravionLabs/poimen/blob/main/docs/guide.md), writes it; poimen only reads it, whenever it reads the changes. The format is in that file.
+
+- With a valid guide a switch **Files** / **Guide** shows above the file list. **Files** is chosen at first; the choice is kept per directory until you quit the app.
+- **Guide** shows the summary, who made the guide and the numbered steps, each with its text and its references (`file`, `file:12` or `file:12-40`). Texts are shown as written: no Markdown, no HTML, no links.
+- Click a reference to open the diff of its file at its line, with the cursor on the new side; a line beyond the end goes to the last line, a reference without a line opens the file at the top. Click a step to open its first one. A reference marked *not changed* points to a file that is not in the change list of the scope.
+- `n` opens the next reference and `p` the previous one, in the order of the guide and across steps; they stop at both ends, and without a current reference both open the first. References marked *not changed* are skipped. The keys do nothing while you type in a text field or in the editable side of the diff.
+- With **All files** a reference scrolls to the section of its file, not to the line.
+- **Not in the guide** lists the changed files that no reference names, so none goes unread.
+- **Mark viewed** on a step marks it as read; the button then reads **Viewed**, and pressing it again removes the mark. The head of the list counts them, for example *2 of 5 viewed*.
+- The marks are kept per worktree directory on this computer, also after you close the tab or quit the app.
+- A mark is dropped when poimen next reads the guide and a file of its step was edited, created or deleted. A file over 1 MiB counts as edited when its size changes.
+- A rewritten guide keeps the mark of a step with the same title and the same files; the mark of a step that is gone is removed. Without a guide file all marks of the directory are removed; an invalid file removes none.
+
+## Review threads of the pull request
+
+When the branch has an open pull request on GitHub (github.com or a configured GitHub Enterprise Server host), the panel **Review threads** below the diff lists its unresolved review threads, with the number of the pull request and their count. A thread shows its file and line (*removed lines* for a comment on the old side, *outdated* when the code changed since) and each comment with its author, age and text. **Open on GitHub** opens the thread in the browser.
+
+The threads are read with the changes: when the tab opens, on **Refresh** and when an agent working in the directory turns done, never by polling. An answer can be 30 seconds old. The tab only reads: it neither replies nor resolves.
+
+The text is shown as plain text. Markdown and HTML are not rendered, so no image is loaded and no link is followed. At most the first 100 threads are shown, and of each thread its first 30 comments; a very long comment is cut. Azure DevOps pull requests and pull requests from forks have no threads here.
 
 ## Stage, commit and push
 
@@ -91,6 +114,9 @@ The result shows in the status bar, for example *Fetch all: 3 updated, 5 up to d
 | *Pick the agent to send to* | More than one agent runs in the directory: pick one in the Comments panel. |
 | *The findings file is not valid and is ignored* | Fix `findings.json` as the message says; the diff works as usual. |
 | *These findings are for …, but HEAD is …* | The review is older than the last commit. The findings still show; run the review again for current ones. |
+| *The guide file is not valid and is ignored* | Fix `guide.json` as the message says; the file list and the diff work as usual. |
+| *This guide is for …, but HEAD is …* | The guide is older than the last commit. It is still offered; have the agent write it again for a current one. |
+| *Review threads of #… could not be read* | The text after it says why, for example `gh` is not signed in or GitHub is not reachable. The diff and your comments are not affected; **Refresh** reads again. |
 | Pull fails: *The working tree has uncommitted changes* | Commit or stash them first. |
 | Pull fails: *HEAD is detached* | Check out a branch first. |
 | Pull fails: *has no upstream to pull from* | Push the branch with an upstream, or set one. |

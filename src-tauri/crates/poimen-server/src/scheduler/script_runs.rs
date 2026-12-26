@@ -479,7 +479,7 @@ impl Shared {
         self.persist(&inner);
     }
 
-    /// The start gate of a Claude or Copilot script (#1510); a run sets no account, so it is the
+    /// The start gate of a Claude, Copilot or Codex script (#1510); a run sets no account, so it is the
     /// default one.
     fn script_gate(&self, due: &ScriptDue) -> Result<(), String> {
         let Some(agent) = limit_gate::gated_agent(&due.harness) else {
@@ -527,6 +527,7 @@ impl Shared {
     fn event_file(&self, event: &ScriptEvent) -> Result<PathBuf, String> {
         let failed = |e: std::io::Error| format!("the event of the run cannot be written: {e}");
         let dir = self.state_file.with_file_name("script-events");
+        let _writing = crate::sealed::writing(&dir).map_err(failed)?;
         std::fs::create_dir_all(&dir).map_err(failed)?;
         let file = dir.join(format!("{}.json", self.new_id("event")));
         let json = serde_json::to_vec(event).map_err(|e| e.to_string())?;

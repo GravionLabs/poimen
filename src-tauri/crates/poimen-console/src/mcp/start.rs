@@ -274,7 +274,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             if unreported {
                 client
                     .start_unreported_under(&terminal.id, &none, &under, program, rest)
-                    .map(|()| (None, dispatch))
+                    .map(|_| (None, dispatch))
             } else {
                 client
                     .start_agent_under(&terminal.id, &none, &under, program, rest, START_WAIT)

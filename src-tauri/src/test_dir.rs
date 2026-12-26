@@ -4,6 +4,8 @@
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
+use crate::test_tmpdir;
+
 /// The path is the canonical one (`/private/var` for `/var` on macOS), as events carry resolved paths.
 pub(crate) struct TestDir {
     _guard: tempfile::TempDir,
@@ -16,15 +18,10 @@ impl TestDir {
         Self::new_in(&std::env::temp_dir(), prefix)
     }
 
-    /// A directory for a socket: in `/tmp` on Unix and with a short name, because a socket path has a
-    /// limit of about 100 bytes (`sun_path`) and `TMPDIR` may be long.
+    /// A directory for a socket: in [`test_tmpdir::base`] and with a short name, because a socket path
+    /// has a limit of about 100 bytes (`sun_path`).
     pub(crate) fn for_socket(name: &str) -> Self {
-        let base = if cfg!(unix) {
-            PathBuf::from("/tmp")
-        } else {
-            std::env::temp_dir()
-        };
-        Self::new_in(&base, &format!("pb-{name:.20}-"))
+        Self::new_in(&test_tmpdir::base(), &format!("pb-{name:.20}-"))
     }
 
     fn new_in(base: &Path, prefix: &str) -> Self {
@@ -55,5 +52,33 @@ impl Deref for TestDir {
 impl AsRef<Path> for TestDir {
     fn as_ref(&self) -> &Path {
         &self.path
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_socket_directory_lies_in_test_tmpdir() {
+        if test_tmpdir::is_rerun() {
+            let dir = TestDir::for_socket("base");
+            println!("made in {}", dir.parent().unwrap().display());
+            return;
+        }
+        let base = tempfile::Builder::new()
+            .prefix("tt-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let command = crate::test_env::probe(std::env::current_exe().unwrap());
+        let out = test_tmpdir::rerun(
+            command,
+            module_path!(),
+            "a_socket_directory_lies_in_test_tmpdir",
+            base.path(),
+        );
+        let said = String::from_utf8_lossy(&out.stdout);
+        let expected = format!("made in {}", base.path().canonicalize().unwrap().display());
+        assert!(out.status.success() && said.contains(&expected), "{said}");
     }
 }

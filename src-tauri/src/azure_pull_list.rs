@@ -34,6 +34,10 @@ pub struct AzurePull {
     pub created_at: String,
     pub head_ref: String,
     pub base_ref: String,
+    /// The source branch lives in a fork.
+    pub is_cross_repository: bool,
+    /// Azure DevOps reports merge conflicts with the target branch.
+    pub conflicting: bool,
     /// `APPROVED`, `CHANGES_REQUESTED` or `None`, from the reviewer votes.
     pub review_decision: Option<String>,
     /// Unique names of the reviewers who have not voted yet.
@@ -129,6 +133,8 @@ fn parse_pull(repo: &AzureRepo, node: &Value) -> Option<AzurePull> {
         created_at: text(&node["creationDate"]).unwrap_or_default(),
         head_ref: branch(&node["sourceRefName"]),
         base_ref: branch(&node["targetRefName"]),
+        is_cross_repository: node.get("forkSource").is_some_and(|f| !f.is_null()),
+        conflicting: node["mergeStatus"].as_str() == Some("conflicts"),
         review_decision: decision(&votes),
         review_requests: reviewers
             .iter()

@@ -1,6 +1,6 @@
 # Limits: pause, signal, quota and budgets
 
-Read before you touch the pause hook, the signal, the Copilot quota, reported limits or API-key budgets.
+Read before you touch the pause hook, the signal, the Copilot quota, reported limits, the limits of Codex or API-key budgets.
 
 ## Pause hook
 
@@ -17,7 +17,7 @@ Read before you touch the pause hook, the signal, the Copilot quota, reported li
 - An agent the user released is interrupted too.
   A paused terminal, an OSC 7501 status and a Claude session of another login are not touched.
 - With the pause on, a new server interrupts no Claude agent for 45 s, until the holding hooks have asked again.
-- `interruptInput` is Esc for `claude` and `codex` (Codex has no account with readings yet).
+- `interruptInput` is Esc for `claude` and `codex`; the signal does not act on Codex (ADR 0033).
   `copilot` and `opencode` want two presses and `gemini` is not verified, so they have none.
 
 ## Copilot quota
@@ -28,6 +28,11 @@ Read before you touch the pause hook, the signal, the Copilot quota, reported li
   It is asked only on a machine with `~/.copilot` or a running Copilot agent.
 - Named Copilot accounts stay unmapped.
 - The monthly window uses the `sevenDay` thresholds; there is no pause (no blocking hook), and a signal only with an `interruptInput` of the user.
+
+## Codex
+
+- The shape of the `rate_limits` line was read in the source of `openai/codex` at `rust-v0.180.0`; no `codex` binary was run.
+- A session file is located once per terminal and session, so the new file of a rolled back thread is not followed until the session changes; the reading then ages past the start gate's 30 minutes.
 
 ## Reported limits
 

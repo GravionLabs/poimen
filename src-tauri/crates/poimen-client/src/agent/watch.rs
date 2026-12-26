@@ -4,12 +4,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use poimen_protocol::verify::Verify;
 use poimen_protocol::{AgentStatus, Event, Terminal, TerminalStatus};
 
-use crate::{Client, ClientError};
+use crate::{Client, ClientError, EventStream};
 
 /// How often a wait that can be cancelled looks at its cancel flag.
 pub const CANCEL_TICK: Duration = Duration::from_millis(50);
+
+impl Client {
+    /// A new subscription in place of one that ended, after a short pause so that a server
+    /// which ends them at once is not asked without end. `ended` is returned when there is no
+    /// server to subscribe to.
+    pub fn resubscribe(&self, ended: ClientError) -> Result<EventStream, ClientError> {
+        std::thread::sleep(CANCEL_TICK);
+        self.subscribe().map_err(|_| ended)
+    }
+}
 
 /// What a wait on an agent ended with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +37,15 @@ pub struct Watched {
     /// The exit code of the process, when its exit ended the wait; only with
     /// [`watch_exit_until`].
     pub exit_code: Option<u32>,
+    /// The verify of a report is open ([`holds_done`]): a `done` is not the end of a wait of
+    /// [`watch_exit_until`] yet. Only set there.
+    pub verifying: bool,
+}
+
+/// Whether `verify` keeps a wait from ending on `done`: its result is open and it checks a
+/// dispatch.
+pub fn holds_done(verify: &Verify) -> bool {
+    verify.pending() && verify.dispatch.is_some()
 }
 
 impl Watched {
@@ -47,6 +67,7 @@ impl Watched {
             timed_out: false,
             running: !exited && t.from_command && agent.is_none(),
             exit_code: t.exit_code,
+            verifying: t.verify.as_ref().is_some_and(holds_done),
         }
     }
 }
@@ -82,7 +103,8 @@ pub fn watch_agent_until(
 }
 
 /// [`watch_agent_until`] for the wait tools: a running terminal started with a command and without
-/// an agent status does not count as `gone` until it exits ([`Watched::of_command_terminal`]).
+/// an agent status does not count as `gone` until it exits ([`Watched::of_command_terminal`]),
+/// and a `done` whose verify is open ([`holds_done`]) does not end the wait until it is closed.
 pub fn watch_exit_until(
     client: &Client,
     terminal: &str,
@@ -102,9 +124,9 @@ fn watch(
     is_final: impl Fn(AgentStatus) -> bool,
     mut on_status: impl FnMut(AgentStatus),
 ) -> Result<Option<Watched>, ClientError> {
-    let stream = client.subscribe()?;
+    let mut stream = client.subscribe()?;
     // Ends the subscription, and with it the reader thread, however the wait returns.
-    let _subscription = stream.close_on_drop();
+    let mut _subscription = stream.close_on_drop();
     let Some(t) = client
         .list_terminals(None)?
         .into_iter()
@@ -116,20 +138,27 @@ fn watch(
         message.filter(|_| status == AgentStatus::Blocked)
     };
     let from_command = follow_command && t.from_command;
-    let mut last = if follow_command {
-        Watched::of_command_terminal(&t)
-    } else {
-        let now = t.agent.as_ref().map_or(AgentStatus::Gone, |a| a.status);
-        Watched {
-            status: now,
-            message: message_of(now, t.agent.and_then(|a| a.message)),
-            timed_out: false,
-            running: false,
-            exit_code: None,
+    let state_of = |t: Terminal| {
+        if follow_command {
+            Watched::of_command_terminal(&t)
+        } else {
+            let now = t.agent.as_ref().map_or(AgentStatus::Gone, |a| a.status);
+            Watched {
+                status: now,
+                message: message_of(now, t.agent.and_then(|a| a.message)),
+                timed_out: false,
+                running: false,
+                exit_code: None,
+                verifying: false,
+            }
         }
     };
+    let ends = |w: &Watched| {
+        !w.running && is_final(w.status) && !(w.verifying && w.status == AgentStatus::Done)
+    };
+    let mut last = state_of(t);
     on_status(last.status);
-    if !last.running && is_final(last.status) {
+    if ends(&last) {
         return Ok(Some(last));
     }
     // A deadline that has passed (a poll with `timeout_s` 0) ends the wait here: the stream is
@@ -138,70 +167,101 @@ fn watch(
         last.timed_out = true;
         return Ok(Some(last));
     }
-    // The stream blocks in a thread of its own so the wait can end at the deadline.
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        for event in stream {
-            if tx.send(event).is_err() {
-                break;
-            }
-        }
-    });
     loop {
-        if cancel.load(Ordering::Relaxed) {
-            last.timed_out = true;
-            return Ok(Some(last));
-        }
-        let slice = deadline.map_or(CANCEL_TICK, |at| {
-            at.saturating_duration_since(Instant::now())
-                .min(CANCEL_TICK)
-        });
-        let event = match rx.recv_timeout(slice) {
-            Ok(Ok(event)) => event,
-            Ok(Err(e)) => return Err(e),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                if deadline.is_some_and(|at| at <= Instant::now()) {
-                    last.timed_out = true;
-                    return Ok(Some(last));
-                }
-                continue;
+        // The stream blocks in a thread of its own so the wait can end at the deadline.
+        let (tx, rx) = mpsc::channel();
+        stream.forward(move |event| tx.send(event).is_ok());
+        let ended = loop {
+            if cancel.load(Ordering::Relaxed) {
+                last.timed_out = true;
+                return Ok(Some(last));
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(ClientError::Protocol("the event stream ended".into()));
+            let slice = deadline.map_or(CANCEL_TICK, |at| {
+                at.saturating_duration_since(Instant::now())
+                    .min(CANCEL_TICK)
+            });
+            let event = match rx.recv_timeout(slice) {
+                Ok(Ok(event)) => event,
+                Ok(Err(e)) => break e,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if deadline.is_some_and(|at| at <= Instant::now()) {
+                        last.timed_out = true;
+                        return Ok(Some(last));
+                    }
+                    continue;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    break ClientError::Protocol("the event stream ended".into());
+                }
+            };
+            match event {
+                Event::AgentStatusChanged {
+                    terminal_id,
+                    status,
+                    message,
+                    ..
+                } if terminal_id == terminal => {
+                    on_status(status);
+                    last = Watched {
+                        status,
+                        message: message_of(status, message),
+                        timed_out: false,
+                        // The agent ended, its command may still run.
+                        running: from_command && status == AgentStatus::Gone,
+                        exit_code: None,
+                        verifying: last.verifying,
+                    };
+                    if ends(&last) {
+                        return Ok(Some(last));
+                    }
+                }
+                Event::TerminalVerifyChanged {
+                    terminal_id,
+                    verify,
+                } if follow_command && terminal_id == terminal => {
+                    last.verifying = holds_done(&verify);
+                    if ends(&last) {
+                        return Ok(Some(last));
+                    }
+                }
+                Event::TerminalClosed { terminal_id, .. } if terminal_id == terminal => {
+                    on_status(AgentStatus::Gone);
+                    return Ok(Some(gone(None)));
+                }
+                Event::TerminalExited {
+                    terminal_id,
+                    exit_code,
+                } if terminal_id == terminal => {
+                    on_status(AgentStatus::Gone);
+                    return Ok(Some(gone(exit_code.filter(|_| follow_command))));
+                }
+                _ => {}
             }
         };
-        match event {
-            Event::AgentStatusChanged {
-                terminal_id,
-                status,
-                message,
-                ..
-            } if terminal_id == terminal => {
-                on_status(status);
-                last = Watched {
-                    status,
-                    message: message_of(status, message),
-                    timed_out: false,
-                    // The agent ended, its command may still run.
-                    running: from_command && status == AgentStatus::Gone,
-                    exit_code: None,
-                };
-                if !last.running && is_final(status) {
-                    return Ok(Some(last));
-                }
-            }
-            Event::TerminalClosed { terminal_id, .. } if terminal_id == terminal => {
-                on_status(AgentStatus::Gone);
-                return Ok(Some(gone(None)));
-            }
-            Event::TerminalExited {
-                terminal_id,
-                exit_code,
-            } if terminal_id == terminal => {
-                on_status(AgentStatus::Gone);
-                return Ok(Some(gone(exit_code.filter(|_| follow_command))));
-            }
-            _ => {}
+        // The server ended the subscription (it fell behind, #2528) or is gone: subscribe
+        // again, then read the status, so that no change is missed.
+        stream = client.resubscribe(ended)?;
+        _subscription = stream.close_on_drop();
+        let listed = client.list_terminals(None)?;
+        let Some(t) = listed.into_iter().find(|t| t.id == terminal) else {
+            on_status(AgentStatus::Gone);
+            return Ok(Some(gone(None)));
+        };
+        if !follow_command && t.status == TerminalStatus::Exited {
+            on_status(AgentStatus::Gone);
+            return Ok(Some(gone(None)));
+        }
+        let now = state_of(t);
+        if now.status != last.status {
+            on_status(now.status);
+        }
+        last = now;
+        if ends(&last) {
+            return Ok(Some(last));
+        }
+        if deadline.is_some_and(|at| at <= Instant::now()) {
+            last.timed_out = true;
+            return Ok(Some(last));
         }
     }
 }
@@ -214,5 +274,6 @@ fn gone(exit_code: Option<u32>) -> Watched {
         timed_out: false,
         running: false,
         exit_code,
+        verifying: false,
     }
 }

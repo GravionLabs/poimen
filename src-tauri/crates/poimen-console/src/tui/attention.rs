@@ -3,7 +3,7 @@
 //! while not viewed counts as unread, viewing clears both. Everything here is pure (the clock and
 //! the statuses are parameters); `mod.rs` feeds it after every read of the server's model.
 //!
-//! poimen sends no system notifications (#676); the list (`N`) is in the TUI only.
+//! The console sends no system notifications (#676); the list (`N`) is in the TUI only.
 
 use std::collections::{HashMap, HashSet};
 

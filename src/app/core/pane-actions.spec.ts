@@ -172,6 +172,16 @@ describe("PaneActions", () => {
     });
   });
 
+  it("asks what the pane action of a menu needs (#2603)", () => {
+    actions.ask("w1:p1", "close");
+    expect(actions.dialog()).toMatchObject({ kind: "close", paneId: "w1:p1" });
+    actions.cancel();
+    actions.ask("w1:p1", "rename");
+    expect(actions.renaming()).toBe("w1:p1");
+    actions.ask("w1:p1", "no-such-action");
+    expect(actions.dialog()).toBeNull();
+  });
+
   it("asks for the type of the pane in the chosen space (#1049)", () => {
     actions.askNew("w1");
     expect(actions.dialog()).toEqual({ kind: "new", workspaceId: "w1" });

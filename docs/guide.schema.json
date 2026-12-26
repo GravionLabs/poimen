@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/poimen/guide.schema.json",
+  "title": "poimen review guide",
+  "description": "The order in which a change should be read (.agents/state/guide.json).",
+  "type": "object",
+  "required": [
+    "version",
+    "sha",
+    "source",
+    "summary",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "sha": {
+      "description": "The reviewed commit (full or abbreviated, at least 7 characters).",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{7,64}$"
+    },
+    "source": {
+      "description": "Free text naming who made the guide.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "Plain text, not blank.",
+      "pattern": "\\S"
+    },
+    "steps": {
+      "description": "In reading order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "text",
+          "refs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "One line, not blank.",
+            "pattern": "^[^\\n\\u000B\\u000C\\r\\u0085\\u2028\\u2029]*[^\\s\\n\\u000B\\u000C\\r\\u0085\\u2028\\u2029][^\\n\\u000B\\u000C\\r\\u0085\\u2028\\u2029]*$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Plain text, not blank.",
+            "pattern": "\\S"
+          },
+          "refs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "file"
+              ],
+              "additionalProperties": false,
+              "dependentRequired": {
+                "endLine": [
+                  "line"
+                ]
+              },
+              "properties": {
+                "file": {
+                  "description": "Path relative to the repository root, / as separator.",
+                  "type": "string",
+                  "pattern": "^(?!/)(?!(.*/)?\\.{1,2}(/|$)).+$"
+                },
+                "line": {
+                  "description": "First line (1-based, new side of the diff).",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "endLine": {
+                  "description": "Last line of a range, not before line.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

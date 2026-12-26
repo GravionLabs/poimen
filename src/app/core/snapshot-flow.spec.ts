@@ -21,10 +21,12 @@ describe("flow agents", () => {
     expect(supportsFlow(pane({ agent: "gemini" }))).toBe(false);
     expect(flowAgentName(pane({ agent: "claude" }))).toBe("Claude Code");
     expect(flowAgentName(pane({ agent: "copilot" }))).toBe("GitHub Copilot CLI");
+    expect(flowAgentName(pane({ agent: "codex" }))).toBe("Codex CLI");
+    expect(flowSession(pane({ agent: "codex", agent_session: session }))).toBe(session.value);
   });
 
   it("does not follow other agents, plain terminals or panes without a session", () => {
-    for (const agent of ["codex", "gemini", "toString", "", undefined]) {
+    for (const agent of ["opencode", "gemini", "toString", "", undefined]) {
       expect(supportsFlow(pane({ agent })), agent).toBe(false);
       expect(flowSession(pane({ agent, agent_session: session })), agent).toBeNull();
       expect(flowAgentName(pane({ agent })), agent).toBeUndefined();

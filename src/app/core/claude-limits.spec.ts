@@ -84,6 +84,13 @@ describe("limitsItem", () => {
     expect(item?.warning).toBe(true);
   });
 
+  it("names the default login of Codex", () => {
+    const codex = { ...account("default", ["five_hour", 0.42]), agent: "codex" };
+    const item = limitsItem([codex]);
+    expect(item?.full).toBe("Codex default 5h 42 %");
+    expect(item?.title).toContain("Codex default\n");
+  });
+
   it("shows the default login alone without its name, and names it in the tooltip", () => {
     const item = limitsItem([
       {

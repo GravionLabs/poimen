@@ -195,8 +195,7 @@ pub(crate) async fn machine_task_cleanup(
     let backend = machines.connected_backend(&name)?;
     tauri::async_runtime::spawn_blocking(move || {
         let root = worktree::main_worktree(std::path::Path::new(&dir))?;
-        let repo = github::repo_of(&root)
-            .ok_or_else(|| "the repository has no GitHub origin".to_owned())?;
+        let repo = worktree::cleanup_repo(&root)?;
         let merged = worktree::merged_prs(&github::SystemRunner, &repo)?;
         let result = backend.cleanup_worktrees(remote_cleanup_params(
             &repo,

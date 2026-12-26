@@ -11,7 +11,7 @@ import {
 
 // The flow graph of an agent's run: the main agent, its skill calls and subagents (nested by who
 // called them), built from the transcripts that `core/transcripts.ts` already holds. Pure; the
-// layout is `flow-layout.ts`, the view `bottom-panel/flow-view.ts`.
+// view and its layout are `bottom-panel/flow-view.ts`.
 
 export type FlowStatus = "running" | "done" | "failed";
 

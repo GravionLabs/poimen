@@ -258,3 +258,35 @@ fn a_resumed_terminal_in_an_observed_pane_shows_its_new_shell() {
     t.wait_for("session-1");
     t.detach();
 }
+
+#[test]
+fn a_tui_whose_subscription_is_removed_subscribes_again() {
+    let guard = ServerDir::new("poimen-behind-");
+    let dir = guard.canonicalize().unwrap();
+    let socket = dir.join("run").join("server.sock");
+    let server = Server::bind(ServerConfig {
+        socket: socket.clone(),
+        state_file: dir.join("state").join("server.json"),
+        history_dir: dir.join("state").join("history"),
+        scrollback: 1000,
+        home: None,
+        pty_host: crate::server_dir::pty_host(&dir),
+    })
+    .unwrap();
+    // Room for no event: every change removes the subscription.
+    server.set_subscriber_queue(0);
+    guard.serve(server);
+    let client = Client::new(&socket);
+    let space = client
+        .create_space("first", &dir.display().to_string())
+        .unwrap()
+        .id;
+
+    let t = start(&client);
+    t.wait_for("first");
+    client.rename_space(&space, "second").unwrap();
+    t.wait_for("second");
+    client.rename_space(&space, "third").unwrap();
+    t.wait_for("third");
+    t.detach();
+}

@@ -182,8 +182,19 @@ describe("boardLanes cards", () => {
     expect(card).toMatchObject({ prompt: "a b", answer: "c", session: "s" });
   });
 
+  it("shows the last prompt and answer of a Codex CLI session", () => {
+    const p = pane("t1", "working", {
+      agent: "codex",
+      hook_agent: "codex",
+      agent_session: { value: "s" },
+    });
+    const glances = new Map([["t1", { prompt: "a", answer: "c" }]]);
+    const [card] = boardLanes({ spaces: [], tabs: [], terminals: [p] }, new Map(), glances).working;
+    expect(card).toMatchObject({ prompt: "a", answer: "c", session: "s" });
+  });
+
   it("has no transcript text and no session without a transcript", () => {
-    const [card] = one(pane("t1", "working", { agent: "codex", hook_agent: "codex" })).working;
+    const [card] = one(pane("t1", "working", { agent: "gemini", hook_agent: "gemini" })).working;
     expect(card.session).toBeNull();
     expect(card.prompt).toBeUndefined();
     expect(card.answer).toBeUndefined();
@@ -289,6 +300,34 @@ describe("stale cards (#1372)", () => {
       ],
     });
     expect(lanes.working[0]?.reportedAt).toBe(400);
+  });
+});
+
+describe("the verify on a card", () => {
+  const cardOf = (status: AgentStatus, verify?: Terminal["verify"]) => {
+    const lanes = boardLanes({
+      spaces: [],
+      tabs: [],
+      terminals: [pane("t1", status, verify ? { verify } : {})],
+    });
+    return Object.values(lanes).flat()[0]!;
+  };
+
+  it("is the phrase of a done agent, marked when it failed", () => {
+    expect(cardOf("done", { status: "passed" })).toMatchObject({
+      verify: "verify passed",
+      verifyFailed: false,
+      warning: false,
+    });
+    expect(cardOf("done", { status: "timed_out" })).toMatchObject({
+      verify: "verify timed out",
+      verifyFailed: true,
+    });
+  });
+
+  it("is left out without a verify and for another status", () => {
+    expect(cardOf("done").verify).toBeUndefined();
+    expect(cardOf("working", { status: "failed" }).verify).toBeUndefined();
   });
 });
 

@@ -23,6 +23,12 @@ use serde_json::{Value, json};
 const HARNESS: &str = r#""harnesses": {"worker": {"command": ["sh", "-c",
     "printf '\\033]7501;state=idle:app=w\\007'; while read l; do printf '\\033]7501;state=%s:app=w\\007' \"$l\"; done"]}}"#;
 
+/// Worktree starts ask per call. With the rule not chosen yet a start asks for the rule first and,
+/// as nobody answers that here, waits the whole `confirm_wait`.
+const ASK_PER_START: &str = r#""agents": {"worktreeStarts": "ask"}"#;
+const ASK_AND_KEEP: &str =
+    r#""agents": {"worktreeStarts": "ask", "removeFinishedWorktrees": false}"#;
+
 /// Past the time every worker has to be `done`.
 const LATER_MS: u64 = 5 * 60_000;
 const KEPT: &str = "worktree_kept";
@@ -82,7 +88,7 @@ fn fixture(name: &str) -> Fixture {
         home: Some(home.clone()),
         pty_host: crate::server_dir::pty_host(&dir),
     };
-    write_config(&home, "");
+    write_config(&home, false);
     let server = Server::bind(config.clone()).unwrap();
     let sweep = Box::new(server.finished_sweeper());
     guard.serve(server);
@@ -105,11 +111,12 @@ fn fixture(name: &str) -> Fixture {
     }
 }
 
-/// The user config: the harness and, in `agents`, `agents`.
-fn write_config(home: &Path, agents: &str) {
+/// The user config: the harness and, with `keep`, the setting that nothing is removed.
+fn write_config(home: &Path, keep: bool) {
     let path = poimen_core::settings::config_path(home);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, format!("{{{HARNESS}, \"agents\": {{{agents}}}}}")).unwrap();
+    let agents = if keep { ASK_AND_KEEP } else { ASK_PER_START };
+    std::fs::write(path, format!("{{{HARNESS}, {agents}}}")).unwrap();
 }
 
 fn sleeper(client: &Client, space: &str, cwd: Option<&str>, started_by: Option<&str>) -> String {
@@ -544,14 +551,14 @@ fn a_worktree_start_agent_did_not_create_is_never_touched() {
 #[test]
 fn with_the_setting_off_nothing_is_removed() {
     let f = fixture("off");
-    write_config(&f.home, "\"removeFinishedWorktrees\": false");
+    write_config(&f.home, true);
     let w = start(&f, "review-1");
     git(&w.path, &["checkout", "-q", "--detach"]);
     done(&f, &w);
     sweep(&f);
     assert!(w.path.is_dir());
     assert!(find(&f, &w.terminal).is_some());
-    write_config(&f.home, "");
+    write_config(&f.home, false);
     sweep(&f);
     assert_removed(&f, &w);
 }
@@ -668,7 +675,7 @@ fn a_sandboxed_workers_worktree_with_a_teardown_stays_for_the_user() {
     std::fs::write(f.repo.join(".poimen/config.json"), &project).unwrap();
     let hash = poimen_core::trust::sha256_hex(&project);
     let trusted = json!({ f.repo.display().to_string(): hash });
-    let config = format!("{{{HARNESS}, \"trustedProjects\": {trusted}}}");
+    let config = format!("{{{HARNESS}, {ASK_PER_START}, \"trustedProjects\": {trusted}}}");
     std::fs::write(poimen_core::settings::config_path(&f.home), config).unwrap();
     let w = start(&f, "feat/a");
     sandboxed(&f, &w);

@@ -1,5 +1,6 @@
 use super::*;
 use poimen_client::protocol::AgentInfo;
+use poimen_client::protocol::verify::{Verify, VerifyStatus};
 
 #[test]
 fn error_progress_kind_and_title_reach_the_pane_and_its_event() {
@@ -166,6 +167,51 @@ fn the_model_dispatch_and_report_of_a_worker_reach_the_snapshot() {
     assert_eq!(snapshot["terminals"][1]["model"], "sonnet");
     for key in ["model", "dispatch", "report"] {
         assert!(snapshot["terminals"][2].get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn the_verify_of_the_current_dispatch_reaches_the_snapshot() {
+    let verified = |id: &str, dispatch: Option<&str>, of: Option<&str>, status, exit_code| {
+        let mut t = terminal(id, "s1", id);
+        t.dispatch = dispatch.map(str::to_owned);
+        t.verify = Some(Verify {
+            status,
+            command: "make check".into(),
+            exit_code,
+            tail: vec![],
+            terminal: None,
+            started_at: 1,
+            ended_at: None,
+            timeout_ms: 1000,
+            dispatch: of.map(str::to_owned),
+            send_back: false,
+            returns: 0,
+            return_sent_at: None,
+            on_demand: false,
+        });
+        t
+    };
+    let snapshot = snap(
+        &[space("s1", "api")],
+        &[
+            verified("t1", Some("d2"), Some("d2"), VerifyStatus::Failed, Some(3)),
+            verified("t2", Some("d2"), None, VerifyStatus::TimedOut, None),
+            verified("t3", Some("d2"), Some("d1"), VerifyStatus::Passed, Some(0)),
+            verified("t4", None, Some("d1"), VerifyStatus::Passed, Some(0)),
+            terminal("t5", "s1", "e"),
+        ],
+    );
+    assert_eq!(
+        snapshot["terminals"][0]["verify"],
+        json!({"status": "failed", "exit_code": 3})
+    );
+    assert_eq!(
+        snapshot["terminals"][1]["verify"],
+        json!({"status": "timed_out"})
+    );
+    for i in [2, 3, 4] {
+        assert!(snapshot["terminals"][i].get("verify").is_none(), "{i}");
     }
 }
 
@@ -421,4 +467,75 @@ fn the_open_question_of_an_agent_reaches_the_snapshot() {
                "choices": ["allow once", "deny"], "asked_at": 5})
     );
     assert!(panes[1].get("agent_question").is_none());
+}
+
+/// The data of every `terminal.input` the fake server saw, in order.
+pub(super) fn inputs(log: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+    lock(log)
+        .iter()
+        .filter_map(|l| l.strip_prefix("terminal.input "))
+        .map(|p| {
+            let params: Value = serde_json::from_str(p).unwrap();
+            params["data"].as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// Codex reports with its first turn: the start does not wait, and a prompt before that report
+/// is typed with Enter as a write of its own.
+#[test]
+fn codex_starts_at_once_and_takes_a_prompt_before_its_first_report() {
+    let (backend, log, _dir) = agent_backend("codex-resume", None);
+    let args = ["resume".to_owned(), "019b5c2e".to_owned()];
+    backend
+        .agent_start("t1", "codex", None, &args, None, "")
+        .unwrap();
+    assert_eq!(inputs(&log), ["codex resume 019b5c2e\r"]);
+    lock(&log).clear();
+    let outcome = backend.agent_prompt("t1", "hi");
+    assert!(
+        matches!(outcome, PromptOutcome::Started { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(inputs(&log), ["hi", "\r"]);
+}
+
+#[test]
+fn nothing_is_typed_into_the_shell_of_a_codex_that_ended() {
+    let (_dir, path) = temp_socket("codex-gone");
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let gone = ended.clone();
+    serve(
+        &path,
+        log.clone(),
+        move |method, _| match method {
+            "terminal.list" => {
+                let mut t = term_json("t1", "s1");
+                if gone.load(std::sync::atomic::Ordering::SeqCst) {
+                    // As the server after a `gone` report: no agent, only the history.
+                    t["status_history"] = json!([
+                        {"at": 1, "status": "idle", "source": "codex"},
+                        {"at": 2, "status": "gone"},
+                    ]);
+                }
+                Ok(json!({"terminals": [t]}))
+            }
+            "terminal.input" => Ok(json!({})),
+            _ => Err(("unknown_method", "no")),
+        },
+        vec![],
+    );
+    let backend = PoimenBackend::new(Client::new(path));
+    backend
+        .agent_start("t1", "codex", None, &[], None, "")
+        .unwrap();
+    ended.store(true, std::sync::atomic::Ordering::SeqCst);
+    lock(&log).clear();
+    let outcome = backend.agent_prompt("t1", "rm -rf x");
+    assert!(
+        matches!(outcome, PromptOutcome::Failed { .. }),
+        "{outcome:?}"
+    );
+    assert!(inputs(&log).is_empty());
 }

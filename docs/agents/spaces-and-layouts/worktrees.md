@@ -8,7 +8,8 @@ Read before you touch the worktree of a task or pull request, `tasks.worktreeDir
 - The folder form of `worktreeDir` is added to `info/exclude` once, when it is inside the repository and not already ignored.
 - On Windows, paths that git prints with `/` are written with `\` (`worktree::listed_path`), and folder names come from `worktree_names.rs`.
 - A new task branch starts from `origin/release/next`, else the default branch of `origin`, after a fetch.
-- A pull request worktree only fast-forwards a local `pr/<nr>`.
+- A pull request worktree only fast-forwards a local branch that exists.
+- Azure DevOps has no `refs/pull/<nr>/head` (only `refs/pull/<nr>/merge`, the merge result), so its pull request is checked out by the source branch and one from a fork cannot be.
 
 ## Copied ignored files
 

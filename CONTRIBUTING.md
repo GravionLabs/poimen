@@ -6,7 +6,7 @@ Rules for coding agents (and humans) working in this repository are in [AGENTS.m
 
 ## Development
 
-Needs Rust 1.99.1 (the toolchain is pinned in `rust-toolchain.toml`), Node.js 26 (pinned in `.nvmrc`) and pnpm.
+Needs Rust 1.100.1 (the toolchain is pinned in `rust-toolchain.toml`), Node.js 26 (pinned in `.nvmrc`) and pnpm.
 
 ```sh
 pnpm install
@@ -41,7 +41,7 @@ Needs the Rust toolchain (`rustup`, the version comes from `rust-toolchain.toml`
 | Frontend format (oxfmt) | `pnpm format:check` |
 | Frontend tests | `pnpm test` |
 | Frontend build | `pnpm build` |
-| Rust tests | `cd src-tauri && cargo nextest run && cargo test --doc` (`cargo install cargo-nextest --locked`) |
+| Rust tests | `cd src-tauri && node ../scripts/gate.mjs test-dirs cargo nextest run && cargo test --doc` (`cargo install cargo-nextest --locked`) |
 | Lint | `cd src-tauri && cargo clippy --all-targets -- -D warnings` |
 
 The full list of verify commands, the ratchets and `pnpm check:changed` are in [AGENTS.md](AGENTS.md), "Verification".
@@ -95,7 +95,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios
   The Runs tab: `src-tauri/src/deliver.rs` and `src/app/deliver/`.
   The layout resolver is `poimen_core::layout::resolve` and `space_layout::inputs`.
   The bundled color schemes with their values and licenses are in `src/app/themes/`.
-  The Flow tab builds its graph with `@foblex/flow` and `@dagrejs/dagre`, loaded on first use of the tab; it is unit tested but still needs a manual check in the running app.
+  The Flow tab draws its graph with `@gravionlabs/helix-flow` (`@foblex/flow` is its peer dependency), loaded on first use of the tab; it is unit tested but still needs a manual check in the running app.
 - **The orchestration skill.**
   This repository is the source of truth for the text of the skill `poimen mcp` serves (`src-tauri/crates/poimen-console/skills/`, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
 
@@ -115,9 +115,13 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
 
 - Work branches are cut from `release/next` and merge into it; the `Release branch` workflow keeps the release PR `release/next` → `main` open and current (`github-release` skill).
 - Work PRs into `release/**` are **squash** merged; their PR title must be a Conventional Commit (`pr-checks` title job) and becomes the one commit of the change.
-  The `release` ruleset also allows `merge`, but only for the back-merge of `main` into `release/next` after a release (a squash drops the ancestry, `github-release` skill); never merge a work PR that way.
+  The `release` ruleset also allows `merge`, but only for a merge of a release tag or of `main` into `release/next` (a squash drops the ancestry); never merge a work PR that way.
 - A release is made by merging that release PR into `main` with a **merge commit, never squash** (the `main` ruleset allows only merge commits), so GitVersion sees every commit.
   A hotfix PR into `main` is merged the same way, and every commit of it must be a Conventional Commit.
+- **How a release reaches `release/next`.** After the push to `main`, the job `release-next-version` of `release.yml` (`scripts/release-carry.mjs`) merges the tag `v<version>` into `release/next` with a merge commit and, in the same push, writes the version files and the protocol table.
+  The tag is then in the history of `release/next`, so rc and beta versions count from it, and `CHANGELOG.md` there has the published entries.
+  **After a conflict** the job pushes no merge: it carries the version files and the protocol table, fails and names the files.
+  Cut a branch from `release/next`, run `git fetch --tags origin && git merge --no-ff v<version>`, resolve, open a PR into `release/next` and merge it with a **merge commit, never squash**.
 - The `ci` check of the release PR takes over the run of its head commit on `release/next` and, on the merge ref, runs the jobs of every area that `main` adds to the merge (so a lock file the merge leaves stale fails before the merge).
   It does not run again when `main` moves afterwards: close and reopen the release PR to check the new merge ref.
 - The version comes from Conventional Commits (`versioning/determine-version` of GravionLabs/ci, `GitVersion.yml`): `fix:`/`perf:`/`revert:` → patch, `feat:` → minor, `type!:` or `BREAKING CHANGE:` → major.
@@ -142,11 +146,16 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
   It gives `<next stable>-rc<nnn>` (`nnn` = commits since the last stable tag, zero-padded to three digits, so each commit has its own number), the run tags `v<version>` on `release/next`, creates a GitHub **pre-release** and attaches the installers: Linux `.deb`, `.AppImage`, macOS `.dmg`, Windows `-setup.exe`; no `.msi` (WiX needs a numeric version) and no `.rpm` (an RPM version allows no `-`).
   It commits nothing to `main` or `release/next`, does not touch `CHANGELOG.md` and closes no issues.
   GitVersion (`tag-prefix` in `GitVersion.yml`) and git-cliff (`tag_pattern` in `cliff.toml`) ignore `-rc` tags, so the next stable version and its changelog are the same with and without pre-releases.
+  A dispatch whose version is not above the latest stable tag stops before it tags anything: the branch lacks that release in its history (update it from `release/next`).
   On any other branch the same dispatch gives `<next stable>-beta<nnn>` and uploads the Linux `.deb` and `.AppImage`, macOS `.dmg` and Windows `-setup.exe` as workflow artifacts (7 days); no tag, release or commit.
   Both are built for the channel `rc` (`POIMEN_CHANNEL=rc`, overlay `src-tauri/tauri.rc.conf.json`) and install as **Poimen RC** next to the stable app, with their own server (`poimen-server-rc`), settings (`~/.config/poimen-rc/`) and hooks; they never update themselves, and stable installs never get a pre-release as an update, see [docs/updater.md](docs/updater.md).
   A pre-release installs the CLI as `poimen-cli-rc` beside the "Poimen RC" app.
 - **Release flow:** release review of `release/next` -> release PR open at once -> manual test beside it with `pnpm tauri dev` on `release/next` ([`docs/manual-acceptance.md`](docs/manual-acceptance.md), #432; no pre-release is built for it, the test is no gate) -> bugs in the milestone while the release PR is open are fixed on `release/next`, otherwise they go to the next milestone -> human merge of the release PR (the stable release).
 - The installers also carry signed update packages and `latest.json` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `src-tauri/tauri.bundle.conf.json`); the status bar offers **Check for updates**, see [docs/updater.md](docs/updater.md).
+- **Test directories.** `pnpm gate test-dirs <command>` fails when a test run leaves directories behind ([docs/agents/tests/environment.md](docs/agents/tests/environment.md)).
+- **1.0 gate.** `pnpm gate --since <date>` prints the state of the release gate of [ADR 0043](docs/adr/0043-poimen-1-0-scope-and-release-gate-from-own-use.md), one line per item: `pass`, `fail` or `unknown`.
+  `<date>` is the start of the stability window to check.
+  It only reads (issues and CI runs with `gh`, the logs of poimen on this machine), so run it on the machine of the own use; `--help` states the number of read calls.
 - Tags are `v<major>.<minor>.<patch>`, as in the other GravionLabs repositories; milestones are named `M<n>` while open and get the version when the release is tagged (`M<n> (x.y.z)`); the milestones up to `v0.7.1` were renumbered in release order (`M1 (0.2.0)` to `M7 (0.7.1)`).
 - The public site (`site/`, Astro Starlight, published to GitHub Pages by `.github/workflows/pages.yml`) is described in "Site" below.
 - The rulesets `main` and `release` are created by `scripts/setup-rulesets.sh`.

@@ -1,6 +1,6 @@
-# Line comments and findings
+# Line comments, findings and review threads
 
-Read before you touch line comments, review findings, sending to an agent or the line number menu.
+Read before you touch line comments, review findings, review threads, sending to an agent or the line number menu.
 
 ## Comments
 
@@ -19,6 +19,21 @@ Read before you touch line comments, review findings, sending to an agent or the
 - An invalid findings file never fails the diff.
 - Findings are stale when their `sha` is not a prefix of `HEAD`.
 - Finding lines are never rewritten in storage; they follow edits and reads in the editor only.
+
+## Review threads
+
+- The text of a thread is another person's, so it is shown as plain text and never rendered.
+- A failed read never fails the diff.
+- The path of a thread comes from GitHub: it is shown, never used to read a file.
+
+## Review guide
+
+- The format is `docs/guide.md`.
+- An invalid guide file never fails the diff.
+- **Not in the guide** ignores the class filter, so no changed file is hidden.
+- Viewed marks are UI state of this machine, like line comments, not state of the server.
+- A mark holds the fingerprints of the files of its step and is dropped when one differs.
+- A row of the guide list is a button, so the `n` and `p` listener must not skip it as it skips other buttons.
 
 ## Remote links
 

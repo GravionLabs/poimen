@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A merged pull request of `worktree.cleanup`: its head branch and number.
+/// A merged pull request of `worktree.cleanup`: its head branch and number. Several may have the
+/// same head branch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergedPull {
     pub branch: String,
@@ -37,7 +38,8 @@ pub struct CleanupRemoved {
     pub note: Option<String>,
 }
 
-/// A worktree `worktree.cleanup` left, with the reason and the command to remove it by hand.
+/// A worktree `worktree.cleanup` left, with the reason and the command to remove it by hand. A
+/// detached worktree has an empty `branch` and `command` and `pr` 0.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CleanupLeft {
     pub path: String,

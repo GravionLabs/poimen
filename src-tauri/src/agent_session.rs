@@ -13,6 +13,8 @@ pub enum TranscriptAgent {
     Claude,
     /// GitHub Copilot CLI: `~/.copilot/session-state/<session>/events.jsonl`.
     Copilot,
+    /// Codex CLI: `~/.codex/sessions/YYYY/MM/DD/rollout-<local time>-<session>.jsonl`.
+    Codex,
 }
 
 /// The agent session of a terminal and the directory the session was started in; the transcript
@@ -26,12 +28,13 @@ pub struct AgentSession {
 }
 
 /// The session of the agent `agent` (as a backend names it) with the session id `session`, started
-/// in `cwd`; `None` for an agent without a readable transcript (`codex`, ...), without a session
+/// in `cwd`; `None` for an agent without a readable transcript (`gemini`, ...), without a session
 /// id or with an unsafe one, and for Claude Code without a directory.
 pub fn session_of(agent: Option<&str>, session: Option<&str>, cwd: &str) -> Option<AgentSession> {
     let agent = match agent? {
         "claude" => TranscriptAgent::Claude,
         "copilot" => TranscriptAgent::Copilot,
+        "codex" => TranscriptAgent::Codex,
         _ => return None,
     };
     let session = session?;
@@ -67,7 +70,7 @@ pub(crate) async fn get_harnesses() -> Vec<poimen_core::harness::HarnessInfo> {
 }
 
 /// The earlier agent sessions of `dir` (#986) for the harnesses that can resume one (`resumeArgs`):
-/// Claude Code and Copilot CLI, newest activity first.
+/// Claude Code, Copilot CLI and Codex CLI, newest activity first.
 #[tauri::command]
 pub(crate) async fn list_agent_sessions(
     dir: String,
@@ -143,8 +146,23 @@ mod tests {
     }
 
     #[test]
+    fn codex_sessions_are_read_with_or_without_a_directory() {
+        for cwd in ["/home/u/proj", ""] {
+            assert_eq!(
+                session_of(Some("codex"), Some("019b-c1"), cwd),
+                Some(AgentSession {
+                    agent: TranscriptAgent::Codex,
+                    session: "019b-c1".into(),
+                    cwd: cwd.into()
+                })
+            );
+        }
+        assert_eq!(session_of(Some("codex"), Some("../x"), "/x"), None);
+    }
+
+    #[test]
     fn other_agents_and_missing_sessions_have_none() {
-        assert_eq!(session_of(Some("codex"), Some("zzz"), "/x"), None);
+        assert_eq!(session_of(Some("gemini"), Some("zzz"), "/x"), None);
         assert_eq!(session_of(None, Some("zzz"), "/x"), None);
         assert_eq!(session_of(Some("claude"), None, "/x"), None);
     }

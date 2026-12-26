@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "source": "write-review-guide",
+  "summary": "Adds a schema for the review guide and uses it in two source files.",
+  "steps": [
+    {
+      "title": "The format",
+      "text": "Start with the schema: it names every field and its limit.\nThe code follows it.",
+      "refs": [
+        {
+          "file": "docs/guide.schema.json"
+        },
+        {
+          "file": "src/a.ts",
+          "line": 12,
+          "endLine": 40
+        }
+      ]
+    },
+    {
+      "title": "The caller",
+      "text": "Then see where the value is used.",
+      "refs": [
+        {
+          "file": "src/b.ts",
+          "line": 3
+        }
+      ]
+    }
+  ]
+}

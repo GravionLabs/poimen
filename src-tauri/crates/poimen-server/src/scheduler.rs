@@ -511,8 +511,8 @@ impl Shared {
         }
     }
 
-    /// The start gate of a command that runs Claude, Copilot (#1510, on the default account) or
-    /// opencode with a model (#1847) itself; any other command is not gated.
+    /// The start gate of a command that runs Claude, Copilot (#1510), Codex (each on the default
+    /// account) or opencode with a model (#1847) itself; any other command is not gated.
     fn command_gate(&self, s: &Schedule) -> Result<(), String> {
         let argv = match &s.command {
             CommandSpec::Argv(argv) => argv.clone(),

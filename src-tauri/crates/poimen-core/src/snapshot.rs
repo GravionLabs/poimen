@@ -125,6 +125,16 @@ pub struct ReportView {
     pub summary: String,
 }
 
+/// The check of a report by the project's `verify`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VerifyView {
+    /// `running`, `passed`, `failed`, `timed_out` or `returned`.
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<u32>,
+}
+
 /// A child record of a terminal (OSC 7501 with an `id`, #684): one row below the terminal.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -226,6 +236,9 @@ pub struct Terminal {
     /// What the agent reported with `report_done` (#980): `outcome` and `summary`, for the tooltip of a worker row (#1575).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<ReportView>,
+    /// The verify of the current dispatch, or one without a dispatch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verify: Option<VerifyView>,
     /// The model of the agent: the one its hooks last reported (#1397), else the one it was started
     /// with (`--model`), when its command line says so (#1575).
     #[serde(skip_serializing_if = "Option::is_none")]

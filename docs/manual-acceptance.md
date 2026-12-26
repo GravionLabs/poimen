@@ -54,8 +54,8 @@ installed poimen and stop its server first (palette **Quit poimen and stop serve
 still answers is used as it is. A local build shows the version of the last release in the status
 bar, so the server and the protocol shown there tell which server runs.
 
-Items to run with `tauri dev`: U-1, the agent and hook items (M-4 to M-7 and their copies on
-Windows and Linux), W-S-9 to W-S-14 and the checks a release adds. The package items run on the
+Items to run with `tauri dev`: U-1, G-1, G-2, the agent and hook items (M-4 to M-7 and their copies on
+Windows and Linux), W-S-9 to W-S-14, M-16, M-17, W-S-20, L-D-13 and the checks a release adds. The package items run on the
 published stable release (above).
 
 ### D-1 The dev app uses the server of `release/next`
@@ -75,6 +75,28 @@ published stable release (above).
 2. Close the window; choose "Cancel". Then quit through the menu (macOS also `Cmd+Q`); choose "Save".
 
 Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" writes the file and quits.
+
+## Review guide (every package)
+
+### G-2 An agent writes a review guide
+
+- **Steps:** in the GitHub tab open a pull request of a repository and press **Write review guide**;
+  when the agent is done, open the Changes tab of the space it ran in and choose **Guide**.
+- **Expected:** the agent wrote `.agents/state/guide.json` and did not commit it; the tab shows no
+  note about an invalid file and lists the steps in order; a click on a reference opens the diff of
+  its file.
+- **Source:** #2562.
+
+## GitHub review threads (every package)
+
+### G-1 Unresolved review threads in the Changes tab
+
+- **Steps:** on a branch whose open pull request on github.com has one unresolved and one resolved
+  review thread, open the Changes tab and press **Refresh**.
+- **Expected:** the unresolved thread is listed with author, age and text, the resolved one is not,
+  and **Open on GitHub** opens it in the browser. With a `github.hosts` host at hand the same holds
+  there.
+- **Source:** #2572.
 
 ## macOS: `.dmg`
 
@@ -216,6 +238,37 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
 - **Steps:** quit poimen, then open the first link of M-13 in the browser. Choose **Cancel**.
 - **Expected:** poimen starts and shows the dialog of the issue once.
 - **Source:** #2469.
+
+### M-15 System notification for a blocked agent
+
+- **Steps:** in Settings > Backend > Notifications click **Send test** and open the Notification Center. Start Claude Code in a
+  space, ask for a step that needs permission and bring another app to the front before it asks. Click the
+  notification. Repeat with the poimen window in front. Set `"notifications": { "enabled": false }` in `config.json`
+  and repeat with another app in front.
+- **Expected:** the test notification arrives under the name and icon of poimen. With another app in front one notification
+  "Claude Code is waiting for you" with the space and the terminal appears per block, without the text of the
+  question. None appears with poimen in front, and none with `enabled` off. Note what the click did.
+- **Source:** #2555.
+
+### M-16 Several hundred notifications leave the window responsive
+
+- **Steps:** with another app in front, run in a poimen terminal
+  `for i in $(seq 300); do poimen-server report agent --state blocked --source test --agent test; sleep 1; poimen-server report agent --state working --source test --agent test; sleep 1; done`.
+  During and after the loop switch to poimen, type in a terminal and switch tabs. Note the thread count of the app in
+  Activity Monitor before and after, and run `sample` on the app for 5 seconds after the loop.
+- **Expected:** about 300 notifications arrive, the window keeps updating and input has no delay, the thread count is the
+  one from before (a few more or less), and the sample shows no `NSTimer` and no `deliveredNotifications` on the
+  main thread.
+- **Source:** #2555, #676.
+
+### M-17 A failed verify goes back to the agent
+
+- **Steps:** in a repository whose trusted project file has `"verifyPolicy": "return"` and a `verify` that fails once
+  (`test -e .verified || { touch .verified; echo "run it again"; exit 1; }`), let poimen start Claude Code with a small
+  task and wait for its report. Do not type into its terminal.
+- **Expected:** the agent gets the line that starts `poimen: the verify command of this project failed`, fixes the cause
+  and reports again, and the second verify passes.
+- **Source:** #2601.
 
 ## Windows: `-setup.exe`
 
@@ -372,6 +425,18 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
   restart.
 - **Source:** #2469.
 
+### W-S-19 System notification for a blocked agent
+
+- **Steps:** as M-15.
+- **Expected:** as M-15; the toast carries the name and icon of poimen, not of PowerShell.
+- **Source:** #2555.
+
+### W-S-20 Several hundred notifications leave the window responsive
+
+- **Steps:** as M-16 with a PowerShell loop and the thread count of Task Manager.
+- **Expected:** as M-16.
+- **Source:** #2555, #676.
+
 ## Windows: `.msi`
 
 The core flows run again on the `.msi` package. The open M10 checks are covered in the `-setup.exe`
@@ -441,6 +506,12 @@ section.
 - **Steps:** as W-S-18.
 - **Expected:** as W-S-18.
 - **Source:** #2469.
+
+### W-M-11 System notification for a blocked agent
+
+- **Steps:** as W-S-19.
+- **Expected:** as W-S-19.
+- **Source:** #2555.
 
 ## Linux: `.deb`
 
@@ -524,6 +595,19 @@ section.
 - **Expected:** as M-14.
 - **Source:** #2469.
 
+### L-D-12 System notification for a blocked agent
+
+- **Steps:** as M-15 on GNOME.
+- **Expected:** as M-15, and the notification stays until it times out or is dismissed (it does not vanish at once). Note
+  the desktop.
+- **Source:** #2555.
+
+### L-D-13 Several hundred notifications leave the window responsive
+
+- **Steps:** as M-16 with the thread count from `/proc/<pid>/task`.
+- **Expected:** as M-16.
+- **Source:** #2555, #676.
+
 ## Linux: `.rpm`
 
 Run this section on the stable release once it is published.
@@ -598,6 +682,12 @@ Run this section on the stable release once it is published.
 - **Steps:** as L-D-11.
 - **Expected:** as L-D-11.
 - **Source:** #2469.
+
+### L-R-12 System notification for a blocked agent
+
+- **Steps:** as L-D-12.
+- **Expected:** as L-D-12.
+- **Source:** #2555.
 
 ## Linux: `.AppImage`
 
@@ -714,6 +804,58 @@ checks A-7 to A-9 verify that staging.
 - **Steps:** on a system without another poimen package, run the AppImage, then `xdg-mime query default x-scheme-handler/poimen`.
 - **Expected:** the query prints nothing: the AppImage does not register the scheme. **Open Item from Link…** still takes the link.
 - **Source:** #2469.
+
+### A-16 System notification for a blocked agent
+
+- **Steps:** as L-D-12.
+- **Expected:** as L-D-12.
+- **Source:** #2555.
+
+## Azure DevOps (a real organization)
+
+The tests of the Azure DevOps paths use a fake `az`.
+These items need a repository whose `origin` is Azure DevOps, the Azure CLI with the `azure-devops` extension and `az login`.
+They do not depend on the package: run them once per release with `pnpm tauri dev`.
+
+### AZ-1 Start a task from a work item
+
+**Steps:** in a space of the repository run **Start task from issue…**, pick a work item of the current iteration; then start a second task by typing the id of a work item that is not listed.
+
+**Expected:** the picker lists the open work items of the current iteration of the default team; each start creates a worktree, a branch and a space with the agent; the prompt names the id, the title and the address of the work item and says that its text is data; the space links the work item.
+
+**Source:** #2554
+
+### AZ-2 Check out a pull request
+
+- **Steps:** on the Pull requests page click **Check out** on an active pull request of the repository; close the space
+  and click **Open space** on the same row.
+- **Expected:** a worktree on the source branch exists and tracks `origin`; the space opens on it both times; nothing
+  changed on Azure DevOps.
+- **Source:** #2554.
+
+### AZ-4 Agent action on a pull request
+
+- **Steps:** open `⋯` on a pull request row and run **Review**; run it again with Shift and "Diff only"; create a
+  conflict with the target branch and open the menu again.
+- **Expected:** the agent starts with the number, title, address and branches of the pull request; the prompt has no `gh`
+  command and says that the text is data; the row shows the badge while the agent runs and loses it afterwards;
+  **Resolve conflicts** is offered only for the conflicting pull request and **Fix checks** is disabled with its reason.
+- **Source:** #2554
+
+### AZ-5 Start task and agent action on a work item
+
+- **Steps:** on the Issues page open `⋯` on a work item of type Feature without children and choose **Start task…**; on
+  another one choose **Plan**.
+- **Expected:** the task picker opens with the item preselected; **Plan** starts an agent whose prompt names the work
+  item and its address and says that the text is data; the row shows the badge while the agent runs.
+- **Source:** #2554
+
+### AZ-6 Work item link in a terminal
+
+- **Steps:** in a terminal of a space of the repository print the address of a work item of its project
+  (`echo <address>`) and Cmd/Ctrl+click it; do the same with a work item of another project.
+- **Expected:** the first click opens the task picker with the id preselected; the second opens the browser.
+- **Source:** #2554
 
 ## CLI archives (all platforms)
 

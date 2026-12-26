@@ -1,6 +1,6 @@
 // The backend-neutral model of spaces, tabs and terminals (the `snapshot` command, #586) and the
 // pure helpers on it. Every backend maps its own model onto it in Rust (`poimen_core::snapshot`).
-import { HOOK_AGENTS, agentName, hasTranscripts } from "./backend";
+import { TRANSCRIPT_AGENTS_LABEL, agentName, hasTranscripts } from "./backend";
 import type { SessionLink } from "./session-link";
 import type { BranchPull } from "./branch-pull";
 import type { ChildRecord } from "./child-record";
@@ -9,7 +9,8 @@ import type { SidebarSort } from "./settings";
 import type { SpaceIssue } from "./space-issue";
 import { repoStatesOf, type RepoState, type SpaceRepo } from "./space-repos";
 import { naturalCompare } from "./natural-compare";
-import { stateText, type StateDetails } from "./state-text";
+import { paneDetails, stateText, type StateDetails } from "./state-text";
+import { verifyFailed } from "./verify-state";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
 import { qualifyId, splitId } from "./qualified-id";
@@ -35,13 +36,15 @@ export function isWarning(status: AgentStatus, tone: string | undefined): boolea
   return status === "done" && tone === WARNING_TONE;
 }
 
-/** A pane that is `done` with a warning (OSC 7501 `tone=warning`, #1152). */
-export function paneWarning(pane: Pick<Terminal, "agent_status" | "agent_tone">): boolean {
-  return isWarning(pane.agent_status, pane.agent_tone);
+type Warnable = Pick<Terminal, "agent_status" | "agent_tone" | "verify">;
+
+/** A pane that is `done` with a warning (OSC 7501 `tone=warning`, #1152) or a failed verify. */
+export function paneWarning(pane: Warnable): boolean {
+  return isWarning(pane.agent_status, verifyFailed(pane.verify) ? WARNING_TONE : pane.agent_tone);
 }
 
 /** The pane's agent waits for the user, failed, or finished with a warning: it needs a look. */
-export function paneNeedsAttention(pane: Pick<Terminal, "agent_status" | "agent_tone">): boolean {
+export function paneNeedsAttention(pane: Warnable): boolean {
   return needsAttention(pane.agent_status) || paneWarning(pane);
 }
 
@@ -267,7 +270,8 @@ function plainTerminal(t: Terminal): Terminal {
   )
     return t;
   const next = { ...t };
-  if (next.agent_tone !== undefined && !paneWarning(next)) delete next.agent_tone;
+  if (next.agent_tone !== undefined && !isWarning(next.agent_status, next.agent_tone))
+    delete next.agent_tone;
   for (const key of ["agent_message", "agent_title", "agent_kind"] as const) {
     if (next[key] === undefined) continue;
     const clean = plainText(next[key]);
@@ -597,11 +601,7 @@ export function statusText(pane: Terminal): string | undefined {
   if (pane.paused || pane.hibernated)
     return pane.paused ? "paused" : pane.ended ? "ended, can resume" : "hibernated";
   if (!agentKind(pane)) return undefined;
-  const state = stateText(pane.agent_status, {
-    kind: pane.agent_kind,
-    progress: pane.agent_progress,
-    tone: pane.agent_tone,
-  });
+  const state = stateText(pane.agent_status, paneDetails(pane));
   const step = agentStep(pane.tokens);
   return [state, step].filter(Boolean).join(" · ") || undefined;
 }
@@ -912,11 +912,6 @@ export function closeWarning(pane: Terminal | undefined): string {
   }
   return `The ${agent} agent in the pane ends.`;
 }
-
-/** The agents named in the empty states of the Output panel and the Flow tab. */
-export const TRANSCRIPT_AGENTS_LABEL = HOOK_AGENTS.filter((a) => a.transcripts)
-  .map((a) => a.name)
-  .join(" and ");
 
 /** Empty-state text of the Output panel and the Flow tab for `pane`; `subject` names the view (`Subagent output`, `The flow`). `block` is why the pane's machine cannot be asked (`machineBlock`); it comes first. It tells apart a pane without a known agent, a known agent that has not reported its session yet, and a session whose transcript is not found yet. */
 export function transcriptEmptyText(

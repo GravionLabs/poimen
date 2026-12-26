@@ -8,6 +8,36 @@
     <hx-message class="error" severity="error" size="small">{{ w }}</hx-message>
   }
   <div class="rows">
+    <div class="row-item" data-row="system">
+      <div class="grow">
+        <strong>System notification</strong>
+        <div class="hint">
+          Shows one notification of this computer now. On macOS a banner appears only while another
+          app is in front; otherwise the notification is in the Notification Center.
+        </div>
+        @if (systemResult(); as r) {
+          @if ("error" in r) {
+            <hx-message class="error" severity="error" size="small">{{ r.error }}</hx-message>
+          } @else {
+            <p class="hint" role="status">
+              {{ r.sent ? "Sent." : "Not sent: too many notifications in a short time." }}
+            </p>
+          }
+        }
+      </div>
+      <button
+        hx-button
+        size="small"
+        variant="outlined"
+        severity="secondary"
+        type="button"
+        aria-label="Send test system notification"
+        [disabled]="sendingSystem()"
+        (click)="testSystem()"
+      >
+        Send test
+      </button>
+    </div>
     @for (status of statuses; track status) {
       <div class="row-item" [attr.data-status]="status">
         <div class="grow">

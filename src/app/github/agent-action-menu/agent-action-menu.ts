@@ -63,9 +63,9 @@ export class AgentActionMenu {
     effect((onCleanup) => {
       const targets = this.actions.menu()?.targets ?? [];
       this.workflows.set(null);
-      // A workflow runs on one item, in the space of its repository on this machine.
+      // A workflow runs on one item of a GitHub repository, in its space on this machine.
       const [target] = targets;
-      if (targets.length !== 1 || !target) return;
+      if (targets.length !== 1 || !target || target.azure) return;
       const space = this.spaces
         .snapshot()
         .spaces.find((s) => s.machine === undefined && s.cwd === target.root);
@@ -83,16 +83,19 @@ export class AgentActionMenu {
         .catch(() => undefined);
     });
   }
-  /** The open issue of the menu: it gets "Start task…" or "Open space" above the agent actions. */
+  /** The open issue or work item of the menu: it gets "Start task…" or "Open space" above the agent actions. */
   protected readonly openIssue = computed<ActionTarget | null>(() => {
     const t = this.actions.menu()?.targets ?? [];
     return t.length === 1 && t[0].kind === "issue" && t[0].state === "open" ? t[0] : null;
   });
-  /** The open issues of one repository the menu is for (marked rows, else the row): "Deliver…". */
+  /**
+   * The open issues of one repository the menu is for (marked rows, else the row): "Deliver…".
+   * Not for a work item of Azure DevOps.
+   */
   protected readonly deliverTarget = computed<ActionTarget[] | null>(() => {
     const targets = this.actions.menu()?.targets ?? [];
     const [first] = targets;
-    if (!this.settings.deliverEnabled()) return null;
+    if (!this.settings.deliverEnabled() || first?.azure) return null;
     if (!first || !targets.every((t) => t.kind === "issue" && t.state === "open")) return null;
     if (!targets.every((t) => t.root === first.root)) return null;
     return [...targets];

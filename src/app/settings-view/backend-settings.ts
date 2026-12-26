@@ -25,6 +25,7 @@ import { type HarnessInfo, parseHarnesses, SettingsStore } from "../core/setting
 import { type AgentAction, parseAgentActions } from "../core/agent-actions-model";
 import { paneDir } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
+import { type SystemNotificationSettings } from "../core/system-notification-settings";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { WorktreeRuleSetting } from "../core/worktree-rule-setting";
@@ -82,6 +83,11 @@ export interface BackendValues {
   readonly crossSpaceStarts: Toggle;
   readonly removeWorktrees: Toggle;
   readonly deliver: Toggle;
+  readonly systemNotifications: Toggle;
+  readonly notificationBlocked: Toggle;
+  readonly notificationError: Toggle;
+  readonly notificationDone: Toggle;
+  readonly notificationQuestion: Toggle;
 }
 
 /** The ids of the two limits of the terminal history, with the setting each one writes. */
@@ -298,8 +304,49 @@ export function backendPages(
     block("label-icons", "Label icons", "labelIcons", ["Label icons"]),
     block("agent-kinds", "Supported agents", "agentKinds", ["Support"]),
   ];
-  const notifications = [
-    block("notifications", undefined, "notifications", ["Blocked", "Done", "Test", "Command"]),
+  const notificationsOff = () => !values.systemNotifications.get();
+  const kind = (id: string, label: string, toggle: Toggle) => ({
+    id,
+    kind: "toggle" as const,
+    label,
+    disabled: notificationsOff,
+    ...toggle,
+  });
+  const notifications: HxSettingsSection[] = [
+    {
+      id: "system-notifications",
+      title: "System notifications",
+      items: [
+        {
+          id: "system-notifications",
+          kind: "toggle",
+          label: "Show system notifications",
+          description:
+            "A notification of your system while the poimen window is not focused. With poimen " +
+            "closed nothing is shown; the command or URL below works then.",
+          ...values.systemNotifications,
+        },
+        kind("system-notification-blocked", "When an agent is blocked", values.notificationBlocked),
+        kind("system-notification-error", "When an agent failed", values.notificationError),
+        kind("system-notification-done", "When an agent is done", values.notificationDone),
+        {
+          ...kind(
+            "system-notification-question",
+            "Show the question of the agent",
+            values.notificationQuestion,
+          ),
+          description: "The text can show on a locked or shared screen.",
+        },
+      ],
+    },
+    block("notifications", "Command or URL", "notifications", [
+      "Blocked",
+      "Done",
+      "Test",
+      "Command",
+      "System notification",
+      "Send test",
+    ]),
   ];
   const machines = [
     block("machines", undefined, "machines", ["Remote machines", "Check machine", "Add machine"]),
@@ -427,6 +474,13 @@ export class BackendSettings {
   private readonly socketPath = signal("");
   private readonly logPath = signal("");
 
+  private systemNotification(key: keyof SystemNotificationSettings): Toggle {
+    return {
+      get: () => this.settings().systemNotifications[key],
+      set: (on) => this.store.setSystemNotification(key, on),
+    };
+  }
+
   constructor() {
     const registry = inject(HxSettingsRegistry);
     const ui = inject(UiState);
@@ -479,6 +533,11 @@ export class BackendSettings {
         get: () => this.store.deliverEnabled(),
         set: (on) => this.store.setDeliverEnabled(on),
       },
+      systemNotifications: this.systemNotification("enabled"),
+      notificationBlocked: this.systemNotification("blocked"),
+      notificationError: this.systemNotification("error"),
+      notificationDone: this.systemNotification("done"),
+      notificationQuestion: this.systemNotification("showQuestion"),
     });
     const undo = [
       registry.registerGroup(BACKEND_GROUP),

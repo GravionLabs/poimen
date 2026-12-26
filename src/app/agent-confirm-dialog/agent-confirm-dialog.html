@@ -7,7 +7,7 @@
     (cancelled)="answer(request.id, false)"
   >
     <ng-container dialogHeading>
-      <strong>{{ request.callerName }}</strong>
+      <strong>{{ visible(request.callerName) }}</strong>
       {{
         request.action === "start_agent"
           ? "wants to start an agent"
@@ -22,7 +22,7 @@
                   : "wants to prompt an agent"
       }}
       @if (request.action !== "create_space") {
-        in <strong>{{ request.spaceName }}</strong>
+        in <strong>{{ visible(request.spaceName) }}</strong>
       }
     </ng-container>
     <p class="hint">
@@ -34,14 +34,20 @@
             : "It runs:"
       }}
     </p>
-    <pre class="text">{{ request.text }}</pre>
+    <pre class="text">{{ visible(request.text) }}</pre>
+    @if (hidden(request)) {
+      <hx-message severity="warn" size="small" data-testid="hidden-characters"
+        >Contains characters you would not see, such as ones that reverse the text. They are shown
+        as <code>\u&#123;…&#125;</code>.</hx-message
+      >
+    }
     <p class="hint">
       @if (request.action === "write_terminal") {
         This text runs in your shell, with your rights. poimen always asks for it.
       } @else if (request.action === "create_space") {
         The space is made as if you opened the directory yourself.
       } @else {
-        That space is not the one of {{ request.callerName }}.
+        That space is not the one of {{ visible(request.callerName) }}.
       }
       It waits up to 60 seconds for your answer.
     </p>

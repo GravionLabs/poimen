@@ -17,7 +17,7 @@ use crate::github_branches::{BranchPull, skipped};
 use crate::github_pulls::Checks;
 
 /// The Azure DevOps repository of a directory's `origin`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct AzureRepo {
     pub organization: String,
     pub project: String,

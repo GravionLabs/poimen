@@ -8,8 +8,9 @@ use super::runs::{only_keys, optional_text, unknown_run};
 use super::{Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, report, server_error, status_of};
 use notify::{RecursiveMode, Watcher};
 use poimen_client::Client;
-use poimen_client::agent::{CANCEL_TICK, Watched};
-use poimen_client::protocol::{AgentStatus, Event};
+use poimen_client::agent::{CANCEL_TICK, Watched, holds_done};
+use poimen_client::protocol::verify::{Verify, VerifyStatus};
+use poimen_client::protocol::{AgentStatus, Event, Terminal};
 use poimen_core::agent_events::{self, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ use std::time::{Duration, Instant};
 pub(super) fn tool() -> Value {
     json!({
         "name": "wait_any",
-        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (a closed or exited terminal, also one closed before the wait started, which has a `note`; a terminal started with a command, such as a scripted run from start_shell, that reports no agent status fires only when its process exits, with the `exit_code`, and is `running` until then), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one, and the state of the other targets. A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
+        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (a `done` whose verify of the reported result still runs does not fire until the verify ends; a closed or exited terminal, also one closed before the wait started, which has a `note`; a terminal started with a command, such as a scripted run from start_shell, that reports no agent status fires only when its process exits, with the `exit_code`, and is `running` until then), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one with `verify` (`status`, `exit_code`, `tail`, `command` of the check that ran on it), and the state of the other targets (`verify`: `running` or `returned` on a done one that is still being checked). A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
         "inputSchema": {"type": "object", "properties": {
             "terminals": {"type": "array", "items": {"type": "string"}, "description": "Terminal ids."},
             "runs": {"type": "array", "items": {"type": "object", "properties": {
@@ -48,6 +49,8 @@ struct TerminalTarget {
     /// The command runs and reports no agent status.
     running: bool,
     exit_code: Option<u32>,
+    /// The status of a verify that keeps a `done` from firing ([`holds_done`]).
+    verifying: Option<VerifyStatus>,
     /// The server listed no terminal with this id when the wait started.
     unlisted: bool,
 }
@@ -169,8 +172,35 @@ fn is_final(status: AgentStatus) -> bool {
     super::is_final(status)
 }
 
+fn open_verify(verify: &Verify) -> Option<VerifyStatus> {
+    holds_done(verify).then_some(verify.status)
+}
+
 impl TerminalTarget {
     /// The terminal closed or its process exited.
+    /// The state as `listed` has it now, for a wait that subscribed again.
+    fn reread(&mut self, listed: Option<&Terminal>) {
+        let Some(t) = listed else {
+            // Gone since the wait last saw it; one that was gone before stays as it is.
+            if !self.unlisted && (self.running || self.status != AgentStatus::Gone) {
+                self.end(None);
+            }
+            return;
+        };
+        let seen = Watched::of_command_terminal(t);
+        self.status = seen.status;
+        self.running = seen.running;
+        self.exit_code = seen.exit_code;
+        self.message = seen.message;
+        self.verifying = t.verify.as_ref().and_then(open_verify);
+    }
+
+    /// Whether the wait ends on this target.
+    fn fires(&self) -> bool {
+        let held = self.status == AgentStatus::Done && self.verifying.is_some();
+        !self.running && is_final(self.status) && !held
+    }
+
     fn end(&mut self, exit_code: Option<u32>) {
         self.status = AgentStatus::Gone;
         self.message = None;
@@ -191,6 +221,12 @@ impl TerminalTarget {
         }
         if let (Some(code), Some(o)) = (self.exit_code, v.as_object_mut()) {
             o.insert("exit_code".into(), json!(code));
+        }
+        if let (Some(verify), Some(o)) = (
+            self.verifying.filter(|_| self.status == AgentStatus::Done),
+            v.as_object_mut(),
+        ) {
+            o.insert("verify".into(), json!(verify));
         }
         if let Some(o) = v.as_object_mut().filter(|_| self.unlisted) {
             o.insert(
@@ -337,7 +373,7 @@ pub(super) fn wait_any(
 
     // Ends the subscription, and with it the reader thread, however the wait returns. Declared
     // before the channel, so the receiver is gone first.
-    let _subscription;
+    let mut _subscription = None;
     // Subscribe and watch first, read the state after.
     let (tx, rx) = mpsc::channel();
     let shared = env.events_dir.as_deref();
@@ -359,8 +395,8 @@ pub(super) fn wait_any(
     let mut pending = None;
     if !ids.is_empty() {
         let stream = client.subscribe().map_err(server_error)?;
-        _subscription = stream.close_on_drop();
-        pending = Some((stream, tx.clone()));
+        _subscription = Some(stream.close_on_drop());
+        pending = Some(stream);
         let listed = client.list_terminals(None).map_err(server_error)?;
         for id in &ids {
             // A terminal that is not listed is gone: poimen closes those of a finished worker
@@ -377,11 +413,11 @@ pub(super) fn wait_any(
                 running: seen.as_ref().is_some_and(|s| s.running),
                 exit_code: seen.as_ref().and_then(|s| s.exit_code),
                 message: seen.and_then(|s| s.message),
+                verifying: t.and_then(|t| t.verify.as_ref()).and_then(open_verify),
                 unlisted: t.is_none(),
             });
         }
     }
-    drop(tx);
 
     let fired = loop {
         for r in &mut runs {
@@ -389,7 +425,7 @@ pub(super) fn wait_any(
         }
         let hit = terminals
             .iter()
-            .position(|t| !t.running && is_final(t.status))
+            .position(TerminalTarget::fires)
             .map(|i| (true, i))
             .or_else(|| {
                 runs.iter()
@@ -399,17 +435,12 @@ pub(super) fn wait_any(
         if let Some(hit) = hit {
             break Some(hit);
         }
-        if let Some((stream, events)) = pending.take() {
+        if let Some(stream) = pending.take() {
             if Instant::now() >= deadline {
                 break None;
             }
-            std::thread::spawn(move || {
-                for event in stream {
-                    if events.send(Msg::Event(Box::new(event))).is_err() {
-                        break;
-                    }
-                }
-            });
+            let events = tx.clone();
+            stream.forward(move |event| events.send(Msg::Event(Box::new(event))).is_ok());
         }
         let msg = loop {
             if cancel.load(Ordering::Relaxed) {
@@ -424,7 +455,17 @@ pub(super) fn wait_any(
         match msg {
             Ok(Msg::Files) => {}
             Ok(Msg::Event(result)) => match *result {
-                Err(e) => return Err(server_error(e)),
+                // The server ended the subscription (it fell behind, #2528) or is gone:
+                // subscribe again, then read the state, so that no change is missed.
+                Err(e) => {
+                    let stream = client.resubscribe(e).map_err(server_error)?;
+                    _subscription = Some(stream.close_on_drop());
+                    pending = Some(stream);
+                    let listed = client.list_terminals(None).map_err(server_error)?;
+                    for t in &mut terminals {
+                        t.reread(listed.iter().find(|l| l.id == t.id));
+                    }
+                }
                 Ok(event) => match event {
                     Event::AgentStatusChanged {
                         terminal_id,
@@ -437,6 +478,14 @@ pub(super) fn wait_any(
                             t.message = message;
                             // The agent ended, its command may still run.
                             t.running = t.from_command && status == AgentStatus::Gone;
+                        }
+                    }
+                    Event::TerminalVerifyChanged {
+                        terminal_id,
+                        verify,
+                    } => {
+                        if let Some(t) = terminals.iter_mut().find(|t| t.id == terminal_id) {
+                            t.verifying = open_verify(&verify);
                         }
                     }
                     Event::TerminalClosed { terminal_id, .. } => {

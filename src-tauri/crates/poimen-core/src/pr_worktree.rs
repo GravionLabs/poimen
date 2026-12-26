@@ -1,5 +1,6 @@
 //! The worktree of a pull request (`pr_worktree`), also for one from a fork.
 
+use crate::remote::Remote;
 use crate::tasks::TaskVars;
 use crate::worktree::{
     Worktree, canonical, git, git_ok, listed_path, main_worktree, parse_worktrees,
@@ -7,14 +8,17 @@ use crate::worktree::{
 use crate::worktree_dir::add_worktree;
 use std::path::Path;
 
-/// Creates or reuses a worktree with the head of pull request `nr` checked out, also for forks.
+/// Creates or reuses a worktree with the head of pull request `nr` checked out, also for forks of
+/// a GitHub repository.
 ///
-/// The head is fetched from `origin` (`refs/pull/<nr>/head`). The branch is `head_ref` itself when
+/// For an Azure DevOps `origin`, which has no ref of a pull request's head, the source branch
+/// `head_ref` is fetched and is the branch; a pull request from a fork cannot be checked out there.
+/// Otherwise the head is fetched from `origin` (`refs/pull/<nr>/head`). The branch is `head_ref` itself when
 /// that branch exists on `origin` at the same commit (an own pull request), else `pr/<nr>`. A
 /// branch already checked out in a worktree returns that worktree, as does a worktree at
 /// `../<repo>-pr<nr>`. A new one is placed by `worktree_dir` as a task worktree is (a template with
-/// placeholders gives `../<repo>-pr<nr>`). Never touches an existing worktree, and a local
-/// `pr/<nr>` is only moved forward (fast-forward to the fetched head), never reset.
+/// placeholders gives `../<repo>-pr<nr>`). Never touches an existing worktree, and a local branch
+/// is only moved forward (fast-forward to the fetched head), never reset.
 pub fn pr_worktree(
     repo_dir: &str,
     nr: u64,
@@ -26,34 +30,16 @@ pub fn pr_worktree(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    git(&root, &["fetch", "origin", &format!("refs/pull/{nr}/head")])
-        .map_err(|e| format!("pull request #{nr} could not be fetched from origin: {e}"))?;
-    let head = git(&root, &["rev-parse", "FETCH_HEAD^{commit}"])?;
-
-    // An own pull request: its head branch exists on origin at the same commit.
-    let own = match head_ref.map(str::trim).filter(|h| !h.is_empty()) {
-        Some(h)
-            if git(&root, &["check-ref-format", "--branch", h]).is_ok()
-                && git(
-                    &root,
-                    &[
-                        "fetch",
-                        "origin",
-                        &format!("+refs/heads/{h}:refs/remotes/origin/{h}"),
-                    ],
-                )
-                .is_ok()
-                && git(
-                    &root,
-                    &["rev-parse", &format!("refs/remotes/origin/{h}^{{commit}}")],
-                )
-                .is_ok_and(|sha| sha == head) =>
-        {
-            Some(h.to_owned())
-        }
-        _ => None,
+    let azure = root
+        .to_str()
+        .and_then(crate::git::origin_url)
+        .and_then(|url| crate::remote::parse(&url))
+        .is_some_and(|r| matches!(r, Remote::AzureDevOps { .. }));
+    let Head { head, own, branch } = if azure {
+        source_branch_head(&root, nr, head_ref)?
+    } else {
+        pull_ref_head(&root, nr, head_ref)?
     };
-    let branch = own.clone().unwrap_or_else(|| format!("pr/{nr}"));
 
     let listed = parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?);
     if let Some((existing, _)) = listed
@@ -102,6 +88,11 @@ pub fn pr_worktree(
         // Only forward: a local branch with commits of its own stays as it is.
         if git_ok(&root, &["merge-base", "--is-ancestor", &local, &head]) {
             git(&root, &["update-ref", &local, &head])?;
+            let upstream = format!("{branch}@{{upstream}}");
+            if azure && !git_ok(&root, &["rev-parse", "--verify", "--quiet", &upstream]) {
+                let to = format!("--set-upstream-to=origin/{branch}");
+                git(&root, &["branch", &to, &branch])?;
+            }
         }
         add_worktree(&root, path, &[&path_str, &branch])?;
     } else if own.is_some() {
@@ -116,4 +107,84 @@ pub fn pr_worktree(
         branch,
         created: true,
     })
+}
+
+/// The commit of a pull request and the branch it is checked out on.
+struct Head {
+    head: String,
+    /// The branch of `origin` to track, when `branch` is it.
+    own: Option<String>,
+    branch: String,
+}
+
+/// Fetches the source branch of an Azure DevOps pull request.
+fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<Head, String> {
+    let name = head_ref
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+        .ok_or_else(|| format!("pull request #{nr} has no source branch name"))?;
+    // `--branch` also expands `@{-1}`, which the comparison rejects.
+    if git(root, &["check-ref-format", "--branch", name])
+        .ok()
+        .as_deref()
+        != Some(name)
+    {
+        return Err(format!(
+            "the source branch {name:?} of pull request #{nr} is not a valid branch name"
+        ));
+    }
+    let remote = format!("refs/remotes/origin/{name}");
+    let source = format!("refs/heads/{name}");
+    if let Err(e) = git(root, &["fetch", "origin", &format!("+{source}:{remote}")]) {
+        // Asked separately: the text of a failed fetch is translated.
+        return Err(
+            match git(root, &["ls-remote", "origin", &source]).as_deref() {
+                Ok("") => {
+                    format!("the source branch {name} of pull request #{nr} is not on origin")
+                }
+                _ => format!(
+                    "the source branch {name} of pull request #{nr} could not be fetched from origin: {e}"
+                ),
+            },
+        );
+    }
+    let head = git(root, &["rev-parse", &format!("{remote}^{{commit}}")])?;
+    Ok(Head {
+        head,
+        own: Some(name.to_owned()),
+        branch: name.to_owned(),
+    })
+}
+
+/// Fetches `refs/pull/<nr>/head` of a GitHub pull request.
+fn pull_ref_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<Head, String> {
+    git(root, &["fetch", "origin", &format!("refs/pull/{nr}/head")])
+        .map_err(|e| format!("pull request #{nr} could not be fetched from origin: {e}"))?;
+    let head = git(root, &["rev-parse", "FETCH_HEAD^{commit}"])?;
+
+    // An own pull request: its head branch exists on origin at the same commit.
+    let own = match head_ref.map(str::trim).filter(|h| !h.is_empty()) {
+        Some(h)
+            if git(root, &["check-ref-format", "--branch", h]).is_ok()
+                && git(
+                    root,
+                    &[
+                        "fetch",
+                        "origin",
+                        &format!("+refs/heads/{h}:refs/remotes/origin/{h}"),
+                    ],
+                )
+                .is_ok()
+                && git(
+                    root,
+                    &["rev-parse", &format!("refs/remotes/origin/{h}^{{commit}}")],
+                )
+                .is_ok_and(|sha| sha == head) =>
+        {
+            Some(h.to_owned())
+        }
+        _ => None,
+    };
+    let branch = own.clone().unwrap_or_else(|| format!("pr/{nr}"));
+    Ok(Head { head, own, branch })
 }

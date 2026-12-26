@@ -14,6 +14,7 @@ import { AzurePulls, type AzurePullRow } from "./azure-pulls";
 import { AzureWorkItems } from "./azure-work-items";
 import { AzureWorkItemsSection } from "./azure-work-items-section";
 import { AgentActions, pullTarget } from "./agent-actions";
+import { azurePullTarget } from "./azure-targets";
 import { GithubIssues } from "./issues";
 import { GithubMilestones } from "./milestones";
 import { IssuesSection } from "./issues-section";
@@ -54,7 +55,7 @@ import { selectOptions } from "../ui/select/select-options";
 
 /**
  * The GitHub pull request view as an editor tab: open pull requests of the known repositories,
- * those of Azure DevOps in a read-only list of their own (#1718).
+ * those of Azure DevOps in a list of their own, which changes nothing there (#1718).
  */
 @Component({
   selector: "app-github-view",
@@ -170,7 +171,12 @@ export class GithubView {
       });
     });
     this.loadAll(false);
-    effect(() => this.agentActions.ensureLoaded());
+    effect(() =>
+      this.agentActions.ensureLoaded(
+        this.azure.repos().map((r) => r.root),
+        this.workItems.roots(),
+      ),
+    );
   }
 
   /**
@@ -258,6 +264,12 @@ export class GithubView {
     const selected = this.pulls.selectedPulls();
     const rows = selected.length > 1 && selected.some((r) => r.key === row.key) ? selected : [row];
     this.agentActions.openMenu(rows.map(pullTarget), event.clientX, event.clientY);
+  }
+
+  /** The `⋯` button or the context menu of an Azure DevOps row: the actions for that row. */
+  protected openAzureRowMenu(event: MouseEvent, row: AzurePullRow): void {
+    event.preventDefault();
+    this.agentActions.openMenu([azurePullTarget(row)], event.clientX, event.clientY);
   }
 
   protected age(row: { createdAt: string }): string {

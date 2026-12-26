@@ -56,11 +56,15 @@ import {
   type IndexedFinding,
 } from "./findings";
 import { FindingsPanel } from "./findings-panel";
+import { Guide } from "./guide";
+import { GuidePanel } from "./guide-panel";
 import { ImageDiff } from "./image-diff";
 import { ConflictResolve } from "./conflict-resolve";
 import { LineComments } from "./line-comments";
 import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
+import { ReviewThreads } from "./review-threads";
+import { ReviewThreadsPanel } from "./review-threads-panel";
 import { LoadingRows } from "../ui/loading/loading-rows";
 
 const SCOPE_LABEL: Record<ChangesScope, string> = {
@@ -81,6 +85,8 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     CombinedDiff,
     CommentsPanel,
     FindingsPanel,
+    GuidePanel,
+    ReviewThreadsPanel,
     ImageDiff,
     HxButton,
     HxTooltip,
@@ -93,7 +99,15 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     HxInput,
     HxMessage,
   ],
-  providers: [Changes, LineComments, ConflictResolve, Findings, CreatePullRequest],
+  providers: [
+    Changes,
+    LineComments,
+    ConflictResolve,
+    Findings,
+    Guide,
+    CreatePullRequest,
+    ReviewThreads,
+  ],
   templateUrl: "./changes-view.html",
   styles: `
     :host {
@@ -152,13 +166,24 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
       display: flex;
       min-height: 0;
     }
-    .files {
-      margin: 0;
-      padding: 0;
+    .side {
+      display: flex;
+      flex-direction: column;
       width: 280px;
       min-width: 160px;
-      overflow: auto;
+      min-height: 0;
       border-right: 1px solid var(--h-content-border-color);
+    }
+    .list-switch {
+      align-self: flex-start;
+      margin: var(--h-space-1) var(--h-space-2);
+    }
+    .files {
+      flex: 1;
+      margin: 0;
+      padding: 0;
+      min-height: 0;
+      overflow: auto;
     }
     .section-head {
       display: flex;
@@ -329,7 +354,9 @@ export class ChangesView {
   protected readonly lineComments = inject(LineComments);
   protected readonly resolver = inject(ConflictResolve);
   protected readonly findings = inject(Findings);
+  protected readonly guide = inject(Guide);
   protected readonly pullRequest = inject(CreatePullRequest);
+  protected readonly threads = inject(ReviewThreads);
   private readonly ui = inject(UiState);
   private readonly externalEditor = inject(ExternalEditor);
   private readonly tabs = inject(EditorTabs);
@@ -376,7 +403,11 @@ export class ChangesView {
     if (this.all()) selected = null;
     else if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
     else if (path && content) selected = { path, lines: 0 };
-    return mapFindings(this.findings.all(), lineCounts(this.changes.files(), selected));
+    // The guide opens files the class filter hides: the open one keeps its markers.
+    const shown = this.changes.files();
+    const open = selected ? this.changes.selectedFile() : undefined;
+    const files = open && !shown.includes(open) ? [...shown, open] : shown;
+    return mapFindings(this.findings.all(), lineCounts(files, selected));
   });
   protected readonly marks = computed<FindingMark[]>(() => this.marksFor(this.changes.selected()));
   /** The findings of one file as markers (a function: every section of the combined diff asks). */
@@ -406,6 +437,29 @@ export class ChangesView {
     label: SCOPE_LABEL[value],
   }));
   protected readonly statusLetter = statusLetter;
+  protected readonly listOptions = [
+    { value: "files", label: "Files" },
+    { value: "guide", label: "Guide" },
+  ];
+  /** The guide to show in place of the file list; null shows the files. */
+  protected readonly shownGuide = computed(() =>
+    this.changes.listMode() === "guide" ? this.guide.file() : null,
+  );
+  /** The current reference of the guide; reading the same guide again does not change it. */
+  private readonly currentRef = computed(
+    () => {
+      const at = this.changes.guideAt();
+      return at ? this.guide.file()?.steps[at.step]?.refs[at.ref] : undefined;
+    },
+    { equal: (a, b) => a?.file === b?.file && a?.line === b?.line },
+  );
+  /** The line the diff of the selected file scrolls to; a new object each time it is chosen. */
+  protected readonly reveal = computed(() => {
+    // Also a click on the current reference reveals it again.
+    this.changes.guideAt();
+    const ref = this.currentRef();
+    return ref && ref.file === this.changes.selected() ? { line: ref.line ?? 1 } : null;
+  });
   protected readonly classes = FILE_CLASSES;
   protected readonly classRules = CLASS_RULES;
   protected readonly split = splitPath;
@@ -438,9 +492,26 @@ export class ChangesView {
       this.findings.follow(this.path());
       if (this.changes.list()) untracked(() => void this.findings.refresh());
     });
+    // And the review guide, the same way.
+    effect(() => {
+      this.guide.follow(this.path());
+      if (this.changes.list()) untracked(() => void this.guide.refresh());
+    });
     // The branch may have been pushed or got a pull request: read the state with every list.
     effect(() => {
       if (this.changes.list()) untracked(() => void this.pullRequest.load());
+    });
+    // Another directory never keeps the threads of the one before.
+    effect(() => {
+      const dir = this.path();
+      untracked(() => void this.threads.refresh(dir, null));
+    });
+    // Every read of the pull request state reads its review threads once; never on a timer. The
+    // directory is untracked: until the next read the state is still that of the one before.
+    effect(() => {
+      const state = this.pullRequest.state();
+      const number = state?.provider === "azure-devops" ? null : (state?.existing?.number ?? null);
+      untracked(() => void this.threads.refresh(this.path(), number));
     });
     if (typeof ResizeObserver !== "undefined") {
       const observer = new ResizeObserver((entries) => {
@@ -520,6 +591,19 @@ export class ChangesView {
     } else void this.changes.select(path);
   }
 
+  /** A reference of the guide: its file is opened and it becomes the current one. */
+  protected openRef(at: { step: number; ref: number; file: string }): void {
+    this.changes.guideAt.set({ step: at.step, ref: at.ref });
+    this.openFromGuide(at.file);
+  }
+
+  /** The guide ignores the class filter, but the combined diff has no section for a hidden file. */
+  protected openFromGuide(path: string): void {
+    if (this.all() && !this.changes.files().some((f) => f.path === path))
+      this.changes.classFilter.set(null);
+    this.open(path);
+  }
+
   protected setAll(all: boolean): void {
     this.ui.setChangesAll(all);
     // Back to one file: read the one the scroll left selected.
@@ -552,13 +636,11 @@ export class ChangesView {
 
   /** The open file has an unresolved merge conflict (#1327). */
   protected selectedConflicted(): boolean {
-    const path = this.changes.selected();
-    return this.changes.files().some((f) => f.path === path && f.conflicted);
+    return !!this.changes.selectedFile()?.conflicted;
   }
 
   protected stageSelected(): void {
-    const path = this.changes.selected();
-    const file = this.changes.files().find((f) => f.path === path);
+    const file = this.changes.selectedFile();
     if (file) void this.changes.setStagedMany([file], true);
   }
 
@@ -612,18 +694,30 @@ export class ChangesView {
     }
   }
 
-  /** `n` and `p` jump to the next and previous change of the open diff. */
+  /**
+   * `n` and `p` walk the references of the guide while it is shown, else they jump to the next and
+   * previous change of the open diff.
+   */
   @HostListener("keydown", ["$event"])
   protected onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("button, input, select, textarea")
-    )
-      return;
-    if (event.key === "n") this.jump.set({ step: "next" });
-    else if (event.key === "p") this.jump.set({ step: "previous" });
-    else return;
+    if (event.key !== "n" && event.key !== "p") return;
+    if (event.target instanceof HTMLElement && takesKeys(event.target)) return;
     event.preventDefault();
+    const forward = event.key === "n";
+    if (!this.shownGuide()) {
+      this.jump.set({ step: forward ? "next" : "previous" });
+      return;
+    }
+    const stop = this.guide.move(forward ? 1 : -1);
+    if (stop) this.openRef(stop);
   }
+}
+
+/** A text field, or a button other than a row of the guide list: `n` and `p` are not for the tab. */
+function takesKeys(target: HTMLElement): boolean {
+  if (target.closest("input, select, textarea")) return true;
+  // The new side of an editable diff is a text field too.
+  if (target.closest('[contenteditable="true"]:not([aria-readonly="true"])')) return true;
+  return !!target.closest("button") && !target.closest("app-guide-panel");
 }

@@ -18,8 +18,6 @@ use poimen_core::keep_awake::{keep_awake, platform_command, spawn};
 use poimen_core::settings::config_path;
 use poimen_protocol::{AgentStatus, Event, TerminalStatus};
 
-use std::sync::mpsc::Sender;
-
 use crate::{Server, Shared, lock, now_millis};
 
 /// How long the machine stays held after the last agent stopped working.
@@ -197,13 +195,10 @@ impl Shared {
     /// Called under the `subscribers` lock: a change stored after the read here is published once
     /// the subscriber is listed (at most twice the same state, never a missed one). Takes no
     /// lock: the order is `awake`, `inner`, `subscribers` (and `runs` before `subscribers`).
-    pub(crate) fn announce_awake(&self, tx: &Sender<Event>, declared: bool) {
-        if !declared {
-            return;
-        }
-        let _ = tx.send(Event::ServerAwakeChanged {
+    pub(crate) fn awake_announcement(&self, declared: bool) -> Option<Event> {
+        declared.then(|| Event::ServerAwakeChanged {
             awake: self.awake.held.load(Ordering::SeqCst),
-        });
+        })
     }
 }
 

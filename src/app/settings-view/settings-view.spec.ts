@@ -492,7 +492,7 @@ describe("SettingsView categories", () => {
       "Claude Codestatus, transcript",
       "GitHub Copilot CLIstatus, transcript",
       "Gemini CLIstatus",
-      "Codex CLIstatus",
+      "Codex CLIstatus, transcript",
       "OpenCodestatus",
     ]);
     expect(host.textContent).toContain("show no status");
@@ -541,9 +541,15 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toHaveLength(28);
   });
 
-  it("has a Notifications page for the notify hooks (#1017), without system notification switches", () => {
+  it("has a Notifications page with the system notification switches and the notify hooks", () => {
     const { host } = setup(undefined, undefined, "notifications");
     expect(crumb(host)).toBe("Backend › Notifications");
+    const headings = [...host.querySelectorAll("hx-settings-section h2")];
+    expect(headings.map((h) => h.textContent!.trim())).toEqual([
+      "System notifications",
+      "Command or URL",
+    ]);
+    expect(toggleOf(host, "Show system notifications").checked).toBe(true);
   });
 
   it.each([

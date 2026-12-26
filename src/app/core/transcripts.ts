@@ -386,7 +386,7 @@ type WatchTarget =
 let followers = 0;
 
 /**
- * The subagents of the Claude Code or Copilot CLI agent in one pane and their transcripts. The backend watches
+ * The subagents of the Claude Code, Copilot CLI or Codex CLI agent in one pane and their transcripts. The backend watches
  * the transcript files and pushes `subagents` events; nothing here reads or polls files. The root
  * instance follows the pane of the output panel; a flow tab provides its own instance for its pane.
  * Every instance has its own backend watch (by key) and stops it when it is destroyed.

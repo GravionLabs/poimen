@@ -2,8 +2,8 @@
 // Writes one released version into the manifests (#2284; before, sed lines of release.yml):
 // [workspace.package] of src-tauri/Cargo.toml (inherited by the app and the poimen-* crates), every poimen* entry of
 // src-tauri/Cargo.lock, and the first "version" of package.json and src-tauri/tauri.conf.json.
-// release.yml runs it on main for the release and on release/next, so a poimen* crate added there after the release
-// gets the released version in the lock and the release PR has no version drift on its merge ref.
+// release.yml runs it on main for the release and, through release-carry.mjs, on release/next, so a poimen* crate added
+// there after the release gets the released version in the lock and the release PR has no version drift on its merge ref.
 // Usage: node scripts/release-set-version.mjs <x.y.z> [root]
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

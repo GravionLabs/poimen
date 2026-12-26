@@ -5,6 +5,7 @@
 //! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`).
 //! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
 //! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
+mod accept;
 mod adopt;
 mod agent_answer;
 mod agent_prompt;
@@ -60,6 +61,7 @@ pub mod safe_outputs;
 pub mod sandbox;
 mod scheduler;
 mod scripts;
+mod sealed;
 mod settings_reread;
 mod shutdown;
 mod space_build;
@@ -70,6 +72,8 @@ use space_ops::{space_apply_layout, space_create};
 pub mod stdio;
 mod store;
 mod stream;
+mod subscribers;
+use subscribers::{Subscriber, notify_declared};
 mod tab_ops;
 mod terminal_start;
 use terminal_start::{start_terminal, terminal_create};
@@ -88,8 +92,8 @@ use worktree_requests::{worktree_cleanup, worktree_create};
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender, SyncSender, sync_channel};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -143,7 +147,7 @@ impl Config {
     }
 }
 
-use lookups::{invalid, now_millis, require_name, tab_json, terminal_mut};
+use lookups::{invalid, not_found, now_millis, require_name, tab_json, terminal_mut};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -247,6 +251,7 @@ impl TerminalEntry {
             run: self.info.run.clone(),
             task: self.info.task.clone(),
             report: self.info.report.clone(),
+            verify: self.info.verify.clone(),
             dispatch: self.info.dispatch.clone(),
             account: self.info.account.clone(),
             sandbox: self.info.sandbox.clone(),
@@ -373,30 +378,12 @@ struct Inner {
     schedules: scheduler::State,
 }
 
-static NEXT_SUBSCRIBER: AtomicU64 = AtomicU64::new(1);
-
-/// An open event subscription and what its client said it is.
-struct Subscriber {
-    id: u64,
-    kind: ClientKind,
-    /// The client said what it is. Only these get `server.clients_changed`: an older client
-    /// cannot parse the event and would resync in a loop.
-    declared: bool,
-    /// It asked for `run_events` ([`Event::RunEvents`], #692).
-    runs: bool,
-    /// It shows the confirmations of agents' writes (#615).
-    confirms: bool,
-    tx: Sender<Event>,
-}
-
-/// Sends the event to the subscribers that declared a client, dropping the ones that went away.
-fn notify_declared(subs: &mut Vec<Subscriber>, event: &Event) {
-    subs.retain(|s| !s.declared || s.tx.send(event.clone()).is_ok());
-}
-
 pub(crate) struct Shared {
     inner: Mutex<Inner>,
     subscribers: Mutex<Vec<Subscriber>>,
+    /// How many events may wait for a subscriber before it is removed (#2528); tests shorten it
+    /// with [`Server::set_subscriber_queue`].
+    subscriber_queue: AtomicUsize,
     /// The run files followed for the subscriptions with `run_events`. Taken before
     /// `subscribers`, so a new subscription gets the replay and then every later event once.
     runs: Mutex<runs::Runs>,
@@ -409,6 +396,8 @@ pub(crate) struct Shared {
     transcripts: Mutex<HashMap<(String, String), Followed>>,
     /// The worktrees of workers that are removed when their work is over (#1556).
     finished: finished::Finished,
+    /// The verify terminals nobody waits for any more (their reporting terminal was closed).
+    verify: reports::VerifyOrphans,
     /// The open `agent.confirm` requests (#615): the answer of the app goes to the waiting one.
     confirms: confirm::Confirms,
     next_id: AtomicU64,
@@ -483,67 +472,6 @@ impl Shared {
         self.notify_event(&event);
         self.finished.observe(&event);
         lock(&self.subscribers).retain(|s| s.tx.send(event.clone()).is_ok());
-    }
-
-    /// The kinds of the subscribed clients, sorted.
-    fn client_kinds(&self) -> Vec<ClientKind> {
-        let mut kinds: Vec<_> = lock(&self.subscribers).iter().map(|s| s.kind).collect();
-        kinds.sort();
-        kinds
-    }
-
-    /// Registers a subscription and tells the others; the new one learns from `ping`. One that
-    /// asks for `runs` first gets the events of the followed runs from the start.
-    fn add_subscriber(
-        &self,
-        kind: ClientKind,
-        declared: bool,
-        runs: bool,
-        confirms: bool,
-        tx: Sender<Event>,
-    ) -> u64 {
-        let id = NEXT_SUBSCRIBER.fetch_add(1, Ordering::Relaxed);
-        // Held until the subscription is listed, so no run event falls between the two.
-        let followed = runs.then(|| lock(&self.runs));
-        if let Some(followed) = &followed {
-            for event in followed.replay() {
-                let _ = tx.send(event);
-            }
-        }
-        let mut subs = lock(&self.subscribers);
-        self.announce_awake(&tx, declared);
-        let event = Event::ServerClientsChanged {
-            clients: {
-                let mut k: Vec<_> = subs.iter().map(|s| s.kind).collect();
-                k.push(kind);
-                k.sort();
-                k
-            },
-        };
-        notify_declared(&mut subs, &event);
-        subs.push(Subscriber {
-            id,
-            kind,
-            declared,
-            runs,
-            confirms,
-            tx,
-        });
-        id
-    }
-
-    /// Drops a subscription (ending its event loop) and tells the rest.
-    fn remove_subscriber(&self, id: u64) {
-        let mut subs = lock(&self.subscribers);
-        let before = subs.len();
-        subs.retain(|s| s.id != id);
-        if subs.len() == before {
-            return;
-        }
-        let mut clients: Vec<_> = subs.iter().map(|s| s.kind).collect();
-        clients.sort();
-        let event = Event::ServerClientsChanged { clients };
-        notify_declared(&mut subs, &event);
     }
 
     /// Publishes the events of a layout change and saves the layout when there were any.
@@ -622,10 +550,6 @@ impl Shared {
 
 type ApiResult = Result<Value, (ErrorCode, String)>;
 
-fn not_found(what: &str, id: &str) -> (ErrorCode, String) {
-    (ErrorCode::NotFound, format!("no {what} {id}"))
-}
-
 /// A bound server, ready to [`serve`](Server::serve).
 pub struct Server {
     listener: Listener,
@@ -638,7 +562,6 @@ impl Server {
     /// [`StartError::AlreadyRunning`] when a server answers, [`StartError::StateInUse`] when one
     /// on another socket holds the state directory.
     pub fn bind(config: Config) -> Result<Self, StartError> {
-        // Held until `server.shutdown` is done (see `lock_file`).
         let locks = lock_file::acquire(&config.socket, &config.state_file)?;
         let stored = store::load_or_refuse(&config.state_file)?;
         match transport::inspect(&config.socket)? {
@@ -687,6 +610,7 @@ impl Server {
                 schedules: scheduler::State::load(stored.schedules),
             }),
             subscribers: Mutex::new(Vec::new()),
+            subscriber_queue: AtomicUsize::new(subscribers::SUBSCRIBER_QUEUE),
             runs: Mutex::default(),
             run_repos: Mutex::default(),
             events_dir: Mutex::new(agent_events::shared_dir_here()),
@@ -696,6 +620,7 @@ impl Server {
                 log::line(&log_file, "devices", m);
             })),
             limits: limits::Limits::load(&config.state_file),
+            verify: Default::default(),
             confirms: confirm::Confirms::default(),
             next_id: AtomicU64::new(stored.next_id.max(history.next_id())),
             socket: config.socket,
@@ -767,6 +692,14 @@ impl Server {
         *lock(&self.shared.on_shutdown) = Some(Box::new(f));
     }
 
+    /// How many events may wait for a subscriber before the server removes it and closes its
+    /// connection (4096 without this; tests use a small number).
+    pub fn set_subscriber_queue(&self, events: usize) {
+        self.shared
+            .subscriber_queue
+            .store(events, Ordering::Relaxed);
+    }
+
     /// Accepts connections forever, one thread each.
     pub fn serve(self) {
         let shared = Arc::clone(&self.shared);
@@ -800,16 +733,18 @@ impl Server {
                 runs.follow_runs();
             }
         });
-        for stream in self.listener.incoming() {
-            match stream {
-                Ok(stream) => {
-                    let shared = Arc::clone(&self.shared);
-                    let local = ConnectionContext::LOCAL;
-                    thread::spawn(move || connection::handle_connection(&shared, stream, &local));
-                }
-                Err(e) => self.shared.log("server", &format!("accept failed: {e}")),
-            }
-        }
+        let mut incoming = self.listener.incoming();
+        accept::run(
+            || incoming.next(),
+            |stream| {
+                let shared = Arc::clone(&self.shared);
+                let local = ConnectionContext::LOCAL;
+                thread::spawn(move || connection::handle_connection(&shared, stream, &local));
+            },
+            Instant::now,
+            thread::sleep,
+            |line| self.shared.log("server", line),
+        );
     }
 }
 
@@ -887,7 +822,7 @@ fn dispatch_method(
         "space.rename" => space_ops::space_rename(shared, parsed(request)?),
         "space.set_status" => space_ops::space_set_status(shared, parsed(request)?),
         "space.close" => space_ops::space_close(shared, parsed(request)?),
-        "terminal.list" => memory::terminal_list(shared, parsed(request)?),
+        "terminal.list" => memory::terminal_list(shared, parsed(request)?, &conn.role),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         m if m.starts_with("limits.") => limits::dispatch(shared, request),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),

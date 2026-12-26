@@ -436,6 +436,7 @@
                           class="azure-row"
                           [attr.data-key]="row.key"
                           (click)="onAzureRowClick($event, row)"
+                          (contextmenu)="openAzureRowMenu($event, row)"
                         >
                           <td>#{{ row.number }}</td>
                           <td
@@ -444,6 +445,23 @@
                             [hxTooltipWhenTruncated]="true"
                           >
                             {{ row.title }}
+                            @if (runs.badge(row.repo, row.number); as run) {
+                              <button
+                                type="button"
+                                hx-button
+                                variant="text"
+                                severity="secondary"
+                                size="small"
+                                class="badge badge-{{
+                                  run.state === 'running' ? 'primary' : 'warning'
+                                }}"
+                                data-testid="run-badge"
+                                hx-tooltip="Show the agent"
+                                (click)="runs.focus(run.paneId)"
+                              >
+                                {{ run.text }}
+                              </button>
+                            }
                             @if (row.isDraft) {
                               <hx-tag severity="secondary" data-testid="draft">Draft</hx-tag>
                             }
@@ -476,6 +494,49 @@
                           </td>
                           <td class="num c-age">{{ age(row) }}</td>
                           <td class="actions">
+                            @if (!row.isCrossRepository) {
+                              @if (azure.worktreeFor(row)) {
+                                <button
+                                  type="button"
+                                  hx-button
+                                  variant="outlined"
+                                  severity="secondary"
+                                  size="small"
+                                  data-testid="open-space"
+                                  (click)="azure.openSpace(row)"
+                                >
+                                  Open space
+                                </button>
+                              } @else {
+                                <button
+                                  type="button"
+                                  hx-button
+                                  variant="outlined"
+                                  severity="secondary"
+                                  size="small"
+                                  data-testid="check-out"
+                                  (click)="azure.checkout(row)"
+                                >
+                                  Check out
+                                </button>
+                              }
+                            }
+                            <button
+                              type="button"
+                              hx-button
+                              variant="text"
+                              severity="secondary"
+                              size="small"
+                              class="icon-btn"
+                              iconOnly
+                              hx-tooltip="Agent actions"
+                              data-testid="row-menu"
+                              data-action-menu-button
+                              [attr.aria-label]="'Agent actions for #' + row.number"
+                              (click)="openAzureRowMenu($event, row)"
+                            >
+                              <span class="hx-button-icon" aria-hidden="true">⋯</span>
+                            </button>
                             <button
                               type="button"
                               hx-button

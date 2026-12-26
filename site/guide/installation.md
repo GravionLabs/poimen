@@ -135,13 +135,13 @@ poimen-server can run a command or post to a URL when an agent is **blocked** or
 - **Pushover:** `["curl", "-sS", "--form-string", "token=<app token>", "--form-string", "user=<user key>", "--form-string", "title={agent} {status} in {space}", "--form-string", "message={text}", "https://api.pushover.net/1/messages.json"]`
 - **Telegram:** `["curl", "-sS", "--data-urlencode", "chat_id=<chat id>", "--data-urlencode", "text={agent} {status} in {space}: {text}", "https://api.telegram.org/bot<bot token>/sendMessage"]`
 
-The tokens are in `config.json` in plain text (the file is yours alone; do not export it with them). **Settings > Backend > Notifications** shows what is set and has a **Test** button per status that runs it once with a sample message.
+The tokens are in `config.json` in plain text (the file is yours alone; do not export it with them). **Settings > Backend > Notifications** shows what is set and has a **Test** button per status that runs it once with a sample message. The same page has **Send test** for a system notification of this computer.
 
 The phone app ([Phone and relay](/guide/phone)) also notifies while it runs or keeps its connection; with the app closed, only this hook does.
 
 ## Build from source
 
-Needs Rust 1.99.1, Node.js 26 and pnpm. See "Development" in [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development), which also builds a portable app without an installer. Inside an organization without access to the public package sources, see [Build poimen for your organization](/guide/organization-build).
+Needs Rust 1.100.1, Node.js 26 and pnpm. See "Development" in [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development), which also builds a portable app without an installer. Inside an organization without access to the public package sources, see [Build poimen for your organization](/guide/organization-build).
 
 ## First start
 

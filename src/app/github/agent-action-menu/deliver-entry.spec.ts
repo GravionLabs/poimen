@@ -113,3 +113,13 @@ describe("Deliver… in the row menu of the issues tree (#746)", () => {
     }
   });
 });
+
+describe("the row menu of an Azure DevOps work item", () => {
+  it("has Start task… but neither Deliver… nor workflows", async () => {
+    const el = await openMenu([target({ number: 12, repo: "acme/Web", azure: true })]);
+    expect(el.querySelector("[data-testid=menu-start-task]")!.textContent).toContain("Start task…");
+    expect(el.querySelector("[data-testid=menu-deliver]")).toBeNull();
+    expect(el.querySelector("[data-testid=menu-workflow]")).toBeNull();
+    expect(tauri.calls("scripts_list")).toEqual([]);
+  });
+});

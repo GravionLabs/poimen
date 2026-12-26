@@ -50,6 +50,11 @@ pub struct ProjectItems {
     pub project: String,
     /// The known repositories of the project (`organization/project/name`), for the filter.
     pub repos: Vec<String>,
+    /// The repository root of each of `repos`, in the same order.
+    pub roots: Vec<String>,
+    /// The address of a work item of the project without its id.
+    #[serde(rename = "itemUrl")]
+    pub item_url: String,
     #[serde(flatten)]
     pub outcome: Outcome,
 }
@@ -59,19 +64,22 @@ pub struct WorkItems {
     pub projects: Vec<ProjectItems>,
 }
 
-/// One project and the names of its known repositories.
+/// One project with the names and roots of its known repositories.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
     pub organization: String,
     pub name: String,
     pub repos: Vec<String>,
+    /// `roots[i]` is the repository root of `repos[i]`.
+    pub roots: Vec<String>,
 }
 
 /// A project counts once, however many of its repositories are known; names ignore case.
-pub fn projects(repos: Vec<AzureRepo>) -> Vec<Project> {
+/// `repos` are each repository with its root; of two clones of one repository the first counts.
+pub fn projects(repos: Vec<(String, AzureRepo)>) -> Vec<Project> {
     let mut found: Vec<Project> = Vec::new();
     let mut seen = HashSet::new();
-    for repo in repos {
+    for (root, repo) in repos {
         let same = |p: &Project| {
             p.organization.to_lowercase() == repo.organization.to_lowercase()
                 && p.name.to_lowercase() == repo.project.to_lowercase()
@@ -81,6 +89,7 @@ pub fn projects(repos: Vec<AzureRepo>) -> Vec<Project> {
                 organization: repo.organization.clone(),
                 name: repo.project.clone(),
                 repos: Vec::new(),
+                roots: Vec::new(),
             });
             found.len() - 1
         });
@@ -88,6 +97,7 @@ pub fn projects(repos: Vec<AzureRepo>) -> Vec<Project> {
         let full = format!("{}/{}/{}", project.organization, project.name, repo.name);
         if seen.insert(full.to_lowercase()) {
             project.repos.push(full);
+            project.roots.push(root);
         }
     }
     found
@@ -229,6 +239,14 @@ fn query<R: Runner>(
     }
 }
 
+/// What the id of a work item of `project` is appended to for its address.
+fn item_url(project: &Project) -> String {
+    format!(
+        "{}/_workitems/edit/",
+        azure_url(&project.organization, Some(&project.name), None)
+    )
+}
+
 fn parse_item(project: &Project, node: &Value) -> Option<WorkItem> {
     let id = node["id"].as_u64()?;
     let fields = &node["fields"];
@@ -245,10 +263,7 @@ fn parse_item(project: &Project, node: &Value) -> Option<WorkItem> {
             .map(str::to_owned),
         parent: fields["System.Parent"].as_u64(),
         mine: false,
-        url: format!(
-            "{}/_workitems/edit/{id}",
-            azure_url(&project.organization, Some(&project.name), None)
-        ),
+        url: format!("{}{id}", item_url(project)),
     })
 }
 
@@ -302,6 +317,8 @@ pub fn load_projects<R: Runner + Sync>(client: &Client<R>, projects: Vec<Project
                 .map(|(project, handle)| ProjectItems {
                     project: format!("{}/{}", project.organization, project.name),
                     repos: project.repos.clone(),
+                    roots: project.roots.clone(),
+                    item_url: item_url(project),
                     outcome: match handle.join() {
                         Ok(Ok(outcome)) => outcome,
                         Ok(Err(error)) => failed(error),
@@ -319,7 +336,7 @@ pub fn load_projects<R: Runner + Sync>(client: &Client<R>, projects: Vec<Project
 pub fn load<R: Runner + Sync>(client: &Client<R>, dirs: &[String]) -> WorkItems {
     let repos = git::repo_roots(dirs)
         .into_iter()
-        .filter_map(|root| repo_of(Path::new(&root)))
+        .filter_map(|root| repo_of(Path::new(&root)).map(|repo| (root, repo)))
         .collect();
     load_projects(client, projects(repos))
 }

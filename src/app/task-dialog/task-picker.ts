@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
+import type { ProjectItems, WorkItem } from "../github/azure-work-items";
 import type { GhError } from "../github/pulls";
 import { DEFAULT_LEADING_LABELS, LeadingLabels } from "../github/leading-labels";
 import { Machines } from "../core/machines";
@@ -6,7 +7,10 @@ import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import type { TaskMode, TaskModes } from "../core/task-modes";
 
-/** An open issue as `task_issues` returns it (`OpenIssue` of `github.rs`). */
+/**
+ * A row of the picker: an open issue as `task_issues` returns it (`OpenIssue` of `github.rs`), or
+ * an Azure DevOps work item (the type as `level`, the state as the only label).
+ */
 export interface PickIssue {
   number: number;
   title: string;
@@ -17,7 +21,11 @@ export interface PickIssue {
   url: string;
 }
 
-/** What the dialog returns. `title` and `url` are null for a number typed by hand. `machine` is a machine name, absent for this Mac. */
+/**
+ * What the dialog returns. `title` is null for a number typed by hand, and so is `url` for a typed
+ * issue number; a typed work item id has its address. `machine` is a machine name, absent for this
+ * Mac.
+ */
 export interface TaskChoice {
   machine?: string;
   number: number;
@@ -32,6 +40,17 @@ export function markers(issue: Pick<PickIssue, "labels" | "assignees">): string[
     .filter((m) => issue.labels.includes(m))
     .map((m) => `[${m}]`);
   return [...out, ...issue.assignees.map((a) => `[@${a}]`)];
+}
+
+function fromWorkItem(item: WorkItem): PickIssue {
+  return {
+    number: item.id,
+    title: item.title,
+    level: item.type || null,
+    labels: [item.state],
+    assignees: item.assignee ? [item.assignee] : [],
+    url: item.url,
+  };
 }
 
 /** Issues matching the text (title, labels, or the number as `12` / `#12`) and the level. */
@@ -51,7 +70,10 @@ export function filterIssues(
   );
 }
 
-/** The issue picker: lists the open issues of a directory's repository, returns the choice. */
+/**
+ * The task picker: lists the open issues of a directory's repository, or for an Azure DevOps
+ * `origin` the open work items of the current iteration, and returns the choice.
+ */
 @Injectable({ providedIn: "root" })
 export class TaskPicker {
   private readonly bridge = inject(TauriBridge);
@@ -60,11 +82,19 @@ export class TaskPicker {
   private readonly leading = inject(LeadingLabels);
   private resolve: ((choice: TaskChoice | null) => void) | null = null;
   private dir = "";
+  /** Counts the loads, so that a late answer of an earlier one changes nothing. */
+  private loads = 0;
+  /** What the id of a typed work item is appended to. */
+  private itemUrl: string | null = null;
 
   readonly isOpen = signal(false);
   readonly loading = signal(false);
   readonly issues = signal<PickIssue[]>([]);
   readonly error = signal<GhError | null>(null);
+  /** What the list holds. */
+  readonly kind = signal<"issue" | "work-item">("issue");
+  /** Why the work item list is missing or cut. */
+  readonly notice = signal<string | null>(null);
   readonly modes = signal<TaskMode[]>([]);
   readonly mode = signal(0);
   readonly query = signal("");
@@ -104,6 +134,10 @@ export class TaskPicker {
     this.index.set(0);
     this.issues.set([]);
     this.error.set(null);
+    this.kind.set("issue");
+    this.notice.set(null);
+    this.itemUrl = null;
+    this.levels.set(DEFAULT_LEADING_LABELS.map((l) => l.name));
     this.loading.set(true);
     this.isOpen.set(true);
     const result = new Promise<TaskChoice | null>((r) => (this.resolve = r));
@@ -112,19 +146,37 @@ export class TaskPicker {
   }
 
   private async load(dir: string, preselect?: number): Promise<void> {
-    const [issues, modes, leading] = await Promise.allSettled([
+    const load = ++this.loads;
+    const [issues, work, modes, leading] = await Promise.allSettled([
       this.bridge.invoke<PickIssue[]>("task_issues", { dir }),
+      this.bridge.invoke<{ projects: ProjectItems[] }>("azure_work_items", {
+        dirs: [dir],
+      }),
       this.bridge.invoke<TaskModes>("get_task_modes", { dir }),
       this.leading.load(dir),
     ]);
-    if (!this.isOpen()) return;
-    if (leading.status === "fulfilled") this.levels.set(leading.value.map((l) => l.name));
-    if (issues.status === "fulfilled") this.issues.set(issues.value ?? []);
-    else this.error.set(toGhError(issues.reason));
+    if (!this.isOpen() || load !== this.loads) return;
+    const project = work.status === "fulfilled" ? work.value?.projects[0] : undefined;
+    if (project) this.showWorkItems(project);
+    else {
+      if (leading.status === "fulfilled") this.levels.set(leading.value.map((l) => l.name));
+      if (issues.status === "fulfilled") this.issues.set(issues.value ?? []);
+      else this.error.set(toGhError(issues.reason));
+    }
     this.modes.set(modes.status === "fulfilled" ? (modes.value?.modes ?? []) : []);
     this.mode.set(0);
     if (preselect) this.select(preselect);
     this.loading.set(false);
+  }
+
+  private showWorkItems(project: ProjectItems): void {
+    this.kind.set("work-item");
+    this.itemUrl = project.itemUrl;
+    this.level.set(null);
+    const items = project.status === "ok" ? project.items : [];
+    this.issues.set(items.map(fromWorkItem));
+    this.levels.set([...new Set(items.map((i) => i.type).filter(Boolean))]);
+    this.notice.set(workItemNotice(project));
   }
 
   /** Highlights the listed issue `nr`; one the list lacks is put in the filter as a typed number. */
@@ -160,16 +212,29 @@ export class TaskPicker {
 
   /** Picks `issue`, else the highlighted issue, else the typed number. */
   confirm(issue: PickIssue | null = this.activeIssue()): void {
+    // Neither the modes nor the address of a typed work item id are known yet.
+    if (this.loading()) return;
     const mode = this.modeName();
     const typed = this.typedNumber();
-    const machine = this.machine();
+    // A work item cannot run on a machine.
+    const onMachine = this.kind() === "issue";
+    const machine = onMachine ? this.machine() : null;
     const where = machine ? { machine } : {};
     let choice: TaskChoice | null = null;
     if (issue)
-      choice = { number: issue.number, title: issue.title, url: issue.url, mode, ...where };
-    else if (typed) choice = { number: typed, title: null, url: null, mode, ...where };
+      choice = {
+        number: issue.number,
+        title: issue.title,
+        url: issue.url,
+        mode,
+        ...where,
+      };
+    else if (typed) {
+      const url = this.itemUrl && `${this.itemUrl}${typed}`;
+      choice = { number: typed, title: null, url, mode, ...where };
+    }
     if (!choice) return;
-    this.ui.setTaskMachine(this.dir, machine);
+    if (onMachine) this.ui.setTaskMachine(this.dir, machine);
     this.finish(choice);
   }
 
@@ -183,6 +248,21 @@ export class TaskPicker {
     this.isOpen.set(false);
     this.loading.set(false);
     resolve?.(choice);
+  }
+}
+
+/** The reason line of a work item list that is missing or cut, null for a complete one. */
+function workItemNotice(project: ProjectItems): string | null {
+  const typed = "You can still type a work item id.";
+  switch (project.status) {
+    case "error":
+      return `${project.message} ${typed}`;
+    case "no-iteration":
+      return `The team ${project.team} has no current iteration. Set one for the team in Azure DevOps. ${typed}`;
+    case "ok":
+      return project.truncated
+        ? "Only the first 200 work items are listed. You can still type the id of another one."
+        : null;
   }
 }
 

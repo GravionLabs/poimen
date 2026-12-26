@@ -103,6 +103,14 @@ export class PaneActions {
     });
   }
 
+  /** The pane actions that only ask: rename, save the layout, restart, close. */
+  ask(paneId: string, action: string): void {
+    if (action === "rename") this.askRename(paneId);
+    else if (action === "save-layout") this.askSaveLayout(paneId);
+    else if (action === "restart") this.askRestart(paneId);
+    else if (action === "close") this.askClose(paneId);
+  }
+
   /** Asks which agent to start (and what to call it) in the shell of `paneId`. */
   askStartAgent(paneId: string): void {
     const pane = this.store.pane(paneId);

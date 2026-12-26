@@ -26,6 +26,7 @@ import {
 import { EditorView, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { HxButton } from "@gravionlabs/helix-ui";
 import { diffHighlight, loadLanguage } from "./diff-language";
+import { diffThemeRules } from "./diff-theme";
 import type { DiffJump, DiffLayout } from "./changes";
 import { EditorDocuments, isDirty } from "../core/editor-documents";
 import { changesTab } from "../core/editor-tabs";
@@ -58,6 +59,7 @@ import { ChangesDrafts } from "./changes-drafts";
 import type { NewComment } from "./line-comments";
 import { placeDraft, quoteLines } from "./line-drafts";
 import { replacement } from "./replacement";
+import { revealLines } from "./reveal-lines";
 
 /** The changes that turn `from` into `to`. */
 function changesBetween(from: string, to: string): ChangeSet {
@@ -85,54 +87,6 @@ export interface CommentMove {
 interface Track {
   from: string;
   changes: ChangeSet;
-}
-
-/**
- * The CodeMirror theme as style rules over poimen's color tokens (`--term-*` on `<html>`, set by
- * `styles.css` and the color scheme), so a scheme or light/dark switch restyles it without a
- * rebuild. Added lines use the ANSI green, removed lines the ANSI red.
- */
-export function diffThemeRules(): Record<string, Record<string, string>> {
-  const tint = (color: string, share: number) =>
-    `color-mix(in srgb, var(${color}) ${share}%, transparent)`;
-  return {
-    "&": {
-      color: "var(--term-fg)",
-      backgroundColor: "var(--term-bg)",
-      height: "100%",
-      fontSize: "var(--h-font-size-xs)",
-    },
-    ".cm-scroller": { fontFamily: "var(--font-mono)", overflow: "auto" },
-    ".cm-content": { caretColor: "var(--term-cursor)" },
-    "&.cm-focused": { outline: "none" },
-    ".cm-gutters": {
-      backgroundColor: "var(--term-bg)",
-      color: "var(--term-ansi-8)",
-      border: "none",
-    },
-    ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "transparent" },
-    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
-      { backgroundColor: "var(--term-selection-bg)" },
-    ".cm-insertedLine, .cm-changedLine": {
-      backgroundColor: tint("--term-ansi-2", 14),
-    },
-    ".cm-deletedLine, .cm-deletedChunk": {
-      backgroundColor: tint("--term-ansi-1", 14),
-    },
-    "ins.cm-insertedLine, ins.cm-changedText, .cm-insertedLine .cm-changedText": {
-      backgroundColor: tint("--term-ansi-2", 32),
-    },
-    "del.cm-deletedLine, del, .cm-deletedLine .cm-changedText, .cm-deletedChunk .cm-changedText": {
-      backgroundColor: tint("--term-ansi-1", 32),
-    },
-    ".cm-changedLineGutter": { background: "var(--term-ansi-2)" },
-    ".cm-deletedLineGutter": { background: "var(--term-ansi-1)" },
-    ".cm-collapsedLines": {
-      color: "var(--term-ansi-8)",
-      backgroundColor: "var(--term-bg)",
-      cursor: "pointer",
-    },
-  };
 }
 
 /**
@@ -255,6 +209,16 @@ export class DiffEditor {
     else if (request?.step === "previous") this.previous();
   }
 
+  private revealed: { line: number } | null = null;
+  /** The last read and the editable file it was seen with; `awaited`: that file's is to come. */
+  private lastRead: { path: string | null; text: string } | null = null;
+  private awaited = false;
+  /** A line of the new side to scroll to; each request is a new object. */
+  @Input() set reveal(request: { line: number } | null) {
+    this.revealed = request;
+    if (request) revealLines(this.active(), request.line);
+  }
+
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
   private readonly documents = inject(EditorDocuments);
@@ -330,11 +294,12 @@ export class DiffEditor {
     // The file as the caller read it: the buffer rests on it, or asks when it changed meanwhile.
     effect((onCleanup) => {
       const path = this.editing();
-      this.newText();
+      const text = this.newText();
       untracked(() => {
         this.rebase();
         this.pushComments();
         this.pushFindings();
+        this.revealArrived(path, text);
       });
       if (path === null) return;
       untracked(() => {
@@ -644,6 +609,20 @@ export class DiffEditor {
     return this.merge?.b ?? this.view;
   }
 
+  /**
+   * An editable side takes new content without a rebuild: the request goes to the first content of
+   * an opened file. A later read of that file leaves the cursor and the scroll.
+   */
+  private revealArrived(path: string | null, text: string): void {
+    const last = this.lastRead;
+    this.lastRead = { path, text };
+    // Right after another file is opened the text is still the one of the file before.
+    this.awaited ||= last?.path !== path;
+    if (!this.awaited || last?.text === text) return;
+    this.awaited = false;
+    if (this.revealed) revealLines(this.active(), this.revealed.line);
+  }
+
   /** The buffer changed (a preview tab, a reload): the new side takes the difference. */
   private follow(text: string): void {
     const view = this.sideView("new");
@@ -769,6 +748,7 @@ export class DiffEditor {
     this.pushComments();
     this.pushFindings();
     this.restoreDraft();
+    if (this.revealed) revealLines(this.active(), this.revealed.line);
     const generation = this.generation;
     void loadLanguage(path).then((support) => {
       if (!support || generation !== this.generation) return;

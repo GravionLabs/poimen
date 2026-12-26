@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "source": "write-review-guide",
+  "summary": "A reference with line 0.",
+  "steps": [
+    {
+      "title": "Line zero",
+      "text": "The first line is 1.",
+      "refs": [
+        {
+          "file": "src/a.ts",
+          "line": 0
+        }
+      ]
+    }
+  ]
+}

@@ -23,10 +23,10 @@ use crate::{
     changes_content, changes_files, changes_git, commit_message, deep_link, deliver_command,
     deliver_start, devices, editor, file_ops, file_preview, file_write, files, gh_aw_cloud, hooks,
     layout_file, limits, notify_settings, pane_commands, paste, project, pull_request, quit,
-    remote_files, remote_source, repo_groups, schedules, scripts, server_auto_restart,
-    server_paths, settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create,
-    space_status, stream_commands, task_start, terminal_colors, terminal_resources, updater,
-    worktree_commands,
+    remote_files, remote_source, repo_groups, review_threads, schedules, scripts,
+    server_auto_restart, server_paths, settings_write, setup_checks, skill_stubs, snippets,
+    source_roots, space_create, space_status, stream_commands, system_notifications, task_start,
+    terminal_colors, terminal_resources, updater, worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -104,9 +104,11 @@ commands! {
         changes_files::changes_findings,
         commit_message::changes_generate_cancel,
         commit_message::changes_generate_message,
+        changes_files::changes_guide,
         changes::changes_list,
         pull_request::changes_pr_state,
         changes_git::changes_push,
+        review_threads::changes_review_threads,
         changes_git::changes_stage,
         pull_request::changes_update_pull_request_body,
         changes::changes_write_comments,
@@ -138,6 +140,7 @@ commands! {
     // GitHub views, the task picker and item links (github.md).
     github {
         github::azure_pulls,
+        github::azure_repo,
         github::azure_work_items,
         github::branch_pulls,
         gh_aw_cloud::gh_aw_cloud_cancel,
@@ -283,6 +286,7 @@ commands! {
         source_roots::set_source_roots,
         settings_write::set_space_templates,
         settings_write::set_spaces_layout,
+        settings_write::set_system_notification,
         settings::set_terminal_font_family,
         settings::set_terminal_font_size,
         agent_settings::set_terminal_history,
@@ -295,6 +299,7 @@ commands! {
         settings::settings_import_apply,
         settings::settings_import_plan,
         settings::sound_file,
+        system_notifications::system_notify,
     }
     // Spaces, templates, the project file (spaces-and-layouts.md).
     spaces {
@@ -341,6 +346,7 @@ commands! {
         pane_commands::pane_rename,
         terminals::pane_restart,
         terminals::pane_split,
+        pane_commands::pane_verify,
         paste::paste_image,
         remote_files::remote_files_send,
         terminal_colors::set_terminal_colors,

@@ -407,7 +407,10 @@ fn worktree_cleanup_removes_merged_clean_worktrees_and_leaves_the_rest() {
     assert!(!Path::new(&w7.path).exists());
     assert!(!Path::new(&w9.path).exists());
     let note = report.removed[1].note.clone().unwrap_or_default();
-    assert!(note.contains("1 commit(s) on no remote branch"), "{note}");
+    assert!(
+        note.contains("the head of pull request #109 could not be fetched"),
+        "{note}"
+    );
     // The unpushed branch is kept, the pushed one deleted.
     let branches = git(Path::new(&repo.path), &["branch", "--list"]);
     assert!(branches.contains(&w9.branch), "{branches}");

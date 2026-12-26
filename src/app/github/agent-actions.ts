@@ -9,6 +9,7 @@ import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { StartGate } from "../core/start-gate";
 import { AgentRuns } from "./agent-runs";
+import { AZURE_LOG_REASON, azureForkRefusal, azureSuffix } from "./azure-targets";
 import { GithubIssues, type Issue } from "./issues";
 import { DEFAULT_LEADING_LABELS, leadingLabel, type LeadingLabel } from "./leading-labels";
 import { GithubPulls, type PullRow } from "./pulls";
@@ -74,6 +75,8 @@ export interface ActionTarget {
   crossRepo: boolean;
   state: string;
   review: string | null;
+  /** A pull request or work item on Azure DevOps, which `gh` does not reach. */
+  azure?: boolean;
   /**
    * Set for the milestone target of the deliver dialog (its title): there is no issue then, so
    * `number` is 0 and no row carries the run.
@@ -348,14 +351,17 @@ export class AgentActions {
       .map((o) => ({ action: o.action, title: `GitHub: ${o.action.label} ${numbers(targets)}` }));
   });
 
-  /** The repositories the lists have read, once each; the GitHub view calls this when they change. */
-  ensureLoaded(): void {
+  /**
+   * The repositories the lists have read, once each; the GitHub view calls this when they change,
+   * the Azure DevOps roots in `more` (pulls) and `tasks` (work items).
+   */
+  ensureLoaded(more: readonly string[] = [], tasks: readonly string[] = []): void {
     const roots = [
       ...(this.pulls.result()?.repos ?? []).map((r) => r.root),
       ...(this.issues.result() ?? []).map((r) => r.root),
     ];
-    for (const root of roots) void this.load(root);
-    void this.issueTasks.load(roots);
+    for (const root of [...roots, ...more, ...tasks]) void this.load(root);
+    void this.issueTasks.load([...roots, ...tasks]);
   }
 
   /** Reads the actions of the repository at `root` (defaults, user and trusted project file). */
@@ -384,8 +390,8 @@ export class AgentActions {
     return (this.byRoot().get(first.root) ?? [])
       .filter((a) => targets.every((t) => matches(a, t)))
       .map((action) => {
-        const reason =
-          pushesToHead(action) && targets.some((t) => t.crossRepo) ? FORK_REASON : null;
+        const fork = pushesToHead(action) && targets.some((t) => t.crossRepo) ? FORK_REASON : null;
+        const reason = first.azure && usesLog(action) ? AZURE_LOG_REASON : fork;
         return { action, enabled: reason === null, reason };
       });
   }
@@ -472,13 +478,19 @@ export class AgentActions {
     if (!first) return null;
     const extras = hasReviewExtras(action) && choice !== undefined;
     const diffOnly = extras && choice?.where === "diff";
-    const suffix = extras ? reviewSuffix(diffOnly, choice?.post === true) : "";
+    const review = extras ? reviewSuffix(diffOnly, choice?.post === true) : "";
+    const suffix = first.azure ? azureSuffix(diffOnly, first.kind) : review;
     const where: RunWhere = diffOnly
       ? "diff"
       : action.run === "worktree" ||
           ((action.run === "ask" || extras) && choice?.where === "worktree")
         ? "worktree"
         : "root";
+    const refused = azureForkRefusal(first, where);
+    if (refused) {
+      this.spaces.notify(`${action.label}: ${refused}`, "error");
+      return null;
+    }
     const planFor = async (items: readonly ActionTarget[], log?: string): Promise<Launch[]> =>
       this.bridge.invoke<Launch[]>("agent_action_plan", {
         root: first.root,
