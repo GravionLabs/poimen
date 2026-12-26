@@ -101,6 +101,8 @@ fn a_device_is_refused_input_attach_starts_and_unknown_methods() {
         ),
         ("file.write", json!({ "path": "/tmp/x", "content": "" })),
         ("server.shutdown", json!({})),
+        ("pr_watch.set", json!({ "space_id": space.id, "number": 1 })),
+        ("pr_watch.list", json!({})),
         ("device.revoke", json!({ "device_id": "phone-1" })),
         ("no.such_method", json!({})),
     ];
@@ -390,6 +392,8 @@ fn the_list_holds_only_reads_and_no_terminal_output() {
         "agent.confirm_answer",
         "file.write",
         "device.revoke",
+        "pr_watch.set",
+        "pr_watch.list",
         "",
     ] {
         assert!(!allows(method), "{method}");

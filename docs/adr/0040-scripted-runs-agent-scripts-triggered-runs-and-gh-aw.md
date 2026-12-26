@@ -2,6 +2,7 @@
 
 - Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
+- Amended: 2026-12-26 (#2581: the pull request watch)
 - Issues: #2144, #2217
 - Supersedes: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md)
 - Supersedes: [ADR 0017](0017-script-environment-for-runs.md)
@@ -368,6 +369,22 @@ A bot is a git repository of its own, the **bot home**: `SOUL.md` (identity, wri
 - poimen only reads from GitHub for a bot, and the run cannot write there.
 - Injected text can end up in `MEMORY.md` or `SOUL.md` and so in every later run.
   The user reviews the bot home with git; a run cannot commit.
+
+### Pull request watch
+
+A space can have a watch on a pull request of the repository behind its `origin`.
+Two decisions bind it:
+
+- The owner decided on 2026-12-25 that the watch is built before the feature freeze of 1.0 ([ADR 0043](0043-stable-interfaces-with-1-0.md), amended for it).
+- The watch runs in `poimen-server`, where the bot triggers already ask GitHub, so it works while the app is closed.
+
+Its rules:
+
+- It is polled with `gh` every 5 minutes.
+- It is off by default: only the user's request switches it on for a space.
+- It never watches a fork: a pull request whose head is in another repository ends the watch before anything else of it is used.
+- It prompts with a fixed text.
+  The server sends no prompt yet.
 
 ### GitHub Agentic Workflows (gh-aw)
 

@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::scheduler::{Alerts, Persisted, ScriptRegistration, StoredSchedule};
+use crate::scheduler::{Alerts, Persisted, ScriptRegistration, StoredPrWatch, StoredSchedule};
 use crate::tabs::Layout;
 
 fn current_version() -> u64 {
@@ -41,6 +41,9 @@ struct File {
     /// The registered schedules of agent scripts (#1096); absent without one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     script_schedules: Vec<ScriptRegistration>,
+    /// The watches of spaces on their pull requests (#2581); absent without one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pr_watches: Vec<StoredPrWatch>,
     /// The active scoped write grants (ADR 0018, #1453); absent without one. Kept as raw values
     /// so a grant that does not parse costs only the grants, never the spaces and terminals.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -69,6 +72,8 @@ struct RawFile {
     schedule_alerts: Option<Value>,
     #[serde(default)]
     script_schedules: Vec<Value>,
+    #[serde(default)]
+    pr_watches: Vec<Value>,
     #[serde(default)]
     grants: Vec<Value>,
 }
@@ -154,6 +159,7 @@ impl Parsed {
                 .schedule_alerts
                 .map_or_else(Alerts::default, |raw| alerts(raw, &mut dropped)),
             script_schedules: entries("script schedule", raw.script_schedules, &mut dropped),
+            pr_watches: entries("pull request watch", raw.pr_watches, &mut dropped),
             grants: raw.grants,
         };
         let mut parsed = Self {
@@ -622,6 +628,7 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
             list: file.schedules,
             alerts: file.schedule_alerts,
             scripts: file.script_schedules,
+            pr_watches: file.pr_watches,
         },
         grants,
         damaged: damaged || !dropped.is_empty(),
@@ -652,6 +659,7 @@ pub(crate) fn save(
         schedules: schedules.list,
         schedule_alerts: schedules.alerts,
         script_schedules: schedules.scripts,
+        pr_watches: schedules.pr_watches,
         grants: grants
             .iter()
             .map(serde_json::to_value)

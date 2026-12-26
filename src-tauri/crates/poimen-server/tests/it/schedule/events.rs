@@ -13,6 +13,9 @@ const AT: &str = "2026-01-10T09:00:00Z";
 impl FakeGh {
     /// The paths of the event polls of `o/r`; `boss` can write to it, everyone else only read.
     pub(super) fn other(&self, path: &str) -> Option<Value> {
+        if let Some(pull) = self.pulls.lock().unwrap().get(path) {
+            return Some(pull.clone());
+        }
         if path.starts_with("repos/o/r/issues?state=all&sort=created&direction=desc&") {
             return Some(json!(*self.issues.lock().unwrap()));
         }

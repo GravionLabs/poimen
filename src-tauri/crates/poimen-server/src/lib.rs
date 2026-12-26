@@ -807,7 +807,7 @@ fn dispatch_method(
         m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
-        m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
+        m if scheduler::handles(m) => scheduler::dispatch(shared, request),
         "file.write" => file_write::file_write(shared, parsed(request)?),
         m if m.starts_with("scripts.") => scripts::dispatch(shared, request),
         "space.list" => {
