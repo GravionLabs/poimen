@@ -21,6 +21,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - **adr**: Name the Features built before the freeze in ADR 0043 (#2607)
 - **site**: The comparison page adds missing tools and the columns sandbox, sign-in, telemetry and usage limits (#2606)
+- Update CHANGELOG.md for v0.88.0 [skip ci]
 
 
 ### Features
