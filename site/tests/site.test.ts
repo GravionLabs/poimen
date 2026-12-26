@@ -163,6 +163,17 @@ describe("the built site", () => {
     }
   });
 
+  it("names the social preview as the picture of a shared link, on the home page and a guide page", () => {
+    const image = "https://gravionlabs.github.io/poimen/social-preview.png";
+    for (const file of ["index.html", "guide/spaces.html"]) {
+      expect(read(file), file).toContain(`<meta property="og:image" content="${image}"`);
+      expect(read(file), file).toContain(`<meta name="twitter:image" content="${image}"`);
+      expect(read(file), file).toContain('<meta name="twitter:card" content="summary_large_image"');
+    }
+    expect(existsSync(join(site, "public/social-preview.png"))).toBe(true);
+    expect(existsSync(join(out, "social-preview.png"))).toBe(true);
+  });
+
   it("links to pages without `.html`, under the base, with sidebar, nav and edit link", () => {
     const page = read("guide/spaces.html");
     expect(page).toContain(`href="${base}guide/terminals"`);
