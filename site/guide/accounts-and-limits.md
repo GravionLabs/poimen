@@ -55,6 +55,7 @@ Near a limit, poimen does not start new agents on its own and asks before you do
 | You, in the app (**Start agent...**, **New pane**, a task, an agent action, **Resume session...**) | **Start near the usage limit?** names the account, window, use and reset time, for example `Claude 5h at 86 %, resets 09:50`. **Start anyway** starts it, **Cancel** starts nothing |
 | An agent, through [`start_agent`](/guide/mcp) or `prompt_agent` | Refused with the reason |
 | A scheduled run | Skipped with the reason |
+| A watched pull request | The prompt waits until the account is below the threshold |
 
 The thresholds are `limits.startGate`: `fiveHour` (default 80) for the 5-hour window and `sevenDay` (default 85) for the 7-day windows, Copilot's premium requests and the opencode budgets (the 5-hour and 7-day windows of Codex count like Claude's):
 

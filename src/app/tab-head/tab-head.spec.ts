@@ -5,6 +5,7 @@ import { type ComponentFixture, TestBed, getTestBed } from "@angular/core/testin
 import { HxTooltip } from "@gravionlabs/helix-ui";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it } from "vitest";
+import { PullWatch } from "../core/pull-watch";
 import type { Terminal } from "../core/snapshot";
 import { inlineTabHead } from "./tab-head.mock";
 import { TabHead } from "./tab-head";
@@ -129,5 +130,42 @@ describe("tab header state (#1505)", () => {
     const silent = rule(/app-tab-head \.spinner\.silent svg \{([^}]*)\}/);
     expect(silent).toContain("stroke-dasharray");
     expect(silent).toContain("animation: none");
+  });
+});
+
+describe("tab header watched pull request (#2583)", () => {
+  function tab(terminalId: string): HTMLElement {
+    TestBed.resetTestingModule();
+    const watch = {
+      number: 12,
+      terminal_id: "p1",
+      error: "gh is not installed",
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: PullWatch,
+          useValue: {
+            ofTerminal: (id: string) => (id === "p1" ? watch : undefined),
+          },
+        },
+      ],
+    });
+    inlineTabHead();
+    const fixture = TestBed.createComponent(TabHead);
+    fixture.componentInstance.pane = { terminal_id: terminalId } as Terminal;
+    fixture.componentInstance.icon = "terminal";
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it("marks the tab of the terminal the server names, with the reason", () => {
+    expect(
+      tab("p1").querySelector("app-pull-watch-mark app-icon")!.getAttribute("aria-label"),
+    ).toBe("Watching pull request #12: The watch does nothing now: gh is not installed.");
+  });
+
+  it("marks no other tab", () => {
+    expect(tab("p2").querySelector("app-pull-watch-mark app-icon")).toBeNull();
   });
 });

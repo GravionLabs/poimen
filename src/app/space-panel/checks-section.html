@@ -17,6 +17,21 @@
       pr.title
     }}</span>
   </div>
+  @if (showSwitch()) {
+    <label class="watch">
+      <input
+        hx-switch
+        type="checkbox"
+        [checked]="watching()"
+        [disabled]="pr.isCrossRepository === true"
+        (click)="toggleWatch($event)"
+      />
+      Watch pull request
+    </label>
+    @if (watchLine(); as line) {
+      <p class="note">{{ line }}</p>
+    }
+  }
   @let read = current();
   @if (!read) {
     <app-loading-rows [active]="true" label="Loading checks" testId="panel-checks-loading" />

@@ -4,6 +4,8 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BranchPull, Space } from "../core/snapshot";
+import { PullWatch, type PullWatchInfo } from "../core/pull-watch";
+import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import type { DetailCheck } from "../github/pulls";
@@ -62,6 +64,7 @@ async function render(over: Partial<BranchPull> = {}) {
     providers: [
       { provide: ActiveSpace, useValue: { space } },
       { provide: SpacesStore, useValue: { pulls } },
+      { provide: SpaceActions, useValue: { fail } },
     ],
   });
   TestBed.overrideComponent(ChecksSection, { set: { styleUrl: undefined, styles: [] } });
@@ -81,12 +84,29 @@ async function render(over: Partial<BranchPull> = {}) {
       li.querySelector(".name")!.textContent!.trim(),
       li.querySelector(".result")!.textContent!.trim(),
     ]);
-  return { el, settle, pulls, rows };
+  const pullWatch = TestBed.inject(PullWatch);
+  const toggle = () => el.querySelector<HTMLInputElement>("label.watch input");
+  const line = () => el.querySelector("label.watch + .note")?.textContent?.trim() ?? null;
+  return { el, settle, pulls, rows, pullWatch, toggle, line };
 }
+
+const fail = vi.fn();
+
+const watched = (over: Partial<PullWatchInfo> = {}): PullWatchInfo => ({
+  space_id: "a",
+  host: "github.com",
+  repo: "o/r",
+  number: 12,
+  since_ms: 1,
+  terminal_id: "t1",
+  prompts: 0,
+  ...over,
+});
 
 beforeEach(() => {
   tauri.reset();
   opened.mockClear();
+  fail.mockClear();
   tauri.answer("github_pull_detail", () => ({ checks: CHECKS }));
 });
 
@@ -162,5 +182,79 @@ describe("space panel: checks", () => {
     el.querySelector<HTMLButtonElement>(".retry")!.click();
     await settle();
     expect(rows()).toHaveLength(5);
+  });
+
+  /** A view whose server lists `watches`. */
+  async function renderWatched(watches: PullWatchInfo[], over: Partial<BranchPull> = {}) {
+    tauri.answer("pr_watch_list", () => ({ watches }));
+    const view = await render(over);
+    await view.pullWatch.read();
+    await view.settle();
+    return view;
+  }
+
+  it("shows the switch Watch pull request, off by default, and switches it on and off", async () => {
+    tauri.answer("pr_watch_set", (args) => ({
+      watches: args?.["number"] ? [watched()] : [],
+    }));
+    const { el, settle, toggle, line } = await renderWatched([]);
+    expect(el.querySelector("label.watch")?.textContent?.trim()).toBe("Watch pull request");
+    expect(toggle()!.checked).toBe(false);
+    expect(line()).toBeNull();
+    expect(tauri.calls("pr_watch_set")).toEqual([]);
+    toggle()!.click();
+    await settle();
+    expect(tauri.calls("pr_watch_set")).toEqual([{ spaceId: "a", number: 12 }]);
+    expect(toggle()!.checked).toBe(true);
+    toggle()!.click();
+    await settle();
+    expect(tauri.calls("pr_watch_set")[1]).toEqual({ spaceId: "a" });
+    expect(toggle()!.checked).toBe(false);
+  });
+
+  it.each([
+    ["the watch of another number", watched({ number: 11 })],
+    ["an ended watch", watched({ ended: "merged" })],
+  ])("is off for %s", async (_name, watch) => {
+    const { toggle } = await renderWatched([watch]);
+    expect(toggle()!.checked).toBe(false);
+  });
+
+  it("shows no switch for a closed pull request without a watch, but one with a watch", async () => {
+    expect((await renderWatched([], { state: "closed" })).toggle()).toBeNull();
+    const { toggle, line } = await renderWatched([watched({ ended: "closed" })], {
+      state: "closed",
+    });
+    expect(toggle()!.checked).toBe(false);
+    expect(line()).toBe("The watch ended: the pull request was closed.");
+  });
+
+  it.each<[Partial<PullWatchInfo>, string]>([
+    [{ ended: "merged" }, "The watch ended: the pull request was merged."],
+    [{ error: "gh is not installed" }, "The watch does nothing now: gh is not installed."],
+    [{ terminal_id: undefined }, "This space has no agent to prompt."],
+    [{ waiting: "the agent is working" }, "A prompt waits: the agent is working."],
+  ])("says why the watch does nothing: %j", async (over, reason) => {
+    const { line } = await renderWatched([watched(over)]);
+    expect(line()).toBe(reason);
+  });
+
+  it("disables the switch for a pull request from a fork and says why", async () => {
+    const { toggle, line } = await renderWatched([], {
+      isCrossRepository: true,
+    });
+    expect(toggle()!.disabled).toBe(true);
+    expect(line()).toBe("A pull request from a fork is not watched.");
+  });
+
+  it("toasts a failed change and shows the state of the server again", async () => {
+    tauri.answer("pr_watch_set", () => {
+      throw "server.json could not be written";
+    });
+    const { settle, toggle } = await renderWatched([]);
+    toggle()!.click();
+    await settle();
+    expect(fail).toHaveBeenCalledWith("Watch pull request: server.json could not be written");
+    expect(toggle()!.checked).toBe(false);
   });
 });

@@ -52,6 +52,7 @@ mod pane_commands;
 mod paste;
 mod poimen_backend;
 mod poimen_server;
+mod pr_watch;
 mod project;
 mod project_edit;
 mod pull_request;

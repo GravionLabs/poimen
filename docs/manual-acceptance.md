@@ -270,6 +270,14 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   and reports again, and the second verify passes.
 - **Source:** #2601.
 
+### M-18 Watch pull request
+
+- **Steps:** in a space with an idle Claude Code agent and an open pull request whose checks failed, open the Checks view
+  of the space panel and switch **Watch pull request** on.
+- **Expected:** within 6 minutes the mark on the space card and on the tab, one prompt that starts with
+  `Pull request watch:` and names the repository and the number, and no second prompt for the same commit.
+- **Source:** #2583.
+
 ## Windows: `-setup.exe`
 
 The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats the core flows.
@@ -536,7 +544,7 @@ section.
 ### L-D-3 Server survives closing the app
 
 - **Steps:** open a terminal in a space and type a marker line. Quit poimen. Run `pgrep -fl
-  poimen-server`. Start poimen again.
+poimen-server`. Start poimen again.
 - **Expected:** the same server PID runs. The terminal is intact.
 - **Source:** #153.
 

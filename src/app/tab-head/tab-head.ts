@@ -7,15 +7,17 @@ import { stateText } from "../core/state-text";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { ModelBars } from "../ui/model-bars/model-bars";
 import { PauseIcon } from "../ui/pause/pause-icon";
+import { PullWatchMark } from "../ui/pull-watch/pull-watch-mark";
 
 /**
  * The marks before the label of a terminal tab: the state, the kind, the machine mark of a remote
- * pane and the read-only lock. Ports are not shown here (#1801): the tab tooltip lists them. A
- * working agent spins as on the space card (#1505); every other state is a dot.
+ * pane, the watch of a pull request and the read-only lock. Ports are not shown here (#1801): the
+ * tab tooltip lists them. A working agent spins as on the space card (#1505); every other state is
+ * a dot.
  */
 @Component({
   selector: "app-tab-head",
-  imports: [Icon, HxTooltip, ModelBars, PauseIcon],
+  imports: [Icon, HxTooltip, ModelBars, PauseIcon, PullWatchMark],
   templateUrl: "./tab-head.html",
   // The marks stay flex items of the tab.
   styles: `
