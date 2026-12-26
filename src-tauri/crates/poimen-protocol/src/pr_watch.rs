@@ -48,9 +48,18 @@ pub struct PrWatchInfo {
     pub head: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<PrWatchEnd>,
-    /// Why the last poll failed.
+    /// Why the last poll, or the last delivery of a prompt, failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The terminal of the agent of the space, which gets the prompts; absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<String>,
+    /// How many prompts the watch has sent.
+    #[serde(default)]
+    pub prompts: u32,
+    /// Why a prompt that is due is not typed; absent when none is due.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<String>,
 }
 
 #[cfg(test)]
@@ -75,16 +84,22 @@ mod tests {
     #[test]
     fn a_watch_omits_what_is_not_set() {
         let bare = json!({"space_id": "s1", "host": "github.com", "repo": "o/r",
-                          "number": 7, "since_ms": 5});
+                          "number": 7, "since_ms": 5, "prompts": 0});
         let mut info: PrWatchInfo = serde_json::from_value(bare.clone()).unwrap();
         assert_eq!(serde_json::to_value(&info).unwrap(), bare);
         info.head = Some("abc".into());
         info.ended = Some(PrWatchEnd::NotFound);
         info.error = Some("why".into());
+        info.terminal_id = Some("t1".into());
+        info.prompts = 2;
+        info.waiting = Some("the agent is working".into());
         let full = serde_json::to_value(&info).unwrap();
         assert_eq!(full["head"], "abc");
         assert_eq!(full["ended"], "not_found");
         assert_eq!(full["error"], "why");
+        assert_eq!(full["terminal_id"], "t1");
+        assert_eq!(full["prompts"], 2);
+        assert_eq!(full["waiting"], "the agent is working");
         assert_eq!(serde_json::from_value::<PrWatchInfo>(full).unwrap(), info);
     }
 

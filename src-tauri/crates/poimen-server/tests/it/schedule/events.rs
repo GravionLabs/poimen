@@ -16,6 +16,15 @@ impl FakeGh {
         if let Some(pull) = self.pulls.lock().unwrap().get(path) {
             return Some(pull.clone());
         }
+        // A commit of `pr_watch.rs` without checks of its own.
+        if path.starts_with("repos/o/r/commits/") {
+            if path.ends_with("/check-runs?per_page=100") {
+                return Some(json!({"total_count": 0, "check_runs": []}));
+            }
+            if path.ends_with("/status?per_page=100") {
+                return Some(json!({"state": "pending", "statuses": []}));
+            }
+        }
         if path.starts_with("repos/o/r/issues?state=all&sort=created&direction=desc&") {
             return Some(json!(*self.issues.lock().unwrap()));
         }

@@ -6,7 +6,8 @@
 //! fake `agent-scripts` runner, #1597); the handoff of a machine's script to an app is in
 //! `schedule/remote.rs` (#1359); the GitHub triggers of bots are in `schedule/github.rs` (#1843),
 //! the event triggers of gh-aw workflows in `schedule/events.rs` (#2193), the watches of spaces on
-//! their pull requests in `schedule/pr_watch.rs` (#2581).
+//! their pull requests in `schedule/pr_watch.rs` (#2581), the prompts they type in
+//! `schedule/pr_watch_prompt.rs`.
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
@@ -18,6 +19,8 @@ mod github;
 mod limit_gate;
 #[path = "schedule/pr_watch.rs"]
 mod pr_watch;
+#[path = "schedule/pr_watch_prompt.rs"]
+mod pr_watch_prompt;
 #[path = "schedule/remote.rs"]
 mod remote;
 #[path = "schedule/safe_outputs.rs"]

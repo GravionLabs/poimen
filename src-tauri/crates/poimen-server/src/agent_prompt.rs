@@ -13,29 +13,38 @@ use super::*;
 pub(super) fn agent_prompt(shared: &Shared, p: AgentPrompt) -> ApiResult {
     check_text(&p.text).map_err(|why| (ErrorCode::InvalidParams, why.to_string()))?;
     let data = format!("{}\r", p.text);
-    // The write may block on a full PTY; do it outside the global lock.
-    let writer = {
-        let mut inner = lock(&shared.inner);
-        let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-        if let Some(refused) = refusal(entry).or_else(|| draft(entry)) {
-            return Ok(json!(AgentPromptResult {
-                sent: false,
-                refused: Some(refused),
-            }));
-        }
-        let writer = input::running_host(entry, &p.terminal_id)?.writer();
-        entry.last_input_ms = Some(now_millis());
-        entry.last_typed_ms = entry.last_input_ms;
-        reset_error_on_input(shared, &mut inner, &p.terminal_id, &data);
-        writer
-    };
-    writer
-        .write(data.as_bytes())
-        .map_err(|e| (ErrorCode::Internal, e))?;
+    let mut inner = lock(&shared.inner);
+    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+    if let Some(refused) = refusal(entry).or_else(|| draft(entry)) {
+        return Ok(json!(AgentPromptResult {
+            sent: false,
+            refused: Some(refused),
+        }));
+    }
+    type_prompt(shared, inner, &p.terminal_id, &data)?;
     Ok(json!(AgentPromptResult {
         sent: true,
         refused: None,
     }))
+}
+
+/// Writes `data` (a prompt and CR) to the terminal and counts it as input. The caller has checked
+/// the readiness under `inner`, which is released before the write: it may block on a full PTY.
+pub(crate) fn type_prompt(
+    shared: &Shared,
+    mut inner: MutexGuard<'_, Inner>,
+    terminal_id: &str,
+    data: &str,
+) -> Result<(), (ErrorCode, String)> {
+    let entry = terminal_mut(&mut inner, terminal_id)?;
+    let writer = input::running_host(entry, terminal_id)?.writer();
+    entry.last_input_ms = Some(now_millis());
+    entry.last_typed_ms = entry.last_input_ms;
+    reset_error_on_input(shared, &mut inner, terminal_id, data);
+    drop(inner);
+    writer
+        .write(data.as_bytes())
+        .map_err(|e| (ErrorCode::Internal, e))
 }
 
 /// Why the terminal's agent takes no prompt now. A hibernated agent has exited (or is exiting):
