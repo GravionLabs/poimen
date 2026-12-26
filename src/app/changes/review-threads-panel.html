@@ -16,6 +16,25 @@
           </div>
         }
       </div>
+      <button
+        type="button"
+        hx-button
+        size="small"
+        [disabled]="states.has(thread.id)"
+        (click)="sendThread.emit(thread)"
+      >
+        @switch (states.get(thread.id)) {
+          @case ("pending") {
+            Added to comments
+          }
+          @case ("sent") {
+            Sent to agent
+          }
+          @default {
+            Send to agent
+          }
+        }
+      </button>
       @if (url(thread); as target) {
         <button
           type="button"

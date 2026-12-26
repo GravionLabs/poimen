@@ -1,13 +1,20 @@
-import { ChangeDetectionStrategy, Component, Input, inject } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  inject,
+} from "@angular/core";
 import { HxButton } from "@gravionlabs/helix-ui";
 import { TauriBridge } from "../core/tauri";
 import { ageText } from "../github/pull-badges";
 import { isGithubUrl } from "../github/pulls";
-import { threadLocation, type ReviewThread } from "./review-threads";
+import { threadLocation, type ReviewThread, type ThreadState } from "./review-threads";
 
 /**
- * "Review threads": the unresolved threads of the branch's pull request. Read-only. The text is
- * another person's: it is interpolated as plain text, so it loads no image and follows no link.
+ * "Review threads": the unresolved threads of the branch's pull request. Writes nothing to GitHub.
+ * The text is another person's: it is interpolated as plain text, so it loads no image and follows no link.
  */
 @Component({
   selector: "app-review-threads-panel",
@@ -65,6 +72,9 @@ export class ReviewThreadsPanel {
   @Input({ required: true }) items: readonly ReviewThread[] = [];
   @Input({ required: true }) number: number | null = null;
   @Input() more = false;
+  /** The state of each thread that has a comment, by thread id. */
+  @Input() states: ReadonlyMap<string, ThreadState> = new Map();
+  @Output() readonly sendThread = new EventEmitter<ReviewThread>();
 
   protected readonly location = threadLocation;
 

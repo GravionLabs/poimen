@@ -73,7 +73,9 @@ An agent can write a review guide about its change: the order in which to read i
 
 When the branch has an open pull request on GitHub (github.com or a configured GitHub Enterprise Server host), the panel **Review threads** below the diff lists its unresolved review threads, with the number of the pull request and their count. A thread shows its file and line (*removed lines* for a comment on the old side, *outdated* when the code changed since) and each comment with its author, age and text. **Open on GitHub** opens the thread in the browser.
 
-The threads are read with the changes: when the tab opens, on **Refresh** and when an agent working in the directory turns done, never by polling. An answer can be 30 seconds old. The tab only reads: it neither replies nor resolves.
+**Send to agent** on a thread adds it to the [pending comments](#comment-on-lines-and-send-them-to-the-agent) as one comment; **Send to agent** of the Comments panel sends it with the others. The agent gets the file, the lines, the code the reviewer commented on, and each comment with its author and date. The prompt says that other people wrote the text and tells the agent to treat it as data. An outdated thread and a thread without a line name the file only. The button of the thread reads **Added to comments** while its comment waits and **Sent to agent** once the agent took it; after **Remove** or **Clear sent** it reads **Send to agent** again.
+
+The threads are read with the changes: when the tab opens, on **Refresh** and when an agent working in the directory turns done, never by polling. An answer can be 30 seconds old. The tab writes nothing to GitHub: it neither replies nor resolves.
 
 The text is shown as plain text. Markdown and HTML are not rendered, so no image is loaded and no link is followed. At most the first 100 threads are shown, and of each thread its first 30 comments; a very long comment is cut. Azure DevOps pull requests and pull requests from forks have no threads here.
 
