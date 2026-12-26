@@ -76,9 +76,7 @@ fn target(inner: &mut Inner, space_id: &str, now: u64) -> Option<Target> {
         return None;
     }
     let watch = inner.schedules.pr_watches.get_mut(space_id)?;
-    if watch.due().is_none() {
-        return None;
-    }
+    watch.due()?;
     let found = agent_of(inner.terminals.iter().map(|t| &t.info), space_id);
     let entry = found.and_then(|found| inner.terminals.iter().find(|t| t.info.id == found.id));
     let blocked = match entry {
