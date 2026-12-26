@@ -69,8 +69,8 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 pnpm ratchets
 ```
 
-Before a push: `pnpm check:changed [base]` runs only what the changed paths need (`scripts/changed-paths.json`, as in CI).
-The full run above stays before the pull request.
+The gate of a session is `pnpm check:changed` (`pnpm check:changed [base]` for another base than `origin/release/next`): it runs only what the changed paths need (`scripts/changed-paths.json`, as in CI).
+The full suites run in CI, not in a session.
 
 `pnpm ratchets` (`scripts/ratchets/`) runs checks with a baseline that may only shrink: files over 800 lines, real-time waits and unnumbered skips in tests, paths named in the notes that do not exist, and the size of this file.
 When one fails, fix the cause (split the file, wait on a condition, correct the path, move text to `docs/agents/`); never add to a baseline by hand.
