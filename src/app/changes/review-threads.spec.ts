@@ -13,6 +13,7 @@ import type { ChangeList } from "./changes";
 import { ChangesView } from "./changes-view";
 import {
   ReviewThreads,
+  mapThreads,
   threadComment,
   threadLocation,
   type ReviewThread,
@@ -69,6 +70,9 @@ function thread(id: string, body: string, over: Partial<ReviewThread> = {}): Rev
 const answer = (threads: ReviewThread[], more = false): ThreadsResult => ({
   state: "ok",
   number: 7,
+  prHead: "aaaaaaa1111",
+  head: "aaaaaaa1111",
+  stale: false,
   more,
   threads,
 });
@@ -167,15 +171,22 @@ describe("review threads in the Changes tab", () => {
 
   it("shows number, count, location, author, age and text", async () => {
     const ghost = thread("T2", "Gone.", {
-      comments: [{ author: null, body: "Gone.", createdAt: "2026-12-25T11:00:00Z", url: URL }],
+      comments: [
+        {
+          author: null,
+          body: "Gone.",
+          createdAt: "2026-12-25T11:00:00Z",
+          url: URL,
+        },
+      ],
     });
     tauri.answer("changes_review_threads", () => answer([thread("T1", "Sort first."), ghost]));
     const f = open();
     await until(f, () => expect(panel(f)).not.toBeNull());
-    expect(panelText(f)).toContain("Review threads #7 2");
+    expect(panelText(f)).toContain("Other review threads #7 2");
     expect(panelText(f)).toContain("lib/list.ts:12 @octocat 3d Sort first.");
     expect(panelText(f)).toContain("@ghost 1h Gone.");
-    expect(panel(f)!.querySelector('ul[aria-label="Review threads"]')).not.toBeNull();
+    expect(panel(f)!.querySelector('ul[aria-label="Other review threads"]')).not.toBeNull();
     expect(panelText(f)).not.toContain("Only the first 100");
   });
 
@@ -285,7 +296,11 @@ describe("review threads in the Changes tab", () => {
 });
 
 describe("Send to agent of a review thread", () => {
-  const stored = () => TestBed.inject(UiState).lineComments()["/repo"] ?? { pending: [], sent: [] };
+  const stored = () =>
+    TestBed.inject(UiState).lineComments()["/repo"] ?? {
+      pending: [],
+      sent: [],
+    };
 
   async function withThreads(...threads: ReviewThread[]): Promise<ComponentFixture<ChangesView>> {
     tauri.answer("changes_review_threads", () => answer(threads));
@@ -304,12 +319,25 @@ describe("Send to agent of a review thread", () => {
         ),
       },
     });
-    tauri.answer("agent_prompt", () => ({ kind: "started", status: "working" }));
+    tauri.answer("agent_prompt", () => ({
+      kind: "started",
+      status: "working",
+    }));
     const two = thread("T1", "Sort first.", {
       startLine: 10,
       comments: [
-        { author: "octocat", body: "Sort first.", createdAt: "2026-12-22T12:00:00Z", url: URL },
-        { author: null, body: "Agreed.", createdAt: "2026-12-23T01:00:00Z", url: URL },
+        {
+          author: "octocat",
+          body: "Sort first.",
+          createdAt: "2026-12-22T12:00:00Z",
+          url: URL,
+        },
+        {
+          author: null,
+          body: "Agreed.",
+          createdAt: "2026-12-23T01:00:00Z",
+          url: URL,
+        },
       ],
     });
     const f = await withThreads(two);
@@ -390,5 +418,42 @@ describe("threadLocation", () => {
     ["lib/list.ts", { line: null, startLine: null }],
   ])("says %s", (expected, over) => {
     expect(threadLocation(thread("T1", "x", over))).toBe(expected);
+  });
+});
+
+describe("mapThreads", () => {
+  const lines = new Map<string, number | undefined>([
+    ["lib/list.ts", 20],
+    ["gone.ts", 0],
+    ["unread.ts", undefined],
+  ]);
+  const ids = (threads: ReviewThread[]) => threads.map((t) => t.id);
+
+  it("places a thread on a line of a changed file, also a range and the last line", () => {
+    const m = mapThreads(
+      [
+        thread("T1", "x"),
+        thread("T2", "x", { startLine: 10, line: 20 }),
+        thread("T3", "x", { path: "unread.ts", line: 900 }),
+      ],
+      lines,
+    );
+    expect(ids(m.located.get("lib/list.ts")!)).toEqual(["T1", "T2"]);
+    expect(ids(m.located.get("unread.ts")!)).toEqual(["T3"]);
+    expect(m.other).toEqual([]);
+  });
+
+  it("lists the rest in the order of the input", () => {
+    const rest = [
+      thread("outdated", "x", { outdated: true }),
+      thread("left", "x", { side: "left" }),
+      thread("no line", "x", { line: null }),
+      thread("not listed", "x", { path: "docs/x.md" }),
+      thread("deleted", "x", { path: "gone.ts", line: 1 }),
+      thread("beyond", "x", { line: 21 }),
+    ];
+    const m = mapThreads(rest, lines);
+    expect(m.located.size).toBe(0);
+    expect(ids(m.other)).toEqual(ids(rest));
   });
 });

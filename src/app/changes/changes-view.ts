@@ -65,17 +65,23 @@ import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
 import {
   ReviewThreads,
+  mapThreads,
   threadComment,
   type ReviewThread,
+  type ThreadComment,
   type ThreadState,
 } from "./review-threads";
 import { ReviewThreadsPanel } from "./review-threads-panel";
+import { ageText } from "../github/pull-badges";
 import { LoadingRows } from "../ui/loading/loading-rows";
 
 const SCOPE_LABEL: Record<ChangesScope, string> = {
   base: "Base",
   uncommitted: "Uncommitted",
 };
+
+/** Starts the id of a thread marker; finding ids are positions, so the two never collide. */
+const THREAD_MARK = "thread:";
 
 /**
  * The Changes editor tab of one directory (space or worktree): the changed files on the left and
@@ -397,8 +403,8 @@ export class ChangesView {
     if (token > 0) void this.changes.refresh();
   }
 
-  /** The findings split into markers of the open diff and "Other findings". */
-  protected readonly mapped = computed(() => {
+  /** The line counts of the shown files, as far as they are known. */
+  private readonly counts = computed(() => {
     const path = this.changes.selected();
     const content = this.changes.content();
     // A file shown without a diff (binary, too large) cannot hold markers.
@@ -412,21 +418,50 @@ export class ChangesView {
     const shown = this.changes.files();
     const open = selected ? this.changes.selectedFile() : undefined;
     const files = open && !shown.includes(open) ? [...shown, open] : shown;
-    return mapFindings(this.findings.all(), lineCounts(files, selected));
+    return lineCounts(files, selected);
   });
+  /** The findings split into markers of the open diff and "Other findings". */
+  protected readonly mapped = computed(() => mapFindings(this.findings.all(), this.counts()));
+  /** The review threads split into markers of the open diff and "Other review threads". */
+  protected readonly mappedThreads = computed(() => mapThreads(this.threads.all(), this.counts()));
   protected readonly marks = computed<FindingMark[]>(() => this.marksFor(this.changes.selected()));
-  /** The findings of one file as markers (a function: every section of the combined diff asks). */
+  /**
+   * The findings and then the review threads of one file as markers (a function: every section of
+   * the combined diff asks).
+   */
   protected readonly marksFor = (path: string | null): FindingMark[] => {
     const added = this.findings.added();
-    return (path ? (this.mapped().located.get(path) ?? []) : []).map(({ id, finding }) => ({
-      id,
-      start: finding.line as number,
-      end: Math.max(finding.line as number, finding.endLine ?? (finding.line as number)),
-      severity: finding.severity,
-      title: finding.title,
-      why: finding.why,
-      added: added.has(id),
-    }));
+    if (!path) return [];
+    const findings: FindingMark[] = (this.mapped().located.get(path) ?? []).map(
+      ({ id, finding }) => ({
+        id,
+        start: finding.line as number,
+        end: Math.max(finding.line as number, finding.endLine ?? (finding.line as number)),
+        severity: finding.severity,
+        title: finding.title,
+        why: finding.why,
+        added: added.has(id),
+      }),
+    );
+    const states = this.threadStates();
+    const threads = (this.mappedThreads().located.get(path) ?? []).map((t): FindingMark => {
+      const end = t.line as number;
+      const by = (c: ThreadComment) =>
+        `@${c.author ?? "ghost"} · ${ageText(c.createdAt, Date.now())}`;
+      const [first, ...replies] = t.comments;
+      return {
+        id: `${THREAD_MARK}${t.id}`,
+        // A range that started on the removed side can start below its end.
+        start: Math.min(t.startLine ?? end, end),
+        end,
+        severity: "thread",
+        title: by(first),
+        // The first comment stands under the title; each reply names its own author.
+        why: [first.body, ...replies.map((c) => `${by(c)}\n${c.body}`)].join("\n\n"),
+        added: states.has(t.id),
+      };
+    });
+    return [...findings, ...threads];
   };
 
   /** The file of the diff when its new side is editable: a working tree file that is not deleted. */
@@ -568,7 +603,13 @@ export class ChangesView {
     if (file) void this.externalEditor.open(joinPath(this.path(), file), line ? { line } : {});
   }
 
+  /** "Send to agent" in a box of the diff; a thread keeps its own quote, not the editor's lines. */
   protected sendMark(id: string, quote: string): void {
+    if (id.startsWith(THREAD_MARK)) {
+      const thread = this.threads.all().find((t) => `${THREAD_MARK}${t.id}` === id);
+      if (thread) this.sendThread(thread);
+      return;
+    }
     const entry = this.findings.all()[Number(id)];
     if (!entry) return;
     this.lineComments.add(findingComment(entry, quote));

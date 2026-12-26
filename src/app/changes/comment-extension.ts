@@ -23,12 +23,15 @@ export interface DiffComment {
   text: string;
 }
 
-/** A review finding as the editor shows it: read-only, with a button to send it to the agent. */
+/**
+ * A review finding or a review thread of the pull request as the editor shows it: read-only, with a
+ * button to send it to the agent.
+ */
 export interface FindingMark {
   id: string;
   start: number;
   end: number;
-  severity: "blocking" | "note";
+  severity: "blocking" | "note" | "thread";
   title: string;
   why: string;
   /** Already among the pending comments. */
@@ -61,7 +64,7 @@ export interface CommentHandlers {
   line(line: number, shift: boolean): void;
   save(text: string): void;
   cancel(): void;
-  /** "Send to agent" on a finding. */
+  /** "Send to agent" on a finding or a review thread. */
   finding(id: string): void;
 }
 
@@ -169,7 +172,8 @@ class FindingBox extends WidgetType {
     const head = document.createElement("div");
     head.className = "cm-comment-range";
     const lines = m.start === m.end ? `Line ${m.start}` : `Lines ${m.start}-${m.end}`;
-    head.textContent = `${m.severity} · ${lines}`;
+    const kind = m.severity === "thread" ? "review thread" : m.severity;
+    head.textContent = `${kind} · ${lines}`;
     const title = document.createElement("div");
     title.className = "cm-finding-title";
     title.textContent = m.title;
@@ -405,6 +409,10 @@ export function commentExtension(handlers: CommentHandlers): Extension {
       ".cm-finding-line-note": {
         backgroundColor: "color-mix(in srgb, var(--term-ansi-3) 14%, transparent)",
       },
+      ".cm-finding-line-thread": {
+        backgroundColor: "color-mix(in srgb, var(--term-ansi-5) 14%, transparent)",
+      },
+      ".cm-finding-thread": { borderColor: "var(--term-ansi-5)" },
       ".cm-finding-blocking": { borderColor: "var(--term-ansi-1)" },
       ".cm-finding-note": { borderColor: "var(--term-ansi-3)" },
       ".cm-finding-title": { fontWeight: "600" },

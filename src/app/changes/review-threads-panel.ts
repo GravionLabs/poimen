@@ -13,7 +13,8 @@ import { isGithubUrl } from "../github/pulls";
 import { threadLocation, type ReviewThread, type ThreadState } from "./review-threads";
 
 /**
- * "Review threads": the unresolved threads of the branch's pull request. Writes nothing to GitHub.
+ * "Other review threads": the unresolved threads of the branch's pull request that do not show in
+ * the diff. Writes nothing to GitHub.
  * The text is another person's: it is interpolated as plain text, so it loads no image and follows no link.
  */
 @Component({

@@ -223,7 +223,7 @@ fn the_wire_shape_is_camel_case_with_a_state_tag() {
     *nodes = json!([nodes[3].clone()]);
     assert_eq!(
         serde_json::to_string(&parse(&answer).unwrap()).unwrap(),
-        r#"{"state":"ok","number":7,"more":false,"threads":[{"id":"T4","path":"lib/list.ts","line":7,"startLine":null,"originalLine":7,"side":"left","outdated":false,"quote":"gone();","comments":[{"author":"octocat","body":"Why removed?","createdAt":"2026-12-20T10:05:00Z","url":"https://github.com/o/n/pull/7#discussion_r5"}]}]}"#
+        r#"{"state":"ok","number":7,"prHead":"0123456789abcdef0123456789abcdef01234567","head":"","stale":true,"more":false,"threads":[{"id":"T4","path":"lib/list.ts","line":7,"startLine":null,"originalLine":7,"side":"left","outdated":false,"quote":"gone();","comments":[{"author":"octocat","body":"Why removed?","createdAt":"2026-12-20T10:05:00Z","url":"https://github.com/o/n/pull/7#discussion_r5"}]}]}"#
     );
     assert_eq!(
         serde_json::to_string(&ThreadsResult::None).unwrap(),
@@ -251,6 +251,7 @@ fn the_call_goes_to_the_host_of_the_repository() {
         assert_eq!(calls[0].0, host);
         assert_eq!(calls[0].1[..2], ["api", "graphql"]);
         let query = calls[0].1.join(" ");
+        assert!(query.contains("number state headRefOid "));
         assert!(query.contains("originalStartLine diffSide startDiffSide anchor: comments(first: 1) { nodes { diffHunk } }"));
         assert!(calls[0].1.contains(&"number=7".to_owned()));
     }
@@ -295,4 +296,47 @@ fn a_directory_without_a_github_origin_answers_none_without_a_gh_call() {
         Ok(ThreadsResult::None)
     );
     assert!(g.calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_answer_says_whether_head_is_the_head_of_the_pull_request() {
+    let dir = crate::test_dir::TestDir::new("poimen-threads-");
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["config", "commit.gpgsign", "false"],
+        &["remote", "add", "origin", "https://github.com/o/n.git"],
+        &["commit", "-q", "--allow-empty", "-m", "init"],
+    ] {
+        let out = crate::test_env::command("git", &*dir)
+            .arg("-C")
+            .arg(&*dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}");
+    }
+    let top = dir.to_str().unwrap();
+    let local = crate::git::run_bytes(top, &["rev-parse", "HEAD"]).unwrap();
+    let local = String::from_utf8(local).unwrap().trim().to_owned();
+    let read = |pr_head: &str| {
+        let mut answer = fixture();
+        answer["data"]["repository"]["pullRequest"]["headRefOid"] = json!(pr_head);
+        let g = Gh::answering(0, &answer.to_string(), "");
+        let cache = crate::test_dir::TestDir::new("poimen-threads-cache-");
+        let client = Client::new(&g, cache.to_path_buf());
+        match load(&client, top, 7, None).unwrap() {
+            ThreadsResult::Ok {
+                pr_head,
+                head,
+                stale,
+                ..
+            } => (pr_head, head, stale),
+            ThreadsResult::None => panic!("no threads"),
+        }
+    };
+    assert_eq!(read(&local), (local.clone(), local.clone(), false));
+    let other = "f".repeat(40);
+    assert_eq!(read(&other), (other.clone(), local.clone(), true));
 }
