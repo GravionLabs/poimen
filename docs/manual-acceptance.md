@@ -96,7 +96,11 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
 - **Expected:** the unresolved thread is listed with author, age and text, the resolved one is not,
   and **Open on GitHub** opens it in the browser. With a `github.hosts` host at hand the same holds
   there.
-- **Source:** #2572.
+- **Steps:** with an agent running in the worktree, press **Send to agent** on the thread, then
+  **Send to agent** of the Comments panel.
+- **Expected:** the agent's prompt holds the file, the lines, the code, the author and the line that
+  marks the text as data; the thread reads **Sent to agent**.
+- **Source:** #2572, #2573.
 
 ## macOS: `.dmg`
 

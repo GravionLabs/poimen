@@ -25,6 +25,9 @@ Read before you touch line comments, review findings, review threads, sending to
 - The text of a thread is another person's, so it is shown as plain text and never rendered.
 - A failed read never fails the diff.
 - The path of a thread comes from GitHub: it is shown, never used to read a file.
+- Anyone who can comment on the pull request writes a thread's text, so it reaches a prompt only through the user's click and only inside a fence below the line that marks it as data.
+- The quote is the tail of the diff hunk, not the working tree: local lines may have moved.
+- Only the first comment's hunk is read, because hunks are long and every comment of a thread repeats it.
 
 ## Review guide
 

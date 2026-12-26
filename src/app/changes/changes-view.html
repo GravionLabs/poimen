@@ -530,6 +530,8 @@
     [items]="threads.all()"
     [number]="threads.number()"
     [more]="threads.more()"
+    [states]="threadStates()"
+    (sendThread)="sendThread($event)"
   />
 }
 @if (menuAt(); as at) {

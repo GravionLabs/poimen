@@ -63,7 +63,12 @@ import { ConflictResolve } from "./conflict-resolve";
 import { LineComments } from "./line-comments";
 import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
-import { ReviewThreads } from "./review-threads";
+import {
+  ReviewThreads,
+  threadComment,
+  type ReviewThread,
+  type ThreadState,
+} from "./review-threads";
 import { ReviewThreadsPanel } from "./review-threads-panel";
 import { LoadingRows } from "../ui/loading/loading-rows";
 
@@ -573,6 +578,19 @@ export class ChangesView {
   protected sendOther(item: IndexedFinding): void {
     this.lineComments.add(findingComment(item.finding));
     this.findings.markAdded(item.id);
+  }
+
+  /** Read from the stored comments, so it holds after a restart; pending wins over sent. */
+  protected readonly threadStates = computed(() => {
+    const states = new Map<string, ThreadState>();
+    for (const c of this.lineComments.sent()) if (c.thread) states.set(c.thread, "sent");
+    for (const c of this.lineComments.pending()) if (c.thread) states.set(c.thread, "pending");
+    return states;
+  });
+
+  protected sendThread(thread: ReviewThread): void {
+    // A second click can arrive before the button is disabled.
+    if (!this.threadStates().has(thread.id)) this.lineComments.add(threadComment(thread));
   }
 
   /** Every changed file in one scroll (#1322); persisted like the layout. */

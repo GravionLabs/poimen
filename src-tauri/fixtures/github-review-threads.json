@@ -18,7 +18,16 @@
               "line": 12,
               "startLine": 12,
               "originalLine": 12,
+              "originalStartLine": null,
               "diffSide": "RIGHT",
+              "startDiffSide": null,
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -10,3 +10,3 @@\n let a = 1;\n-let b = 1;\n+let b = 2;"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {
@@ -48,7 +57,16 @@
               "line": 22,
               "startLine": 20,
               "originalLine": 22,
+              "originalStartLine": 20,
               "diffSide": "RIGHT",
+              "startDiffSide": "RIGHT",
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -18,3 +18,5 @@ function sum() {\n {\n+const a = 1;\n+const b = 2;\n+return a + b;"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {
@@ -71,7 +89,16 @@
               "line": null,
               "startLine": null,
               "originalLine": 40,
+              "originalStartLine": null,
               "diffSide": "RIGHT",
+              "startDiffSide": null,
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -12 +12 @@\n+x"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {
@@ -94,7 +121,16 @@
               "line": 7,
               "startLine": null,
               "originalLine": 7,
+              "originalStartLine": null,
               "diffSide": "LEFT",
+              "startDiffSide": null,
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -7,1 +6,0 @@\n-gone();"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {
@@ -117,7 +153,16 @@
               "line": 12,
               "startLine": 12,
               "originalLine": 12,
+              "originalStartLine": null,
               "diffSide": "RIGHT",
+              "startDiffSide": null,
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -12 +12 @@\n+x"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {
@@ -140,7 +185,16 @@
               "line": 12,
               "startLine": 12,
               "originalLine": 12,
+              "originalStartLine": null,
               "diffSide": "RIGHT",
+              "startDiffSide": null,
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -12 +12 @@\n+x"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {
@@ -172,7 +226,16 @@
               "line": 12,
               "startLine": 12,
               "originalLine": 12,
+              "originalStartLine": null,
               "diffSide": "RIGHT",
+              "startDiffSide": null,
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -12 +12 @@\n+x"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {
@@ -195,7 +258,16 @@
               "line": 12,
               "startLine": 12,
               "originalLine": 12,
+              "originalStartLine": null,
               "diffSide": "RIGHT",
+              "startDiffSide": null,
+              "anchor": {
+                "nodes": [
+                  {
+                    "diffHunk": "@@ -12 +12 @@\n+x"
+                  }
+                ]
+              },
               "comments": {
                 "nodes": [
                   {

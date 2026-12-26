@@ -9,6 +9,8 @@ export interface LineComment {
   quote: string;
   /** The selected text when a selection started the comment and it is only part of `quote`. */
   selected?: string;
+  /** The id of the review thread this comment is; its text was written by other people. */
+  thread?: string;
   text: string;
 }
 
@@ -41,6 +43,7 @@ function parseComment(value: unknown): LineComment | null {
     end: c["end"] as number,
     quote: c["quote"],
     ...(typeof c["selected"] === "string" && c["selected"] ? { selected: c["selected"] } : {}),
+    ...(typeof c["thread"] === "string" && c["thread"] ? { thread: c["thread"] } : {}),
     text: c["text"],
   };
 }

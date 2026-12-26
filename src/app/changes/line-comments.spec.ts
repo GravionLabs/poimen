@@ -7,7 +7,7 @@ import type { AgentStatus, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STATE_KEY, UI_STORAGE, UiState, parseLayout, type UiStorage } from "../core/ui-state";
-import { MAX_PROMPT_LENGTH } from "./comment-prompt";
+import { MAX_PROMPT_LENGTH, THREAD_MARK } from "./comment-prompt";
 import { LineComments, agentsOf, type NewComment } from "./line-comments";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -273,6 +273,29 @@ describe("send to agent", () => {
     expect(tauri.calls("agent_prompt")).toEqual([]);
     expect(c.pending()).toHaveLength(1);
     expect(c.error()).toContain("disk full");
+  });
+
+  it("keeps the thread of a stored comment and drops another value of the field", () => {
+    const stored = { id: "c1", path: "a", side: "new", start: 1, end: 1, quote: "", text: "t" };
+    const read = (thread: unknown) =>
+      parseLayout(
+        JSON.stringify({
+          lineComments: { [DIR]: { pending: [{ ...stored, thread }], sent: [] } },
+        }),
+      ).lineComments[DIR].pending;
+    expect(read("T1")).toEqual([{ ...stored, thread: "T1" }]);
+    for (const other of [5, "", null]) expect(read(other)).toStrictEqual([stored]);
+  });
+
+  it("sends the comment of a thread marked as data and keeps its thread when sent", async () => {
+    const c = service();
+    c.add({ ...NEW, thread: "T1" });
+    setPanes(pane("a", DIR, "claude"));
+    tauri.answer("agent_prompt", () => ({ kind: "started", status: "working" }));
+    expect(await c.send()).toBe(true);
+    const [prompt] = tauri.calls("agent_prompt") as { text: string }[];
+    expect(prompt.text).toContain(THREAD_MARK);
+    expect(c.sent().map((x) => x.thread)).toEqual(["T1"]);
   });
 
   it("keeps a comment added while the prompt was on its way", async () => {

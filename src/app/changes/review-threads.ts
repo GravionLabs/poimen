@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { TauriBridge } from "../core/tauri";
+import type { LineComment } from "../core/ui-state";
 import { errorText, ghErrorOf } from "../github/pulls";
 
 /** `ThreadComment` of `src-tauri/src/review_threads.rs`. */
@@ -20,6 +21,8 @@ export interface ReviewThread {
   originalLine: number | null;
   side: "left" | "right";
   outdated: boolean;
+  /** The code the thread was written on; may be empty. */
+  quote: string;
   comments: ThreadComment[];
 }
 
@@ -40,6 +43,29 @@ export function threadLocation(t: ReviewThread): string {
   const range =
     t.startLine !== null && t.startLine !== t.line ? `${t.startLine}-${t.line}` : `${t.line}`;
   return `${t.path}:${range}${t.side === "left" ? " (removed lines)" : ""}`;
+}
+
+/** Whether the comment of a thread waits to be sent or was sent. */
+export type ThreadState = "pending" | "sent";
+
+/** The pending comment of a thread, the counterpart of `findingComment`. */
+export function threadComment(t: ReviewThread): Omit<LineComment, "id"> {
+  // An outdated thread and one without a line name the file only (0 to 0).
+  const end = t.outdated || t.line === null ? 0 : t.line;
+  // A range that started on the other side can start above its end; such a comment would not be
+  // read back from storage.
+  const start = end === 0 ? 0 : Math.min(t.startLine ?? end, end);
+  return {
+    path: t.path,
+    side: t.side === "left" ? "old" : "new",
+    start,
+    end,
+    quote: t.quote,
+    thread: t.id,
+    text: t.comments
+      .map((c) => `@${c.author ?? "ghost"} (${c.createdAt.slice(0, 10)}):\n${c.body}`)
+      .join("\n\n"),
+  };
 }
 
 /** The unresolved review threads of the pull request of one directory. Provided per Changes tab. */
