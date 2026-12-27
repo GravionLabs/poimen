@@ -1,5 +1,5 @@
 import { Injector } from "@angular/core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TauriBridge } from "./tauri";
 import {
   TokenTotalsService,
@@ -89,6 +89,79 @@ describe("token totals", () => {
     fail = false;
     await service.follow(new Map([["m::t1", "s1"]]));
     expect(invoke.mock.calls.filter(([c]) => c === "tokens_watch")).toHaveLength(2);
+  });
+
+  describe("a refused watch", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    const asks = (invoke: ReturnType<typeof setup>["invoke"]) =>
+      invoke.mock.calls.filter(([c]) => c === "tokens_watch").length;
+    const pane = new Map([["t1", "s1"]]);
+
+    it("is not asked again by snapshots within the wait, then after it", async () => {
+      const { service, invoke } = setup(() => false);
+      for (let i = 0; i < 11; i++) await service.follow(new Map(pane));
+      expect(asks(invoke)).toBe(1);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(asks(invoke)).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(asks(invoke)).toBe(2);
+    });
+
+    it("doubles the wait up to 60 s", async () => {
+      const { service, invoke } = setup(() => false);
+      await service.follow(pane);
+      let asked = 1;
+      for (const wait of [2000, 4000, 8000, 16_000, 32_000, 60_000, 60_000]) {
+        await vi.advanceTimersByTimeAsync(wait - 1);
+        expect(asks(invoke)).toBe(asked);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(asks(invoke)).toBe(++asked);
+      }
+    });
+
+    it("stops asking once the watch is accepted", async () => {
+      let found = false;
+      const { service, invoke, emit } = setup(() => found);
+      await service.follow(pane);
+      found = true;
+      await vi.advanceTimersByTimeAsync(2000);
+      emit({ terminal_id: "t1", totals: t(5) });
+      expect(service.totals().get("t1")).toEqual(t(5));
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(asks(invoke)).toBe(2);
+    });
+
+    it("is asked at once for a new session, with a wait that starts over", async () => {
+      const { service, invoke } = setup(() => false);
+      await service.follow(pane);
+      await vi.advanceTimersByTimeAsync(2000);
+      await service.follow(new Map([["t1", "s2"]]));
+      expect(asks(invoke)).toBe(3);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(asks(invoke)).toBe(4);
+    });
+
+    it("forgets the wait of a pane that disappears", async () => {
+      const { service, invoke } = setup(() => false);
+      await service.follow(pane);
+      await service.follow(new Map());
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(asks(invoke)).toBe(1);
+      await service.follow(pane);
+      expect(asks(invoke)).toBe(2);
+    });
+
+    it("schedules nothing for an answer that arrives after the pane left", async () => {
+      const { service, invoke } = setup(() => false);
+      const first = service.follow(pane);
+      await service.follow(new Map());
+      await service.follow(pane);
+      await first;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(asks(invoke)).toBe(3);
+    });
   });
 
   it("keeps timestamped samples per pane, also when a later watch fails, and drops them with the pane", async () => {

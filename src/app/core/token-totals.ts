@@ -98,10 +98,24 @@ export function totalsTip(t: TokenTotals): string {
   );
 }
 
+/** Wait before a refused watch is asked again; it doubles with every refusal up to the cap. */
+const WATCH_RETRY_MS = 2000;
+const WATCH_RETRY_MAX_MS = 60_000;
+
+/** One followed terminal; a new object per follow, so a late answer of a dropped one is ignored. */
+interface Follow {
+  readonly session: string;
+  /** The wait after the last refusal. */
+  wait?: number;
+  retry?: ReturnType<typeof setTimeout>;
+}
+
 /**
  * Follows the token usage of agent panes (#895): one backend watch per pane (a file watch for a
  * local pane, `agent.transcript` for a machine's), the totals by terminal id. A pane that stops
- * being followed, or whose watch fails (offline machine, no transcript), has no total.
+ * being followed, or whose watch fails (offline machine, no transcript), has no total. A watch the
+ * backend refuses (no transcript yet) is asked again after a growing wait; one that fails with an
+ * error is asked again on the next change of the panes.
  */
 @Injectable({ providedIn: "root" })
 export class TokenTotalsService {
@@ -114,14 +128,14 @@ export class TokenTotalsService {
    * fails (an offline machine keeps its last samples), dropped when the pane leaves.
    */
   readonly samples = this._samples.asReadonly();
-  /** Terminal id to the session it is followed for. */
-  private readonly followed = new Map<string, string>();
+  /** Terminal id to what it is followed for. */
+  private readonly followed = new Map<string, Follow>();
   private listening: Promise<() => void> | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       void this.listening?.then((stop) => stop());
-      for (const id of this.followed.keys()) this.stopWatch(id);
+      for (const id of [...this.followed.keys()]) this.drop(id);
     });
   }
 
@@ -134,36 +148,52 @@ export class TokenTotalsService {
         this.setSamples(event.id, event.samples);
       }
     });
-    for (const [id, session] of [...this.followed]) {
+    for (const [id, { session }] of [...this.followed]) {
       if (panes.get(id) === session) continue;
-      this.followed.delete(id);
-      this.stopWatch(id);
+      this.drop(id);
       this.set(id, undefined);
       this.setSamples(id, undefined);
     }
     const starts: Promise<void>[] = [];
     for (const [id, session] of panes) {
       if (this.followed.has(id)) continue;
-      this.followed.set(id, session);
-      starts.push(this.start(id, session));
+      const entry: Follow = { session };
+      this.followed.set(id, entry);
+      starts.push(this.start(id, entry));
     }
     await Promise.all(starts);
   }
 
-  private async start(id: string, session: string): Promise<void> {
+  private async start(id: string, entry: Follow): Promise<void> {
     let following: boolean;
+    let failed = false;
     try {
       following = await this.bridge.invoke<boolean>("tokens_watch", { terminalId: id });
     } catch {
       following = false;
+      failed = true;
     }
     // Dropped or replaced while the request ran: the backend watch of the new one wins.
-    if (this.followed.get(id) !== session) return;
-    if (!following) {
-      // Asked again on the next change of the panes (the transcript may appear later).
-      this.followed.delete(id);
-      this.set(id, undefined);
+    if (this.followed.get(id) !== entry) return;
+    if (following) {
+      entry.wait = undefined;
+      return;
     }
+    this.set(id, undefined);
+    if (failed) {
+      // Asked again on the next change of the panes (a machine may be back).
+      this.followed.delete(id);
+      return;
+    }
+    // Stays followed, so a change of the panes does not ask: the transcript may appear later.
+    entry.wait = Math.min(entry.wait ? entry.wait * 2 : WATCH_RETRY_MS, WATCH_RETRY_MAX_MS);
+    entry.retry = setTimeout(() => void this.start(id, entry), entry.wait);
+  }
+
+  private drop(id: string): void {
+    clearTimeout(this.followed.get(id)?.retry);
+    this.followed.delete(id);
+    this.stopWatch(id);
   }
 
   private stopWatch(id: string): void {
