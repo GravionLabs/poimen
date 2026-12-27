@@ -289,7 +289,7 @@ pub fn ensure(
     repo: &str,
 ) -> Result<Ensured, EnsureError> {
     if let Some(path) = locate(home, template, roots, owner, repo)? {
-        git(&path, &["fetch", "origin"]).map_err(EnsureError::Failed)?;
+        crate::remote_git::git(&path, &["fetch", "origin"]).map_err(EnsureError::Failed)?;
         return Ok(Ensured {
             path: path.to_string_lossy().into_owned(),
             cloned: false,

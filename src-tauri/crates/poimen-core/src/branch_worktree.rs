@@ -1,6 +1,7 @@
 //! A worktree for a branch name (no issue): "New worktree space…" and the MCP `worktree` spec
 //! with a bare branch. [`add`] is the part `worktree::ensure` shares with it.
 
+use crate::remote_git;
 use crate::tasks::TaskVars;
 use crate::worktree::parse_worktrees;
 use crate::worktree::{Worktree, git, git_ok, listed_path, main_worktree};
@@ -84,9 +85,15 @@ pub fn for_ref(
     let commit = match commit_of(git_ref) {
         Some(commit) => commit,
         None => {
-            if !git_ok(&root, &["fetch", "--quiet", "origin", "--", git_ref]) {
-                return Err(format!("{} (not fetched from origin either)", unknown()));
-            }
+            remote_git::git(&root, &["fetch", "--quiet", "origin", "--", git_ref]).map_err(
+                |e| {
+                    if remote_git::timed_out(&e) {
+                        e
+                    } else {
+                        format!("{} (not fetched from origin either)", unknown())
+                    }
+                },
+            )?;
             let commit = commit_of("FETCH_HEAD").ok_or_else(unknown)?;
             // Keep the fetched commit under a remote-tracking ref: the cleanup of a finished
             // worktree counts the commits on no `--remotes` ref as unpushed (a fork PR head).
@@ -175,7 +182,7 @@ pub(crate) fn add(
         // The new branch does not track its base.
         vec!["--no-track", "-b", &branch, &path_str, base]
     } else {
-        git(root, &["fetch", "origin"])?;
+        remote_git::git(root, &["fetch", "origin"])?;
         fetched = crate::git::base_ref(&root.to_string_lossy()).ok_or_else(|| {
             "origin has no release/next and no default branch (refs/remotes/origin/HEAD)".to_owned()
         })?;

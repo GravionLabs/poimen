@@ -66,6 +66,54 @@ fn checks_out_the_source_branch_and_tracks_it() {
     assert_eq!(run(&f.base.join("app-pr5"), &["rev-parse", "HEAD"]), sha);
 }
 
+#[cfg(unix)]
+#[test]
+fn an_origin_that_hangs_is_an_error_that_names_the_command_and_the_limit() {
+    let f = azure();
+    crate::remote_git::tests::hang_origin(&f.repo);
+    let err = within_a_second(|| pr(&f, Some("feat/a"), TEMPLATE)).unwrap_err();
+    assert!(
+        err.ends_with("git fetch origin +refs/heads/feat/a:refs/remotes/origin/feat/a did not answer within 1 s"),
+        "{err}"
+    );
+    untouched(&f);
+}
+
+/// The request paths of the other kinds of worktree, each with the command that hangs.
+#[cfg(unix)]
+#[test]
+fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
+    let f = Fixture::new(false);
+    crate::remote_git::tests::hang_origin(&f.repo);
+    let repo = f.repo.to_str().unwrap();
+    let errors = within_a_second(|| {
+        [
+            (
+                "git fetch origin refs/pull/1/head",
+                pr_worktree(repo, 1, None, TEMPLATE).unwrap_err(),
+            ),
+            (
+                "git fetch origin",
+                crate::branch_worktree::for_branch(repo, "fresh", None, TEMPLATE).unwrap_err(),
+            ),
+            (
+                "git fetch --quiet origin -- refs/pull/1/head",
+                crate::branch_worktree::for_ref(repo, "refs/pull/1/head", TEMPLATE).unwrap_err(),
+            ),
+        ]
+    });
+    for (command, err) in errors {
+        let expected = format!("{command} did not answer within 1 s");
+        assert!(err.ends_with(&expected), "{err}");
+    }
+    assert!(!f.base.join("app-fresh").exists());
+}
+
+#[cfg(unix)]
+fn within_a_second<T>(f: impl FnOnce() -> T) -> T {
+    crate::remote_git::with_limit(std::time::Duration::from_secs(1), f)
+}
+
 #[test]
 fn places_it_where_the_worktree_folder_says() {
     let f = azure();
