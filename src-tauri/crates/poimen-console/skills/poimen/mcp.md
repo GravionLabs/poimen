@@ -1,10 +1,22 @@
 # poimen mcp
 
-`poimen mcp` is a stdio MCP server. `poimen integration install claude|copilot|gemini` registers it with the agent's hooks.
+`poimen mcp` is a stdio MCP server. `poimen integration install claude|copilot` registers it together with the agent's hooks; the other kinds get hooks without an MCP entry.
 
-Read tools: `whoami`, `list_spaces`, `list_terminals`, `get_terminal`, `read_terminal`, `wait_agent`, `read_agent`, `wait_any`, `list_runs`, `get_events`, `limit_state` (usage limits per account; call it before you start work, or after a refused `start_agent`).
+Read tools: `whoami`, `list_spaces`, `list_terminals`, `get_terminal`, `read_terminal`, `wait_agent`, `read_agent`, `wait_any`, `list_runs`, `get_events`, `limit_state`, `list_repositories`, `read_run`.
 
-Write tools: `start_agent`, `prompt_agent`, `start_shell`, `write_terminal`, `stop_terminal`, `create_space`, `report_done`. Your own space is free; any other space asks the user in the app. `request_grant` asks once for a scope of spaces and tools.
+Write tools: `start_agent`, `prompt_agent`, `start_shell`, `write_terminal`, `stop_terminal`, `create_space`, `report_done`, `request_grant`, `revoke_grant`, `record_run`.
+
+Call `limit_state` (usage limits per account) before you start work, or after a refused `start_agent`.
+
+When the user is asked in the app:
+
+- In your own space, `start_agent` without `worktree`, `start_shell`, `prompt_agent` and `stop_terminal` just run.
+- In another space they ask. `request_grant` asks once for a scope of spaces and tools; `revoke_grant` ends it.
+- `write_terminal` asks every time, also in your own space and under a grant, except in a terminal you started with `start_shell`.
+- `create_space` asks, also from your own space. A directory that already has a space is returned unchanged without a question.
+- `start_agent` with `worktree` asks in every space, your own too, unless the user allowed agents on new worktrees or a grant with `worktrees` covers it.
+- The user can allow starts in other spaces: then `start_shell`, `start_agent` without `worktree` and `create_space` do not ask.
+- A worker you started on a new worktree or in another space without a question you prompt and stop without one.
 
 The confirmation of `start_shell` shows the command line, the `cwd` and each `env` variable as `NAME=value`. Its notice in the notification center shows the command line, the `cwd` and the variable names, never their values.
 

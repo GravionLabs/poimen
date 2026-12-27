@@ -143,7 +143,7 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 - In the **calling agent's own space**, `start_agent` (without `worktree`), `start_shell`, `stop_terminal` and `prompt_agent` just run.
 - A **start on a new worktree** needs no confirmation in any space once you allowed that, see [Agents on new worktrees](#agents-on-new-worktrees).
 - A **`start_shell`, `start_agent` without `worktree` and `create_space`** needs no confirmation in any space once you turned on [starts in other spaces](#starts-in-other-spaces-without-asking).
-- In **any other space**, for every **`create_space`**, and for a worktree start you did not allow, poimen asks you in the app and waits up to 60 seconds. A declined or unanswered request, or one while the app is not open, is refused.
+- In **any other space**, for **`create_space`** (also from the own space), and for a worktree start you did not allow, poimen asks you in the app and waits up to 60 seconds. A declined or unanswered request, or one while the app is not open, is refused.
 - `write_terminal` asks **every time**, also in the calling agent's own space, and the dialog shows the text. The only exception is a terminal the same agent started with `start_shell`. No setting turns the question off.
 - For `start_shell` the dialog shows all the call sets: the command line, then `cwd: <directory>` when the call sets `cwd`, then one `NAME=value` line per variable of `env`. A line break inside one of them is shown escaped (`\n`).
 - The agent confirmation and the grant dialog show characters you would not see, such as a zero-width character or one that reverses the text, as `\u{…}` and warn you.
