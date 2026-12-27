@@ -2,12 +2,12 @@
 //! gone ends its terminal (#2646). The fake host of a second server holds every connection
 //! without a `hello` until the test releases it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use poimen_client::Client;
 use poimen_client::protocol::host::{ClientMessage, HostMessage, to_line};
@@ -435,4 +435,74 @@ fn a_report_to_a_late_starter_waits_and_a_hibernation_stays() {
         }
     }
     drop(control);
+}
+
+/// Gives the stored terminal a held command, as `setupPolicy: "wait"` leaves it; the marker is
+/// empty, which is "the setup still runs".
+fn hold_command(late: &Late) -> PathBuf {
+    let marker = late.env.dir.join("marker");
+    std::fs::write(&marker, "").unwrap();
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let mut state = late.env.state();
+    state["terminals"][0]["held"] = json!({
+        "command": "run-dev",
+        "marker": marker,
+        "since_ms": u64::try_from(since.as_millis()).unwrap(),
+    });
+    std::fs::write(late.env.state_file(), state.to_string()).unwrap();
+    marker
+}
+
+#[test]
+fn a_held_command_is_typed_once_into_a_host_adopted_late() {
+    let late = left_running("held", Later::Held(2));
+    let marker = hold_command(&late);
+    let (b, _) = restart(&late.env.dir, &late.env, 2, times(LONG));
+    std::fs::write(&marker, "ok").unwrap();
+    late.release.store(true, Ordering::SeqCst);
+    let typed = |message| match message {
+        ClientMessage::Input { bytes } => {
+            let bytes = poimen_client::protocol::decode_bytes(&bytes).unwrap();
+            Some(String::from_utf8_lossy(&bytes).into_owned())
+        }
+        _ => None,
+    };
+    let next = || loop {
+        let message = late.heard.recv_timeout(WAIT).expect("the host heard it");
+        if let Some(text) = typed(message) {
+            return text;
+        }
+    };
+    assert!(next().contains("run-dev"));
+    assert!(late.env.state()["terminals"][0].get("held").is_none());
+    assert!(!marker.exists());
+    b.input(&late.id, "end\r").unwrap();
+    assert_eq!(next(), "end\r", "typed once");
+}
+
+#[test]
+fn a_late_host_given_up_with_its_history_drops_the_held_command() {
+    let late = left_running("held-never", Later::Held(2));
+    let marker = hold_command(&late);
+    let (b, _) = restart(&late.env.dir, &late.env, 2, times(Duration::from_secs(1)));
+    until("the end", || {
+        listed(&b, &late.id).unwrap().status == TerminalStatus::Exited
+    });
+    until("the marker to go", || !marker.exists());
+    assert!(late.env.state()["terminals"][0].get("held").is_none());
+    late.release.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn a_late_host_of_a_gone_space_drops_the_held_command() {
+    let late = left_running("held-space", Later::Held(2));
+    let marker = hold_command(&late);
+    let mut state = late.env.state();
+    state["terminals"][0]["space_id"] = json!("gone");
+    std::fs::write(late.env.state_file(), state.to_string()).unwrap();
+    let (b, _) = restart(&late.env.dir, &late.env, 2, times(LONG));
+    assert!(listed(&b, &late.id).is_none());
+    assert!(!marker.exists());
+    late.release.store(true, Ordering::SeqCst);
+    heard(&late, |m| *m == ClientMessage::Kill);
 }

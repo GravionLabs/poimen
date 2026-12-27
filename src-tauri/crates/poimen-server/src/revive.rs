@@ -164,6 +164,7 @@ impl Shared {
         entry.info.host_version = None;
         entry.info.host_bundled_version = None;
         entry.host = None;
+        held::discard(entry.held.take().as_ref());
         self.close_access(entry.access.take().as_ref());
         // A program's own `idle` or `done` stays; the rest of the status goes with the process.
         entry.hook_agent = None;
