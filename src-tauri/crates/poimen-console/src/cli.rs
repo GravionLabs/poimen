@@ -85,7 +85,7 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       Detach with Ctrl+B d (Ctrl+B Ctrl+B sends Ctrl+B)
 
 --machine <name> before any command (or alone, for the TUI) uses the poimen-server of a machine
-of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, devices, sandbox and open stay local.
+of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, devices, sandbox, open and integration stay local.
 Inside a poimen terminal the server comes from POIMEN_SOCKET, else the default socket.
 Guide: https://gravionlabs.github.io/poimen/guide/console"#;
 
@@ -221,8 +221,8 @@ pub struct Invocation {
     pub command: Command,
 }
 
-/// [`parse`] after a leading `--machine <name>` or `--machine=<name>`. `mcp` and `doctor` are
-/// local only: with a machine they are a usage error.
+/// [`parse`] after a leading `--machine <name>` or `--machine=<name>`. A command that only acts
+/// on this machine is a usage error with a machine.
 pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
     let (machine, rest) = match args.split_first() {
         Some((first, rest)) if first == "--machine" => match rest.split_first() {
@@ -256,6 +256,11 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
                         .into(),
                 );
             }
+            Command::Integration(_) => {
+                return Err(
+                    "`poimen integration` changes this machine only; run it on the machine".into(),
+                );
+            }
             Command::SandboxSetup => {
                 return Err("`poimen sandbox setup` installs on this machine only".into());
             }
@@ -271,6 +276,14 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             }
             Command::Machines { .. } => {
                 return Err("`poimen machines` lists the machines; it takes no --machine".into());
+            }
+            Command::Request(Request::SpaceNew { ref dir, .. })
+                if !crate::space_tab::is_absolute_anywhere(dir) =>
+            {
+                return Err(format!(
+                    "`poimen --machine space new` needs an absolute path on the machine, \
+                     not `{dir}`"
+                ));
             }
             _ => {}
         }

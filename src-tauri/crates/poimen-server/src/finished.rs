@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use poimen_core::finished_worktree::{self as git, Check, Removable};
-use poimen_core::sandbox_roots;
+use poimen_core::{remote_git, sandbox_roots};
 use poimen_protocol::{AgentStatus, Event, TerminalStatus, WorkerWorktree};
 
 use crate::{
@@ -433,10 +433,18 @@ impl Shared {
             None => {
                 let answer = git::check_local(&check)
                     .and_then(|removable| git::check_finished(&check).map(|()| removable));
-                lock(&self.finished.state).asked.insert(
-                    record.id.clone(),
-                    (now_ms, answer.as_ref().map(|_| ()).map_err(Clone::clone)),
-                );
+                match &answer {
+                    // No answer from origin: not remembered, so the next sweep asks again.
+                    Err(reason) if remote_git::timed_out(reason) => {
+                        self.log("worktree", &format!("kept {}: {reason}", path.display()));
+                    }
+                    _ => {
+                        lock(&self.finished.state).asked.insert(
+                            record.id.clone(),
+                            (now_ms, answer.as_ref().map(|_| ()).map_err(Clone::clone)),
+                        );
+                    }
+                }
                 answer?
             }
         };

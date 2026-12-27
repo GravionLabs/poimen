@@ -157,7 +157,7 @@ poimen space rename <space> <name>
 poimen space close <space> [--yes]
 ```
 
-`new` makes a space for a directory, with the layout the app would build, and prints its id (the name defaults to the directory's name). When the project file has commands you have not trusted, nothing is made: the command exits with 1 and prints the commands and their hash. Run it again with `--trust` to run them (stored for that content, as in the app) or `--without-commands` to build the panes without them. `close` ends the space's terminals; it asks nothing but is refused while one of them runs an agent, unless you pass `--yes`. `<space>` is an id or an exact name.
+`new` makes a space for a directory, with the layout the app would build, and prints its id (the name defaults to the directory's name). With [`--machine`](#remote-machines-machine-and-poimen-machines), `<dir>` is a directory on the machine: give an absolute path (a relative one is a usage error). It is sent as you typed it, and the machine's server checks it and reads its project file. When the project file has commands you have not trusted, nothing is made: the command exits with 1 and prints the commands and their hash. Run it again with `--trust` to run them (stored for that content, as in the app) or `--without-commands` to build the panes without them. `close` ends the space's terminals; it asks nothing but is refused while one of them runs an agent, unless you pass `--yes`. `<space>` is an id or an exact name.
 
 ### `poimen tab`
 
@@ -208,7 +208,7 @@ poimen --machine <name> [<command>]
 poimen machines [--json]
 ```
 
-`--machine <name>` before any command (or alone, for the TUI) talks to the `poimen-server` of a machine from `machines` in `config.json` instead of the local one. It connects the way the app does, with `ssh -T -o BatchMode=yes <target> poimen-server stdio`, so the key must work without a prompt and the machine needs `poimen-server` (see [Remote machines](/guide/remote-machines)). The local server is not started. `poimen mcp`, `poimen doctor`, `poimen sandbox setup` and `poimen open` stay local and refuse `--machine`.
+`--machine <name>` before any command (or alone, for the TUI) talks to the `poimen-server` of a machine from `machines` in `config.json` instead of the local one. It connects the way the app does, with `ssh -T -o BatchMode=yes <target> poimen-server stdio`, so the key must work without a prompt and the machine needs `poimen-server` (see [Remote machines](/guide/remote-machines)). The local server is not started. `poimen mcp`, `poimen doctor`, `poimen sandbox setup`, `poimen open` and `poimen integration` stay local and refuse `--machine`.
 
 `poimen machines` lists the configured machines and whether their server answers (`connected`, `offline` with ssh's error, or `incompatible` with both protocol versions). When a command cannot run, it says why in the app's words (a missing server, an older or newer server, a key or host key problem) and prints the command to try; poimen runs nothing itself.
 
