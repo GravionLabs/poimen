@@ -5,12 +5,12 @@
   ],
   "testsAll": ["^(package\\.json|pnpm-lock\\.yaml|tsconfig[^/]*\\.json|vitest\\.[^/]*)$"],
   "rust": [
-    "^(rust-toolchain\\.toml|package\\.json|src-tauri/.*|mobile/src-tauri/.*|src/app/deliver/fixtures/.*|scripts/srt/.*|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json)$"
+    "^(rust-toolchain\\.toml|package\\.json|src-tauri/.*|mobile/src-tauri/.*|src/app/deliver/fixtures/.*|scripts/srt/.*|scripts/server-load(\\.test)?\\.mjs|scripts/videos/(console-env(\\.test)?|demo-agent)\\.sh|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json)$"
   ],
   "compat": [
     "^(src-tauri/(Cargo\\.(toml|lock)|crates/(poimen-protocol|poimen-pty-host|poimen-server|poimen-client|poimen-link)/.*)|rust-toolchain\\.toml|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json)$"
   ],
   "rustAll": [
-    "^(rust-toolchain\\.toml|package\\.json|src/app/deliver/fixtures/.*|scripts/srt/.*|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json|src-tauri/(Cargo\\.toml|Cargo\\.lock|rust-toolchain\\.toml|clippy\\.toml))$"
+    "^(rust-toolchain\\.toml|package\\.json|src/app/deliver/fixtures/.*|scripts/srt/.*|scripts/server-load(\\.test)?\\.mjs|scripts/videos/(console-env(\\.test)?|demo-agent)\\.sh|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json|src-tauri/(Cargo\\.toml|Cargo\\.lock|rust-toolchain\\.toml|clippy\\.toml))$"
   ]
 }

@@ -25,6 +25,8 @@ import {
   tuiJoins,
   testCommands,
   vendorDifferences,
+  scriptTests,
+  testsRunBy,
 } from "./checks.mjs";
 
 const map = (o) => new Map(Object.entries(o));
@@ -357,6 +359,89 @@ test("one sentence, code, tables, comments and abbreviations pass", () => {
   assert.deepEqual(multiSentenceLines(text), []);
 });
 
+const workflow = [
+  "# node scripts/in-comment.test.mjs",
+  "on:",
+  "  pull_request:",
+  '    paths: ["scripts/in-paths.test.mjs"]',
+  "jobs:",
+  "  a:",
+  "    steps:",
+  "      - run: node --test scripts/inline.test.mjs scripts/second.test.mts",
+  "      - run: |",
+  "          # bash scripts/in-comment.test.mjs",
+  "          echo scripts/echoed.test.sh # bash scripts/in-comment.test.mjs",
+  "          # later: true && node --test scripts/in-comment.test.mjs",
+  "          # later: true; bash scripts/in-comment.test.mjs",
+  '          A="x y" bash ./scripts/block.test.sh # node scripts/in-comment.test.mjs',
+  "          node --test scripts/inline.test.mjs # scripts/in-comment.test.mjs",
+  "          node --test \\",
+  "            scripts/continued.test.mjs",
+  "      - name: folded",
+  "        run: >-",
+  "          node --test",
+  "          scripts/folded.test.mjs",
+  "",
+].join("\n");
+
+const probe = (files, exceptions) =>
+  withFiles(files, (dir, names) => [...scriptTests(dir, names, exceptions).keys()]);
+
+test("a script test that no workflow runs fails, also when a comment names it", () => {
+  const run = ["inline.test.mjs", "second.test.mts", "block.test.sh", "continued.test.mjs"];
+  const files = { ".github/workflows/ci.yml": workflow };
+  for (const name of [...run, "folded.test.mjs", "missing.test.mjs", "in-comment.test.mjs"])
+    files[`scripts/${name}`] = "";
+  files["scripts/in-paths.test.mjs"] = "";
+  files["scripts/echoed.test.sh"] = "";
+  files["scripts/helper.mjs"] = "";
+  assert.deepEqual(probe(files, {}), [
+    "scripts/missing.test.mjs is run by no workflow",
+    "scripts/in-comment.test.mjs is run by no workflow",
+    "scripts/in-paths.test.mjs is run by no workflow",
+    "scripts/echoed.test.sh is run by no workflow",
+  ]);
+});
+
+test("variables before a command are skipped, without backtracking on repeated quotes", () => {
+  const set = `      - run: A= B='x y' C=a"b c"d node --test scripts/a.test.mjs`;
+  assert.deepEqual([...testsRunBy(set)], ["scripts/a.test.mjs"]);
+  // Ambiguous value patterns take longer than the test run here.
+  assert.deepEqual([...testsRunBy(`      - run: a=${'""\ta='.repeat(5000)} x`)], []);
+});
+
+test("a script test that the include of vitest matches passes", () => {
+  const files = {
+    "vitest.config.mts": [
+      "export default { test: {",
+      '  // include: ["scripts/**"],',
+      '  include: ["src/**/*.spec.ts", "scripts/videos/**/*.test.mjs"],',
+      "} };",
+    ].join("\n"),
+    "scripts/videos/a.test.mjs": "",
+    "scripts/videos/deep/b.test.mjs": "",
+    "scripts/videos/c.test.sh": "",
+    "scripts/d.test.mjs": "",
+  };
+  assert.deepEqual(probe(files, {}), [
+    "scripts/videos/c.test.sh is run by no workflow",
+    "scripts/d.test.mjs is run by no workflow",
+  ]);
+});
+
+test("an exception passes; one without a reason or without its file fails", () => {
+  const files = { "scripts/a.test.mjs": "", "scripts/b.test.mjs": "" };
+  const exceptions = {
+    "scripts/a.test.mjs": "runs from a copy",
+    "scripts/b.test.mjs": " ",
+    "scripts/gone.test.mjs": "was here",
+  };
+  assert.deepEqual(probe(files, exceptions), [
+    "exception scripts/b.test.mjs has no reason",
+    "exception scripts/gone.test.mjs names no file",
+  ]);
+});
+
 const RUNNER = import.meta.dirname;
 
 /** One new violation per check: the files that make each ratchet of an otherwise clean repository fail. */
@@ -391,6 +476,7 @@ const VIOLATIONS = {
   "native-select": { "src/app/d.ts": "const t = `<select>`;\n" },
   "title-attributes": { "src/app/e.html": '<span title="x"></span>\n' },
   "hand-built-rows": { "src/app/sidebar/f.html": '<div role="treeitem"></div>\n' },
+  "script-tests": { "scripts/new.test.sh": "true\n" },
 };
 
 /** A git repository with the ratchets of this one and empty baselines, committed as the branch `base`. */
@@ -421,7 +507,12 @@ function withRepository(run) {
     git("config", "user.email", "t@example.com");
     git("config", "user.name", "t");
     git("config", "commit.gpgsign", "false");
-    write({ "AGENTS.md": "clean\n" });
+    write({
+      "AGENTS.md": "clean\n",
+      // The copied ratchets hold a script test, and the script-tests check has an exception that names a file.
+      ".github/workflows/ci.yml": "- run: node --test scripts/ratchets/checks.test.mjs\n",
+      "scripts/srt/entry.test.mjs": "",
+    });
     git("commit", "-q", "-m", "base");
     git("checkout", "-q", "-b", "change");
     run({ dir, write, runner });

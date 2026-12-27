@@ -105,6 +105,19 @@ test("the root package.json selects both areas", () => {
   assert.equal(s.rust, true);
 });
 
+test("the scripts that rust-server tests against its binaries select the rust jobs", () => {
+  for (const f of [
+    "scripts/server-load.mjs",
+    "scripts/server-load.test.mjs",
+    "scripts/videos/console-env.sh",
+    "scripts/videos/console-env.test.sh",
+    "scripts/videos/demo-agent.sh",
+  ]) {
+    assert.equal(sel(f).rust, true, f);
+  }
+  assert.equal(sel("scripts/videos/console.sh").rust, false);
+});
+
 function fixture(t, files) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "check-changed-"));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
