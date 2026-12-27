@@ -170,7 +170,7 @@ impl HostConn {
 /// client (the reader's gets `replaced`) and handles `kill` on it. The connection attaches after
 /// `since` too, and a thread reads it up to `exit`, so the host can end at once instead of
 /// keeping the exit for a client.
-fn send_kill(endpoint: &Path, since: u64) {
+pub(crate) fn send_kill(endpoint: &Path, since: u64) {
     let Ok(conn) = Conn::connect(endpoint) else {
         return;
     };
@@ -185,23 +185,25 @@ fn send_kill(endpoint: &Path, since: u64) {
     if (&conn).write_all(&lines).is_err() {
         return;
     }
-    thread::spawn(move || {
-        let mut lines = BufReader::new(conn);
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match lines.read_line(&mut line) {
-                Ok(0) | Err(_) => return,
-                Ok(_) => {}
-            }
-            if matches!(
-                poimen_protocol::host::parse_host_line(&line),
-                Ok(HostMessage::Exit { .. } | HostMessage::Replaced)
-            ) {
-                return;
-            }
+    thread::spawn(move || read_to_exit(&mut BufReader::new(conn)));
+}
+
+/// Reads the host up to its `exit` (or the end of the connection).
+fn read_to_exit(lines: &mut BufReader<Conn>) {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match lines.read_line(&mut line) {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
         }
-    });
+        if matches!(
+            poimen_protocol::host::parse_host_line(&line),
+            Ok(HostMessage::Exit { .. } | HostMessage::Replaced)
+        ) {
+            return;
+        }
+    }
 }
 
 /// A terminal's host as the server keeps it: the endpoint, the last `seq` read, the connection
@@ -294,8 +296,8 @@ pub(crate) struct Reached {
 /// Connects to the running host at `endpoint`, reads its `hello` (within `timeout`) and attaches
 /// with `since: 0`, so the whole ring is replayed. `min_seq` is the last `seq` the previous
 /// server read from it: a host behind it is another one. `Err` with the reason when the host does
-/// not answer.
-pub(crate) fn reach(endpoint: &Path, min_seq: u64, timeout: Duration) -> Result<Reached, String> {
+/// not answer; only a `hello` that did not come in time is `TimedOut`.
+pub(crate) fn reach(endpoint: &Path, min_seq: u64, timeout: Duration) -> io::Result<Reached> {
     let Hello {
         conn,
         lines,
@@ -303,15 +305,15 @@ pub(crate) fn reach(endpoint: &Path, min_seq: u64, timeout: Duration) -> Result<
         size,
         version,
         child_pid,
-    } = hello_within(endpoint, timeout).map_err(|e| e.to_string())?;
+    } = hello_within(endpoint, timeout)?;
     if seq < min_seq {
-        return Err(format!(
+        return Err(io::Error::other(format!(
             "the host is at seq {seq}, behind the {min_seq} read from it before (another host)"
-        ));
+        )));
     }
     (&conn)
         .write_all(&to_line(&ClientMessage::Attach { since: 0 }))
-        .map_err(|e| format!("could not attach: {e}"))?;
+        .map_err(|e| io::Error::other(format!("could not attach: {e}")))?;
     Ok(Reached {
         endpoint: endpoint.to_path_buf(),
         conn,
@@ -332,6 +334,18 @@ impl Reached {
     /// Ends the child of a host the server does not adopt (its terminal has no space any more).
     pub fn kill(self) {
         let _ = (&self.conn).write_all(&to_line(&ClientMessage::Kill));
+    }
+
+    /// As [`kill`](Self::kill), and waits until the host said `exit`: the server may be about to
+    /// end.
+    pub fn end(mut self) {
+        let _ = self.conn.set_read_timeout(Some(KILL_IO_TIMEOUT));
+        if (&self.conn)
+            .write_all(&to_line(&ClientMessage::Kill))
+            .is_ok()
+        {
+            read_to_exit(&mut self.lines);
+        }
     }
 }
 

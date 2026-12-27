@@ -7,7 +7,7 @@ Read before you touch the history log, the rebuild after a restart, ended termin
   The log can stay above its cap when the only checkpoint is far back.
 - The host `seq` in the log tells a rebuild which ring records are already in the grid, so a gap for those leaves no marker.
 - A dropped history record leaves a hole record; a log with a hole after the chosen checkpoint is not used.
-- A host that does not answer, whose space exists and whose log rebuilds, becomes a read-only ended terminal.
+- A host that is gone, whose space exists and whose log rebuilds, becomes a read-only ended terminal; a late one shows the log's grid until it answers or the tries end.
   It keeps the old host endpoint, so that every later restart finds the log.
 - A resume reuses the terminal id with a new host, which counts records from 1; the checkpoint written then covers record 0, so the log goes on.
 - The new shell of a resume starts with the terminal modes off: the log restores those of the agent that was killed, and its mouse reports were typed in front of the resume command.

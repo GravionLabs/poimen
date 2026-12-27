@@ -238,7 +238,7 @@ pub(crate) fn start_terminal<'a>(
     inner.terminals.push(TerminalEntry {
         info: info.clone(),
         host: Some(host),
-        ended_endpoint: None,
+        hostless: None,
         stream,
         agent_seq: None,
         agent_persisted: None,

@@ -303,7 +303,8 @@ impl Shared {
             let Some(hibernated) = entry.info.hibernated.clone() else {
                 return;
             };
-            if entry.resuming {
+            // A late host has nothing to type into yet: resumed once it is adopted.
+            if entry.resuming || entry.is_late() {
                 return;
             }
             let env = match account {
