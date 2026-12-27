@@ -214,6 +214,35 @@ pub(crate) mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_owned()
     }
 
+    /// Fetches `other` from `origin` in `clone` as soon as the next fetch there has updated its
+    /// refs, so before its caller reads the commit: a `reference-transaction` hook that runs once.
+    /// Returns the directory the hook makes when it ran.
+    pub(crate) fn fetch_in_between(clone: &Path, other: &str) -> PathBuf {
+        let hooks = clone.join(".git").join("race-hooks");
+        std::fs::create_dir(&hooks).unwrap();
+        let ran = hooks.join("ran");
+        let hook = hooks.join("reference-transaction");
+        let script = format!(
+            "#!/bin/sh\n[ \"$1\" = committed ] || exit 0\n\
+             mkdir \"$(dirname \"$0\")/ran\" 2>/dev/null || exit 0\n\
+             git fetch --quiet origin {other}\n"
+        );
+        std::fs::write(&hook, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        run(
+            clone,
+            &["config", "core.hooksPath", hooks.to_str().unwrap()],
+        );
+        // A fetch of a pull ref updates a ref of its own, also without a refspec that names one.
+        let pulls = "+refs/pull/*:refs/remotes/pull/*";
+        run(clone, &["config", "--add", "remote.origin.fetch", pulls]);
+        ran
+    }
+
     pub(super) struct Fixture {
         pub(super) base: PathBuf,
         _dir: TestDir,
