@@ -5,6 +5,78 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.89.0] — 2026-12-27
+
+### Bug Fixes
+- **worktree**: Take the fetched commit from a ref of its own, not from FETCH_HEAD (#2706)
+- **server**: Mark the gap of a failed history write and do not reread the log per record (#2707)
+- **cli**: Check the directory of "space new" on the machine with --machine (#2709)
+- **cli**: Refuse --machine with integration (#2710)
+- **tui**: A tabs[] preset opens one tab per entry (#2711)
+- **notifications**: Do not report remote agents again after a machine reconnect (#2712)
+- **github**: A finished pull request action keeps the form of another pull request (#2713)
+- **space-panel**: Use the pull request's base for the panel and the file tree (#2714)
+- **worktree**: End a hanging git fetch or ls-remote after 60 s (#2708)
+- **phone**: Retry a failed start of the machine listener (#2716)
+- **spaces**: Drop the answer of an outdated pull request read (#2717)
+- **phone**: Keep a typed prompt and its send result over a reconnect (#2718)
+- **mcp**: Refuse unknown tool parameters (#2719)
+- **changes**: Cancel only the generation of its own tab (#2715)
+- **mcp**: The guide says list_spaces returns memory and CPU sums (#2727)
+- **tui**: Hide project commands and presets on a --machine server (#2729)
+- **release**: Release nothing when no file changed since the latest stable tag (#2733)
+- **store**: Refuse the start when server.json cannot be read (#2734)
+- **server**: Give up a remote schedule claim after 12 hours (#2736)
+- **server**: A PTY host that answers the adoption late is adopted late (#2737)
+- **scheduler**: Schedules run again after the system clock was ahead (#2739)
+- **ci**: Run every script test and fail on one that no workflow runs (#2735)
+- **server**: Keep the command setupPolicy "wait" holds across a restart (#2738)
+- **tui**: Offer no task start on a --machine server (#2746)
+- **mcp**: Prompt_agent refuses control characters, invisible characters and shell-mode text (#2751)
+- **deps**: Zbus 6.9.0, and a dated exception for zbus 5 (#2757) (#2758)
+- **mcp**: No grant covers create_space (#2756)
+
+
+### Documentation
+- **triage**: Ask the regression and critical questions in the bug forms (#2691)
+- Social preview image for the repository (#2280) (#2643)
+- **guide**: The console and TUI pages match the code (#2720)
+- **guide**: Document poimen session run and all exit codes (#2721)
+- **skills**: Name the real MCP setup and tools in the agent guide (#2723)
+- A session leaves the full test run to CI (#2732)
+- **roadmap**: Remove ROADMAP.md (#2743)
+- **adr**: Accept ADR 0040, 0041 and 0042 (#2745)
+- Audit AGENTS.md for what every task needs (#2753)
+
+
+### Features
+- **app**: A click on a Windows notification opens the agent's tab (#2690)
+- **server**: A space can have a watch on its pull request (#2689)
+- **task**: Clean up merged tasks removes the worktree of a completed Azure DevOps pull request (#2694)
+- **server**: Failed checks of a watched pull request prompt the agent of the space (#2695)
+- **changes**: A review thread goes to the agent with the pending comments, marked as another person's text (#2693)
+- **app**: The switch Watch pull request, shown on the space card and the tab (#2696)
+- **changes**: Review threads show below their lines in the diff, the rest is listed apart (#2697)
+- **server**: Two caps end the watch of a pull request (#2698)
+- **server**: New review comments and a conflict prompt the agent of a watched pull request (#2703)
+- **cli**: Poimen wait, read and close for a terminal (#2724)
+- **app**: Every prompt of a pull request watch shows in the notification center (#2730)
+- **phone**: Remove a paired machine from the phone (#2748)
+- **app**: The app starts a crashed poimen-server again once and says so (#2747)
+- **server**: A durable log of what agents did through MCP, with confirmations and grants (#2755)
+
+
+### Performance
+- **app**: Back off tokens_watch for a pane without a transcript (#2722)
+- **server**: Rebuild the adopted grids at the same time (#2740)
+
+
+## [0.88.1] — 2026-12-26
+
+### Documentation
+- Update CHANGELOG.md for v0.88.1 [skip ci]
+
+
 ## [0.88.0] — 2026-12-26
 
 ### Bug Fixes
