@@ -682,3 +682,62 @@ fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
 fn server_error(e: poimen_client::ClientError) -> Fail {
     Fail::Tool(format!("poimen-server: {e}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use poimen_server::integration::KINDS;
+
+    use super::tools;
+
+    /// The compiled guide's `poimen mcp` reference.
+    fn guide() -> &'static str {
+        let (_, text) = crate::skills::GUIDES[0]
+            .references
+            .iter()
+            .find(|(name, _)| *name == "mcp")
+            .expect("the mcp reference");
+        text
+    }
+
+    /// The backticked names of the guide's line that starts with `label`.
+    fn listed(label: &str) -> Vec<&'static str> {
+        let line = guide()
+            .lines()
+            .find_map(|l| l.strip_prefix(label))
+            .unwrap_or_else(|| panic!("no line `{label}`"));
+        line.split('`').skip(1).step_by(2).collect()
+    }
+
+    #[test]
+    fn the_guide_names_exactly_the_tools_of_the_server() {
+        let mut named = listed("Read tools: ");
+        named.extend(listed("Write tools: "));
+        let tools = tools();
+        let mut served: Vec<_> = tools
+            .as_array()
+            .expect("a list of tools")
+            .iter()
+            .map(|t| t["name"].as_str().expect("a tool name"))
+            .collect();
+        named.sort_unstable();
+        served.sort_unstable();
+        assert_eq!(named, served);
+    }
+
+    #[test]
+    fn the_guide_names_exactly_the_kinds_with_an_mcp_entry() {
+        let (_, rest) = guide()
+            .split_once("`poimen integration install ")
+            .expect("the install command");
+        let (named, _) = rest.split_once('`').expect("the end of the command");
+        let named: BTreeSet<_> = named.split('|').collect();
+        let with_mcp: BTreeSet<_> = KINDS
+            .iter()
+            .filter(|k| k.mcp.is_some())
+            .map(|k| k.name)
+            .collect();
+        assert_eq!(named, with_mcp);
+    }
+}
