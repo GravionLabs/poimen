@@ -605,13 +605,18 @@ export class GithubPulls {
         body: body ?? null,
       }),
     );
-    if (done) this.compose.set(null);
+    // The list reloads with the busy flag off: another pull request may be open by now.
+    if (done && this._detailKey() === row!.key) {
+      this.compose.set(null);
+      this.reviewText.set("");
+    }
     return done;
   }
 
   /**
    * The review or comment text typed for the open pull request. Kept here, so it outlives the
-   * detail pane across a tab switch; another pull request or closing the pane drops it.
+   * detail pane across a tab switch; another pull request, closing the pane or a finished action
+   * on this one drops it.
    */
   readonly reviewText = signal("");
   /** Whether the open compose form holds text. */
@@ -671,7 +676,7 @@ export class GithubPulls {
         ? this.bridge.invoke("github_pr_auto_merge", args)
         : this.bridge.invoke("github_pr_merge", args),
     );
-    if (done) this.mergeDraft.set(null);
+    if (done && this._detailKey() === row.key) this.mergeDraft.set(null);
     return done;
   }
 
