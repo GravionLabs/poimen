@@ -49,6 +49,10 @@ Run **Quit poimen and stop server** from the command palette (`CmdOrCtrl+Shift+P
 
 ## Server and updates
 
+### poimen-server ended unexpectedly
+
+The terminals keep running. poimen starts the server again by itself, the new server takes them over, and the notification center names `server.log`, where to look for the cause. If it ends again within ten minutes, or does not start, the sidebar shows the reason and **Retry**. A server you or another client stopped on purpose stays stopped.
+
 ### poimen says the server is outdated
 
 After an update the old `poimen-server` still runs, because it keeps your terminals. When a restart loses nothing, poimen restarts it by itself and says so. Otherwise the status bar shows "poimen-server &lt;old&gt; is running, &lt;new&gt; is installed":

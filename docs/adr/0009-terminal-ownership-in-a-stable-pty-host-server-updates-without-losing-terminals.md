@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-08
 - Builds on: [ADR 0003](0003-own-terminal-backend-without-herdr.md), [ADR 0006](0006-poimen-console-with-herdr-scope.md)
-- Amended: 2026-12-05 (#1293, automatic restart of an outdated server)
+- Amended: 2026-12-05 (#1293, automatic restart of an outdated server); 2026-12-27 (#2516, a crashed server is started again)
 
 ## Context
 
@@ -71,3 +71,11 @@ Observed result (CI `windows` job on `windows-latest`, 2026-11-11, [run 42981307
 The confirmation of a restart is needed only when the restart loses something. When the local server is `outdated` (same protocol, older version) and a restart loses nothing, the app restarts it without the notice and the confirmation (`server.shutdown` with `keep_terminals`, then the bundled server) and says so in a toast. Nothing is lost when, read from the running server just before the restart, every terminal has `survives_restart` (or there is none), no write grant is active and no client other than the app holds an event subscription (an MCP `wait_agent`/`wait_any`, a scripted run, an open TUI, which ends with its connection), and the app holds no prompt draft and no pending grant request or confirmation. Anything of that live keeps the notice and the confirmation as before; nothing restarts by itself then. At most one automatic attempt per app session; a failed restart, or a server still outdated afterwards, shows the notice with the error.
 
 Unchanged: an `incompatible` server (whether an old server reports `survives_restart` reliably is unverified), a newer server than the app's (never restarted by an older app), the server of a machine over SSH, and "Quit poimen and stop server" always need the user. There is no setting to turn the automatic restart off. Persisting what a restart loses (waits, grants, drafts) is out of scope: such state blocks the restart instead. `poimen attach` does not subscribe to events, so the app cannot see it; it ends with its connection (the terminal keeps running) and is attached again by hand. Code: `src-tauri/src/poimen_server/auto_restart.rs`, `src-tauri/src/server_auto_restart.rs`, `src/app/core/server-restart.ts`.
+
+## Amendment (#2516)
+
+The app starts a crashed local server again, without asking, and says so in the notification center with the path of `server.log`; the running hosts are adopted as after any restart. It asks only when the connection to the local server ends after a first connection of this app run; the start of the app stays with `ensure_backend`.
+
+An end is unexpected only when `server.log`, with `server.log.1` before it, has no `server shutting down` line after its last `server started` line. That line is written on every wanted stop ("Quit poimen and stop server", a restart, `server.shutdown` of another client), so none of them is undone. With a log that cannot be read, or without a start line, nothing is started and the sidebar offers **Retry**. The log was chosen because no event tells the clients of a `server.shutdown`, and a socket file that is left behind tells a crash on Unix only (Windows has a named pipe).
+
+A second unexpected end within ten minutes of an automatic start (kept in memory, per app run) is not answered; the sidebar shows the reason and **Retry**, so a server that cannot run does not loop. The start runs under the same lock as every other start of the app; a server that already answers is only connected to. The servers of machines are never started this way. Code: `src-tauri/src/server_recovery.rs`, `src/app/core/server-restart.ts`.

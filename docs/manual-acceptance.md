@@ -190,6 +190,18 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   restarted by itself.
 - **Source:** #1293, `docs/updater.md`.
 
+### M-8b A crashed server is started again
+
+- **Steps:** with poimen open and a terminal running, end the server process by hand
+  (`pkill -9 -x poimen-server`; Windows: Task Manager). Then end it again within ten minutes. Click
+  **Retry**.
+  Last, stop it with `server.shutdown` of another client, or with **Quit poimen and stop server**.
+- **Expected:** after the first end the server runs again within some seconds, the terminal
+  attaches again, and the notification center says that the server ended unexpectedly and names
+  `server.log`. After the second end nothing starts: the sidebar shows the reason and **Retry**,
+  which starts it. A wanted stop starts nothing.
+- **Source:** #2516, ADR 0009.
+
 ### M-9 App Translocation of a moved app
 
 - **Steps:** run poimen from `~/Downloads` (or from the mounted image) without moving it to
