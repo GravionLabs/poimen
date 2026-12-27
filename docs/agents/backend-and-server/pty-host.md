@@ -16,7 +16,9 @@ Read before you touch `poimen-pty-host`, the server's side of the host connectio
   A shutdown and the removal of a worktree wait for the starts that run, or they would miss a terminal about to be listed.
 - On `kill`, the orphan timeout and the child's exit the host ends the whole process tree (Unix: the child's session; Windows: a job object).
   That Unix code is the crate's only `unsafe`.
-- A host that does not answer at adoption is dropped, unless its history log can restore it (see `history.md`).
+- At adoption only a `hello` that did not come in time means "late": every other failure means the host is gone, and its terminal is dropped unless its history log can restore it (see `history.md`).
+  A late one is tried again, because a loaded machine needs more than one try's time (200 hosts took 17.5 s) and a host taken for gone runs on unseen until its orphan timeout.
+- A closed terminal's late host is killed only once it answers: a `kill` sent before can be lost, because the host's next connection replaces the one that carried it.
   A replayed ring is not answered again for terminal queries.
 - The sidecar build, `externalBin`, the SSH server archive and the per-version staging ship the host beside the server.
   Where a copy is staged (Windows, AppImage), old versions are removed only when no process runs from them, so a running host never loses its binary.

@@ -204,8 +204,7 @@ fn host_gone(name: &str, agent: &str, reports: &[(AgentStatus, Option<&str>)]) -
     }
     a.shutdown_keeping_terminals().unwrap();
     a_down.recv_timeout(WAIT).unwrap();
-    let endpoint = env.state()["terminals"][0]["endpoint"].clone();
-    let _ = std::fs::remove_file(endpoint.as_str().unwrap());
+    crate::adopt::forget_hosts(&env.dir.join("state").join("server.json"));
     (env, id)
 }
 

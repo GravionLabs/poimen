@@ -7,6 +7,7 @@ mod server_dir;
 mod test_env;
 
 mod adopt;
+mod adopt_late;
 mod agent;
 mod agent_answer;
 mod agent_error_reset;

@@ -83,6 +83,7 @@ fn target(inner: &mut Inner, space_id: &str, now: u64) -> Option<Target> {
     let entry = found.and_then(|found| inner.terminals.iter().find(|t| t.info.id == found.id));
     let blocked = match entry {
         None => Some("the space has no agent"),
+        Some(e) if e.is_late() => Some("the agent's host has not answered yet"),
         Some(e) if e.host.is_none() => Some("the agent has ended"),
         Some(e) => not_ready(&e.info, draft(e).is_some()),
     };
