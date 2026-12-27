@@ -156,7 +156,7 @@ describe("the poimen demo", () => {
     const backend = createPoimenDemo();
     expect(await backend.invoke("terminal_create", { spaceId: "s1", cwd: null })).toBe("t-new-1");
     const snapshot = await backend.invoke<WireSnapshot>("snapshot");
-    expect(snapshot.terminals.at(-1)).toMatchObject({
+    expect(snapshot.terminals?.at(-1)).toMatchObject({
       terminal_id: "t-new-1",
       space_id: "s1",
       cwd: root,
