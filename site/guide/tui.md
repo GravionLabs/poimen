@@ -11,7 +11,7 @@ poimen
 poimen --machine devbox   # the server of a configured machine
 ```
 
-The TUI talks to a `poimen-server` and [starts one when none runs](/guide/console#the-server-must-run), except inside a poimen terminal and with `--machine`. [Console: Setup](/guide/console#setup) says where the binary is, how to run a server on a machine without the app and which server the TUI talks to; `poimen doctor` checks it. For one command at a time, such as in a script, use the [CLI](/guide/console#the-cli).
+The TUI talks to a `poimen-server` and [starts one when none runs](/guide/console#the-server-must-run), except inside a poimen terminal. With `--machine` no local server is started, and the machine's own server is started on the machine when none runs there. [Console: Setup](/guide/console#setup) says where the binary is, how to run a server on a machine without the app and which server the TUI talks to; `poimen doctor` checks it. For one command at a time, such as in a script, use the [CLI](/guide/console#the-cli).
 
 
 ## The screen

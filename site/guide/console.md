@@ -22,7 +22,7 @@ The console talks to a `poimen-server` and, when none runs on your machine, star
 The console starts none:
 
 - inside a poimen terminal (`POIMEN_SOCKET` is set), where it uses that terminal's server,
-- with [`--machine`](#remote-machines-machine-and-poimen-machines), which leaves your local server alone,
+- on your machine with [`--machine`](#remote-machines-machine-and-poimen-machines): no local server is started, and the machine's own server is started on the machine when none runs there,
 - for `poimen machines`, `open`, `skills`, `doctor`, `integration`, `sandbox setup`, `--help` and `--version`.
 
 On a machine without the app (a server, a VM) install the `poimen-cli` package of the release (`.deb` or `.rpm`, it conflicts with the app package). It holds the console `poimen`, the server `poimen-server` and its PTY host `poimen-pty-host`, all in `/usr/bin`. Installing it starts no server: the console starts one per user with the first command that needs it. You can also start it yourself:
