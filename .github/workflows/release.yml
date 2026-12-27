@@ -1,17 +1,25 @@
 # Release on main, built from the versioning actions of GravionLabs/ci.
 #
+# Build first, tag and publish last: a failed build leaves a draft release that is not public, no commit and no tag.
 # push to main (the merge commit of the release PR release/next -> main):
-#   ci.yml (frontend and Rust checks) -> determine-version (GitVersion.yml) -> gh-release: git-cliff writes CHANGELOG.md
-#   and commits it to main ([skip ci]), tags v<version> and creates the GitHub Release as a draft. Then the installers
-#   (Linux x64, macOS arm64, Windows x64) are built from the tag and attached to the draft, the `publish` job makes it
-#   public, and only then are the delivered issues and shipped milestones closed. The macOS app is signed and notarized when the Apple secrets exist (#45, docs/releasing.md) and the Windows installer is not signed; the `checksums` job attaches SHA256SUMS and attests them (#522).
+#   ci.yml (frontend and Rust checks) -> determine-version (GitVersion.yml) -> draft-release: a draft of v<version>
+#   without a tag. The installers (Linux x64, macOS arm64, Windows x64), the server, the CLI and the srt packages are
+#   built from the commit of the run (each writes the version into its own checkout, scripts/release-stamp.mjs) and
+#   uploaded into the draft; `sbom` adds the SBOM and `checksums` SHA256SUMS. Then, after all of them are green, the
+#   `publish` job runs gh-release: one commit with the version, the protocol table and CHANGELOG.md (git-cliff,
+#   [skip ci]) on top of the built commit, pushed to main together with the tag v<version>, and the draft is published
+#   with its notes. It fails before the first write when main moved. Only then are the delivered issues and shipped
+#   milestones closed. The macOS app is signed and notarized when the Apple secrets exist (#45, docs/releasing.md) and
+#   the Windows installer is not signed; the `checksums` job attests SHA256SUMS (#522).
+#   A push whose tree equals the tree of the latest stable tag releases nothing (scripts/release-needed.mjs): the
+#   release job ends without a version, and every job that builds or carries something is skipped.
 #
 # workflow_dispatch: the channel comes from the branch (determine-version of GravionLabs/ci, input `channel: auto`).
 #   A version that is not above the latest stable tag is refused (scripts/release-check-version.mjs).
 #   release/next: <next stable>-rc<nnn> (nnn = commits since the last stable tag, zero-padded to three digits so
-#   GitHub sorts the releases right): the pre-release for the manual acceptance (docs/manual-acceptance.md).
-#   gh-release tags v<version> on release/next and creates a GitHub pre-release (no changelog commit, no issue
-#   closing, no commit to main or release/next), and the installers are attached.
+#   GitHub sorts the releases right): the pre-release for the manual acceptance (docs/manual-acceptance.md). The same
+#   order: draft, builds, checksums, then gh-release tags v<version> on the built commit (also when release/next moved)
+#   and publishes the draft as a GitHub pre-release (no commit, no changelog commit, no issue closing).
 #   any other branch: <next stable>-beta<nnn>: the same installer matrix, uploaded as workflow artifacts (seven days);
 #   no tag, release or commit. A dispatch on main is refused (main releases through the push).
 #   A version with a suffix has no MSI (WiX needs a numeric version) and no RPM (an RPM version allows no '-').
@@ -22,18 +30,19 @@
 #
 # The installers use the building block of GravionLabs/ci that tauri-app.yml is made of (tauri/installers, pinned to the commit of a release), not
 # the reusable workflow itself: tauri-app.yml determines the version, drafts and publishes the release and writes the
-# changelog on its own (this workflow keeps the manifest commit, git-cliff notes and issue closing of gh-release)
+# changelog on its own (this workflow keeps its own release commit, git-cliff notes and issue closing)
 # and assumes a Cargo workspace at the repository root (poimen's crate is src-tauri/).
 #
-# The release job (stable only) writes the released version into package.json, src-tauri/Cargo.toml ([workspace.package], inherited by the app and the poimen-* crates; and Cargo.lock) and
-# src-tauri/tauri.conf.json before the changelog commit, so a build of the tag reports the released version. The job
-# release-next-version then merges the tag into release/next.
+# A stable release commits the released version into package.json, src-tauri/Cargo.toml ([workspace.package], inherited
+# by the app and the poimen-* crates; and Cargo.lock) and src-tauri/tauri.conf.json, so the tag reports the version the
+# binaries were built with. The job release-next-version then merges the tag into release/next.
 #
 # Secrets come from two environments that admit only `main` and `release/next` (docs/releasing.md, "Environments"):
 #   signing: APPLE_* and TAURI_SIGNING_*. A beta of another branch names no environment, so it is unsigned.
 #   ci-app: CI_APP_ID and CI_APP_PRIVATE_KEY of the GitHub App GravionLabs CI. The rulesets of `main` and `release/**`
 #   require a pull request and the `ci` check; the app is a bypass actor, so the version and changelog commits are
-#   pushed with its token. The GITHUB_TOKEN cannot bypass a ruleset.
+#   pushed with its token. The GITHUB_TOKEN cannot bypass a ruleset. The draft, the uploads and an rc need only the
+# GITHUB_TOKEN.
 name: Release
 
 on:
@@ -58,115 +67,58 @@ jobs:
       actions: read # the `ci` job of ci.yml asks for it; a call that grants less does not start
     uses: ./.github/workflows/ci.yml
 
+  # Stable only: the version and its draft release. Nothing is committed or tagged here.
   release:
-    name: Release
-    timeout-minutes: 90 # the longest good run is 35 minutes; gh-release may wait out a rate limit (15 minutes)
+    name: Release draft
+    timeout-minutes: 10
     needs: test
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
-    environment: ci-app
     outputs:
       version: ${{ steps.version.outputs.semver }}
-      release-id: ${{ steps.release-id.outputs.id }}
+      release-id: ${{ steps.draft.outputs.release-id }}
     permissions:
-      contents: write # changelog commit, tag, GitHub Release
+      contents: write # the draft release
     steps:
-      - name: Create CI app token
-        id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.CI_APP_ID }}
-          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # required by GitVersion
-          token: ${{ steps.app-token.outputs.token }} # pushes the version commit past the main ruleset
+          persist-credentials: false
+
+      # An empty release pull request changes no file: without this every push to main releases a new patch version.
+      # The pushed commit is compared, not main, which may have moved.
+      - name: Check for changes to release
+        id: check
+        env:
+          SHA: ${{ github.sha }}
+        run: node scripts/release-needed.mjs "$SHA"
 
       - name: Determine version
+        if: ${{ steps.check.outputs.changed == 'true' }}
         id: version
         uses: GravionLabs/ci/versioning/determine-version@v1
         with:
           gitversion-config-file: GitVersion.yml
 
-      # The status bar shows the Tauri app version (tauri.conf.json), so the released version is written into the
-      # manifests and committed to main before gh-release adds the changelog commit and tags that HEAD.
-      - name: Set version in manifests
-        env:
-          VERSION: ${{ steps.version.outputs.semver }}
-        run: |
-          set -euo pipefail
-          # Workspace, every poimen* entry of Cargo.lock, package.json and tauri.conf.json; refuses a version that is not x.y.z.
-          node scripts/release-set-version.mjs "$VERSION"
-          # The protocol of this release, for the previous-release test (poimen-server/tests/it/previous_release.rs).
-          protocol="$(sed -n -E 's/^pub const PROTOCOL_VERSION: u32 = ([0-9]+);$/\1/p' src-tauri/crates/poimen-protocol/src/lib.rs)"
-          [[ "$protocol" =~ ^[0-9]+$ ]] || { echo "no PROTOCOL_VERSION found" >&2; exit 1; }
-          table=src-tauri/crates/poimen-server/tests/fixtures/release-protocols.json
-          jq --arg tag "v$VERSION" --argjson protocol "$protocol" '.[$tag] = $protocol' "$table" > "$RUNNER_TEMP/release-protocols.json"
-          cp "$RUNNER_TEMP/release-protocols.json" "$table"
-          git diff --quiet || {
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -am "chore(release): set version $VERSION [skip ci]"
-            git push origin HEAD:main
-          }
-
-      # Commits CHANGELOG.md to main, then tags that commit (create-version-tag runs inside gh-release; a tag created
-      # before it would leave git-cliff's --unreleased notes empty) and creates the release as a draft. `publish: false`
-      # keeps it one, also when a re-run completes the draft of an earlier run; the publish job makes it public and
-      # close-delivered then closes the issues and milestones.
-      # A token of its own: one is valid for an hour, and gh-release may wait out a rate limit.
-      - name: Create CI app token for the release
-        id: release-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.CI_APP_ID }}
-          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-issues: read
-          permission-pull-requests: read
-
-      - name: Create GitHub Release
-        uses: GravionLabs/ci/versioning/gh-release@v1
+      # One draft per version: a later run finds it, deletes the files of another commit and names its own; a
+      # published version fails. No git tag is created.
+      - name: Create or find the draft release
+        if: ${{ steps.check.outputs.changed == 'true' }}
+        id: draft
+        uses: GravionLabs/ci/tauri/draft-release@v1
         with:
           version: ${{ steps.version.outputs.semver }}
-          changelog-file: CHANGELOG.md
-          cliff-config: cliff.toml
-          update-changelog: "true"
-          publish: "false"
-          close-issues: "false"
-          close-milestones: "false"
-          token: ${{ steps.release-token.outputs.token }}
 
-      # The installers are uploaded to this release (tauri-action releaseId).
-      - name: Find the release id
-        id: release-id
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v${{ steps.version.outputs.semver }}
-        run: |
-          set -euo pipefail
-          # Not `gh api releases/tags/<tag>`: that answers only for a published release, not for a draft.
-          id="$(gh release view "$TAG" --json databaseId --jq .databaseId --repo "$GITHUB_REPOSITORY")"
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-
-  # Manual dispatch: rc on release/next (tag and GitHub pre-release only), beta elsewhere (no tag, no release). No
-  # manifest or changelog commit, no issue closing; the installers set the version in their own checkout. The default
-  # token pushes the tag (no branch is written).
-  # Brings the stable release to release/next: merges its tag, so that GitVersion counts rc and beta versions there
-  # from it, and writes the version files (#2284): the version commit above was made on main, so a poimen* crate added
+  # Brings the published stable release to release/next: merges its tag, so that GitVersion counts rc and beta versions
+  # there from it, and writes the version files (#2284): the release commit is made on main, so a poimen* crate added
   # on release/next since would keep the old version in Cargo.lock and the next release PR would fail
   # release-version.test.mjs on its merge ref. release-protocols.json is taken from main as a whole. No [skip ci]: the
   # commit may be the head of the release PR, whose checks must run.
   release-next-version:
     name: Carry the version to release/next
     timeout-minutes: 10
-    needs: release
+    needs: [release, publish]
+    if: ${{ !cancelled() && needs.release.outputs.version != '' && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     environment: ci-app
     permissions:
@@ -185,7 +137,7 @@ jobs:
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main # with the version and changelog commits of the release job; all tags come with the history
+          ref: main # with the release commit of the publish job; all tags come with the history
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }} # pushes past the release ruleset
 
@@ -200,8 +152,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node scripts/release-carry.mjs "$VERSION"
 
+  # Manual dispatch: rc on release/next (a draft, published as a GitHub pre-release by `publish`), beta elsewhere (no
+  # draft, no tag, no release). No manifest or changelog commit, no issue closing; the installers set the version in
+  # their own checkout.
   prerelease:
-    name: Pre-release
+    name: Pre-release draft
     timeout-minutes: 20
     needs: test
     if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -209,13 +164,14 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.semver }}
       channel: ${{ steps.version.outputs.channel }}
-      release-id: ${{ steps.release-id.outputs.id }}
+      release-id: ${{ steps.draft.outputs.release-id }}
     permissions:
-      contents: write # tag, GitHub pre-release (rc only)
+      contents: write # the draft release (rc only)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # required by GitVersion
+          persist-credentials: false
 
       - name: Determine version
         id: version
@@ -231,41 +187,22 @@ jobs:
           set -euo pipefail
           [[ "$CHANNEL" =~ ^(rc|beta)$ ]] || { echo "a dispatch on $GITHUB_REF_NAME is channel '$CHANNEL'; stable releases come from the push to main" >&2; exit 1; }
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}[0-9]{3,}$ ]] || { echo "unexpected $CHANNEL version: $VERSION" >&2; exit 1; }
-          # Stops a branch that lacks the latest stable release in its history, before anything is tagged.
+          # Stops a branch that lacks the latest stable release in its history, before the draft is created.
           node scripts/release-check-version.mjs "$VERSION"
 
-      # gh-release marks the release as a pre-release because the version has a pre-release part. Without
-      # update-changelog nothing is committed; the git-cliff notes only list the unreleased changes.
-      - name: Create GitHub pre-release
+      - name: Create or find the draft release
         if: ${{ steps.version.outputs.channel == 'rc' }}
-        uses: GravionLabs/ci/versioning/gh-release@v1
+        id: draft
+        uses: GravionLabs/ci/tauri/draft-release@v1
         with:
           version: ${{ steps.version.outputs.semver }}
-          changelog-file: CHANGELOG.md
-          cliff-config: cliff.toml
-          update-changelog: "false"
-          publish: "false"
-          close-issues: "false"
-          close-milestones: "false"
-
-      - name: Find the release id
-        id: release-id
-        if: ${{ steps.version.outputs.channel == 'rc' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v${{ steps.version.outputs.semver }}
-        run: |
-          set -euo pipefail
-          # Not `gh api releases/tags/<tag>`: that answers only for a published release, not for a draft.
-          id="$(gh release view "$TAG" --json databaseId --jq .databaseId --repo "$GITHUB_REPOSITORY")"
-          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   installers:
     name: Installers ${{ matrix.target }}
     timeout-minutes: 60 # the longest good run is 24 minutes
     needs: [test, release, prerelease]
-    # release runs on the push, prerelease on a dispatch; the one that runs must have succeeded.
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    # release runs on the push, prerelease on a dispatch; the one that runs must have succeeded and set a version.
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
@@ -288,12 +225,18 @@ jobs:
           # A version with a suffix (0.10.0-rc003) is no numeric WiX version, so it bundles only the NSIS -setup.exe.
           - { os: windows-latest, target: x86_64-pc-windows-msvc, suffix-args: "--bundles nsis" }
     steps:
-      # The tag carries the manifests with the released version.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # The tag of a stable release or an rc; a beta has no tag and builds the commit of the dispatch.
-          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          ref: ${{ github.sha }} # the commit of the run: a release has no tag yet
           persist-credentials: false
+
+      # Stable only: the released version and the protocol table, as `publish` commits them.
+      - name: Write the released version
+        if: ${{ needs.release.outputs.version != '' }}
+        shell: bash
+        env:
+          STABLE_VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/release-stamp.mjs "$STABLE_VERSION"
 
       # poimen-server, its PTY host poimen-pty-host and the agent-scripts runner of the pinned tag (ADR 0019, #1316)
       # ship next to the app (bundle.externalBin in tauri.bundle.conf.json, which needs the target-suffixed files at
@@ -366,6 +309,14 @@ jobs:
             } >> "$GITHUB_ENV"
           done
 
+      - name: Check that the draft is still this run's
+        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+        run: bash scripts/release-draft-check.sh "$TAG"
+
       - uses: GravionLabs/ci/tauri/installers@v1
         # tauri-action signs the app and its externalBin sidecars (hardened runtime) and notarizes when the step above
         # exported the Apple variables.
@@ -419,7 +370,7 @@ jobs:
     name: Server ${{ matrix.target }}
     timeout-minutes: 20 # the longest good run is 7 minutes
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write # upload the assets to the release
@@ -435,8 +386,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          ref: ${{ github.sha }} # the commit of the run: a release has no tag yet
           persist-credentials: false
+
+      # Stable only: the released version and the protocol table, as `publish` commits them.
+      - name: Write the released version
+        if: ${{ needs.release.outputs.version != '' }}
+        shell: bash
+        env:
+          STABLE_VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/release-stamp.mjs "$STABLE_VERSION"
 
       - name: Build the static server
         run: |
@@ -479,6 +438,14 @@ jobs:
           tar -tzf "dist/$name.tar.gz"
           tar -tzf "dist/$relay.tar.gz"
 
+      - name: Check that the draft is still this run's
+        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+        run: bash scripts/release-draft-check.sh "$TAG"
+
       - name: Attach to the release
         if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
         env:
@@ -501,7 +468,7 @@ jobs:
     name: Server aarch64-apple-darwin
     timeout-minutes: 20
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: macos-latest
     environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
@@ -516,8 +483,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          ref: ${{ github.sha }} # the commit of the run: a release has no tag yet
           persist-credentials: false
+
+      # Stable only: the released version and the protocol table, as `publish` commits them.
+      - name: Write the released version
+        if: ${{ needs.release.outputs.version != '' }}
+        shell: bash
+        env:
+          STABLE_VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/release-stamp.mjs "$STABLE_VERSION"
 
       - name: Build the server
         run: |
@@ -572,6 +547,14 @@ jobs:
           COPYFILE_DISABLE=1 tar -czf "../$archive" -- *
           tar -tzf "../$archive"
 
+      - name: Check that the draft is still this run's
+        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+        run: bash scripts/release-draft-check.sh "$TAG"
+
       - name: Attach to the release
         if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
         env:
@@ -595,7 +578,7 @@ jobs:
     name: CLI ${{ matrix.target }}
     timeout-minutes: 20 # the longest good run is 6 minutes
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write # upload the assets to the release
@@ -613,8 +596,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          ref: ${{ github.sha }} # the commit of the run: a release has no tag yet
           persist-credentials: false
+
+      # Stable only: the released version and the protocol table, as `publish` commits them.
+      - name: Write the released version
+        if: ${{ needs.release.outputs.version != '' }}
+        shell: bash
+        env:
+          STABLE_VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/release-stamp.mjs "$STABLE_VERSION"
 
       - name: Test the packaging script
         shell: bash
@@ -661,6 +652,14 @@ jobs:
             if [[ "$VERSION" != *-* ]]; then ./nfpm package -f "$cfg" -p rpm -t dist; fi
           fi
 
+      - name: Check that the draft is still this run's
+        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+        run: bash scripts/release-draft-check.sh "$TAG"
+
       - name: Attach to the release
         if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
         shell: bash
@@ -685,7 +684,7 @@ jobs:
     name: srt (${{ matrix.platforms }})
     timeout-minutes: 15 # the longest good run is 2 minutes; the macOS notarization waits on Apple
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
@@ -704,8 +703,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          ref: ${{ github.sha }} # the commit of the run: a release has no tag yet
           persist-credentials: false
+
+      # Stable only: the released version and the protocol table, as `publish` commits them.
+      - name: Write the released version
+        if: ${{ needs.release.outputs.version != '' }}
+        shell: bash
+        env:
+          STABLE_VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/release-stamp.mjs "$STABLE_VERSION"
 
       - uses: ./.github/actions/setup-srt
 
@@ -749,6 +756,14 @@ jobs:
           # After signing: the hardened runtime must not stop the binary. A failure keeps the draft release unpublished.
           node scripts/smoke-srt.mts "dist/srt-$RUN_PLATFORM.tar.gz"
 
+      - name: Check that the draft is still this run's
+        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+        run: bash scripts/release-draft-check.sh "$TAG"
+
       - name: Attach to the release
         if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
         env:
@@ -765,15 +780,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # SHA256SUMS over the attached installers and update archives, and a build provenance attestation over the same
-  # files (#522): `gh attestation verify <file> --repo GravionLabs/poimen` shows that a download was built by this
-  # workflow from the tag. The macOS installer is signed (#45); this also covers the files with no platform signature (Linux packages, archives, the Windows installers). Runs only when every
-  # installer was attached (a partial release gets no SHA256SUMS) and never for a beta (no release).
+  # The SBOM of the built commit (with the released version), attached to the draft before `checksums`, so SHA256SUMS
+  # and the attestation cover it. gh-release gets `sbom: "false"`.
+  sbom:
+    name: SBOM
+    timeout-minutes: 10
+    needs: [release, prerelease]
+    if: ${{ !cancelled() && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # upload the SBOM to the draft
+    env:
+      TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Write the released version
+        if: ${{ needs.release.outputs.version != '' }}
+        env:
+          STABLE_VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/release-stamp.mjs "$STABLE_VERSION"
+
+      - name: Generate the SBOM
+        uses: GravionLabs/ci/sbom/generate@v1
+        with:
+          output-file: ${{ runner.temp }}/sbom.spdx.json
+
+      - name: Check that the draft is still this run's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-draft-check.sh "$TAG"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/sbom.spdx.json" --clobber --repo "$GITHUB_REPOSITORY"
+
+  # SHA256SUMS over the attached installers, update archives and the SBOM, and a build provenance attestation over the
+  # same files (#522): `gh attestation verify <file> --repo GravionLabs/poimen` shows that a download was built by this
+  # workflow from the built commit. The macOS installer is signed (#45); this also covers the files with no platform
+  # signature (Linux packages, archives, the Windows installers). Runs on the draft, before anything is written to the
+  # repository, only when every file was attached, and never for a beta (no release).
   checksums:
     name: Checksums and provenance
     timeout-minutes: 15
-    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt]
-    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && needs.srt.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
+    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt, sbom]
+    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && needs.srt.result == 'success' && needs.sbom.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write # download the assets, upload SHA256SUMS
@@ -784,7 +839,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Test the checksum script
@@ -803,28 +858,57 @@ jobs:
         with:
           subject-checksums: dist/SHA256SUMS
 
+      - name: Check that the draft is still this run's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-draft-check.sh "$TAG"
+
       - name: Upload SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
 
-  # The release stays a draft while the installers are built: an installer whose signature check failed is
-  # never downloadable. Publishes only when every asset job and the checksums succeeded.
+  # The only job that writes to the repository, after every file is built and checked. gh-release commits the version,
+  # the protocol table and CHANGELOG.md on top of the built commit and pushes the commit and the tag in one push (rc:
+  # only the tag, on the built commit), then writes the notes and publishes the draft. It tags before it publishes.
   publish:
     name: Publish the release
-    timeout-minutes: 10
+    timeout-minutes: 45 # gh-release may wait out a rate limit (15 minutes)
     needs: [release, prerelease, installers, server-linux, server-macos, cli, srt, checksums]
     if: ${{ !cancelled() && needs.checksums.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
+    environment: ${{ needs.release.outputs.version != '' && 'ci-app' || '' }}
     permissions:
-      contents: write # publish the draft
-    env:
-      TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+      contents: write # the rc tag and the publishing
     steps:
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+      # Created here: it is valid for one hour, and the builds take longer together. The stable release pushes its
+      # commit past the main ruleset.
+      - name: Create CI app token
+        if: ${{ needs.release.outputs.version != '' }}
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: read
+          permission-pull-requests: read
+
+      - name: Commit, tag and publish
+        uses: GravionLabs/ci/versioning/gh-release@v1
+        with:
+          version: ${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+          expected-commit: ${{ github.sha }}
+          version-command: ${{ needs.release.outputs.version != '' && 'node scripts/release-stamp.mjs "$VERSION"' || '' }}
+          changelog-file: CHANGELOG.md
+          cliff-config: cliff.toml
+          update-changelog: ${{ needs.release.outputs.version != '' && 'true' || 'false' }}
+          sbom: "false" # the job `sbom` attached it
+          close-issues: "false"
+          close-milestones: "false"
+          token: ${{ steps.app-token.outputs.token || github.token }}
 
   # Closed only once the stable release is public, so a release that stays a draft closes nothing. Both actions are
   # idempotent; close-release-issues reads the release PR from GITHUB_SHA, the merge commit of the push.
@@ -1043,16 +1127,29 @@ jobs:
           # The AUR accepts only the branch master.
           git push origin HEAD:master
 
-  # A failed or timed-out asset job leaves the release a draft: publish does not run and nothing is downloadable. The
-  # summary names the tag and how to finish it (docs/releasing.md, "Draft until complete").
+  # A failed or timed-out job leaves the release a draft: nothing is downloadable. The summary says what was written
+  # and how to finish the release (docs/releasing.md, "Draft until complete").
   failed-release:
     name: Failed release summary
     timeout-minutes: 5
-    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt, checksums]
-    if: ${{ always() && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' && (needs.installers.result != 'success' || needs.server-linux.result != 'success' || needs.server-macos.result != 'success' || needs.cli.result != 'success' || needs.srt.result != 'success' || needs.checksums.result != 'success') }}
+    needs:
+      [
+        release,
+        prerelease,
+        installers,
+        server-linux,
+        server-macos,
+        cli,
+        srt,
+        sbom,
+        checksums,
+        publish,
+      ]
+    if: ${{ always() && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' && needs.publish.result != 'success' }}
     runs-on: ubuntu-24.04
     env:
       TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+      PUBLISH: ${{ needs.publish.result }}
     steps:
       - name: Write the summary
         run: |
@@ -1060,7 +1157,14 @@ jobs:
           {
             echo "### $TAG is not published"
             echo
-            echo "The release of $TAG is still a draft: an asset job failed or timed out, so \`publish\` did not run."
+            echo "The release of $TAG is still a draft, visible only to people with write access."
             echo
-            echo "The tag and the draft are kept. Finish the release with \"Re-run failed jobs\" on this run (docs/releasing.md, \"Draft until complete\")."
+            if [ "$PUBLISH" = skipped ]; then
+              echo "A job before \`publish\` failed, timed out or was canceled: nothing was committed or tagged and no issue was closed."
+            else
+              echo "\`publish\` did not finish. Its log says whether the release commit and the tag were pushed."
+            fi
+            echo
+            echo "Finish the release with \"Re-run failed jobs\" on this run. When the branch moved on or the fix needs a"
+            echo "new commit, the next run for this version takes the draft over (docs/releasing.md, \"Draft until complete\")."
           } >> "$GITHUB_STEP_SUMMARY"

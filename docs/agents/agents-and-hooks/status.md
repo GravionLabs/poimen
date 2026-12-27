@@ -26,6 +26,8 @@ Read before you touch status reports, their mapping onto panes, the attention, s
   The `Glob` and `Grep` tools did not exist in that build, so their dialog was never seen and they offer no question.
 - The app decides when a system notification is sent, from the result of `Attention.observe` that also feeds the notification center and the sounds, because only the app knows whether its window is focused.
   With the app closed nothing is shown; the `notify` hooks of the server cover that.
-- System notifications are sent by the app from Rust through `tauri-plugin-notification`, never from the webview and never with a listener.
+- System notifications are sent by the app from Rust, through `tauri-plugin-notification` except on Windows, never from the webview and never with a listener.
   A handler registered with `on_action`, or an `onAction` listener of the webview, makes the plugin wait on a thread per notification on macOS and Windows, and on macOS that wait polls the Notification Center from the main run loop: enough of them froze the window.
   The source scan and the capability check in `src-tauri/tests/` and the lockfile check of the console tests fail on that.
+- Only Windows reports a click on a notification without waiting for it, through the `Activated` callback of the toast, so Windows shows it with `tauri-winrt-notification` directly.
+  On macOS and Linux a click is reported only to a caller that waits for or tracks each notification, which poimen does not do.

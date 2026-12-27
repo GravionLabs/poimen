@@ -57,7 +57,8 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   The setup tab reports its end through a marker file in the temp directory, so this needs a setup
   typed into a shell that understands `&&`/`||` (sh, bash, zsh, fish, PowerShell 7). If the setup
   fails (or does not end within 30 minutes) the root pane stays at its prompt and shows a notice
-  instead. It has no effect without a `setup`, in an untrusted project or for later panes. Any
+  instead. The held command survives a restart of the server, and the 30 minutes count from the
+  first start; closing the root pane or ending its shell drops it. It has no effect without a `setup`, in an untrusted project or for later panes. Any
   other value is a warning and counts as `"start"`.
 - `teardown`: a command. It runs in the worktree through your shell (`$SHELL -lc`; on Windows `pwsh`, else `powershell.exe`, with `-NoProfile -Command`) before "Clean up merged tasks" removes a worktree (and before "Clean up task…" removes the worktrees of a multi-repo task, where a failing teardown keeps the whole task), and from the palette entry "Project: Run teardown" (in the directory of the focused space). Timeout 5 minutes, output capped at 1 MB. A failing or timed-out teardown stops the removal of that worktree and shows its output; it does not run when a space closes. In an untrusted project it does not run; the cleanup then asks whether to remove without it.
 - `verify`: a command that checks the work in the repository, such as the tests. The server
@@ -128,7 +129,7 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
 - `presets[]`: `name` (unique) and `panes[]` exactly as in `layout`, or `tabs[]` (#655: tabs with a
   `command` or a `root` split tree and `children[]` tabs, as in a named layout). Each is a palette
   entry `Preset: <name>` that builds new tabs at the end of the focused space, a child tab below
-  its parent; a `tabs[]` preset is built by `poimen-server` (protocol 7).
+  its parent; a `tabs[]` preset is built by `poimen-server` (protocol 7), for the app and the TUI.
 
 The entries are read for the focused space and again when the palette opens. While the project
 file is not trusted they show a lock; running one opens the trust dialog (see Trust).

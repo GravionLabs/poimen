@@ -1,5 +1,5 @@
 // `pnpm check:changed [base]` runs the checks the changed paths need. The path rules are in scripts/changed-paths.json,
-// which the `changes` job of .github/workflows/ci.yml reads too (`--github-output`).
+// which the `changes` job of .github/workflows/ci.yml reads too (`--github-output`; `--last-green` for a push).
 // The frontend runs only the specs related to the changed files and no build; `--all` runs everything.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -198,6 +198,21 @@ export function changedFiles(base) {
 }
 
 /**
+ * The commit a push to `branch` is compared with: the newest of `commits` (HEAD and its ancestors, newest first) whose
+ * run of the workflow ended green; undefined without one. A run of the release pull request has the same branch, but
+ * covers only what `main` adds, so it does not count.
+ */
+export function lastGreen(runs, commits, branch) {
+  const green = new Set(
+    runs
+      .filter((r) => r.conclusion === "success" && r.head_branch === branch)
+      .filter((r) => r.event === "push" || r.event === "workflow_dispatch")
+      .map((r) => r.head_sha),
+  );
+  return commits.find((sha) => green.has(sha));
+}
+
+/**
  * Runs one step. Quiet (the default): stdout and stderr are captured and returned, so a passing step prints nothing.
  * Verbose: the output streams as it is produced and `output` is empty.
  */
@@ -231,14 +246,19 @@ export function runSteps(steps, { verbose = false, run = runStep, log = () => {}
 
 function main(argv) {
   const args = argv.filter((a) => !a.startsWith("--"));
+  if (argv.includes("--last-green")) {
+    // CI: `changes` job of a push. Prints the commit, or nothing when no ancestor has a green run.
+    const { workflow_runs: runs } = JSON.parse(fs.readFileSync(args[0], "utf8"));
+    const commits = git("rev-list", "--topo-order", "HEAD").split("\n");
+    console.log(lastGreen(runs, commits, args[1]) ?? "");
+    return 0;
+  }
   const rules = loadRules();
   const deps = crateDeps();
   if (argv.includes("--github-output")) {
-    // CI: `changes` job. Not a pull request or no base: everything runs (decided in the workflow).
-    const files = execFileSync("git", ["diff", "--name-only", args[0], "HEAD"], {
-      cwd: root,
-      encoding: "utf8",
-    })
+    // CI: `changes` job. Without a base everything runs (decided in the workflow). A moved file counts with both names,
+    // or a move out of an area would not run it.
+    const files = git("diff", "--name-only", "--no-renames", args[0], "HEAD")
       .split("\n")
       .filter(Boolean);
     console.log(files.join("\n"));

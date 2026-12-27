@@ -1,7 +1,7 @@
 # GitHub views
 
 The `gh` client, the GitHub tab (pull requests, issues, milestones), the task picker and Azure DevOps.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic; the topic files name the ADRs of their topic.
 
 - `github/gh-client.md`: before you touch the `gh` client, its cache or errors, or add a `gh` write.

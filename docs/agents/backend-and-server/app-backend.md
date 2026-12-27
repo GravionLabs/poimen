@@ -15,6 +15,13 @@ Read before you touch the `Backend` trait, `poimen_backend.rs`, a Tauri command 
 - A Linux AppImage runs a per-version copy of the server, so its hooks call the stable link (`poimen_server::stage_root`, `prepare`).
 - A GUI app does not get the login-shell `PATH`, so `gh`, `node` and the server are searched with `gui_path.rs`.
 
+## A crashed server
+
+The app starts it again once (ADR 0009 amendment, `server_recovery.rs`).
+
+- The `server started` and `server shutting down` lines of `server.log` are how the app tells a crash from a wanted stop: keep their wording, and write the second on every clean end.
+- The event watcher's first `poimen.connected` can come before the frontend listens, so a read snapshot counts as a first connection too.
+
 ## Automatic restart of an outdated server
 
 The server is restarted without a question only when nothing would be lost (ADR 0009 amendment).

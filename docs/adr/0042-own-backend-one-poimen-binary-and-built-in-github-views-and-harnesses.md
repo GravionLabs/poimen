@@ -1,6 +1,6 @@
 # ADR 0042: Own backend, one poimen binary and built-in GitHub views and harnesses
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-27)
 - Date: 2026-12-17
 - Issues: #2146
 - Supersedes: [ADR 0003](0003-own-terminal-backend-without-herdr.md)
@@ -10,6 +10,7 @@
 - Builds on: [ADR 0007](0007-plugin-system-with-sandboxed-worker-and-view-contexts.md)
 - Builds on: [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)
 - Builds on: [ADR 0015](0015-terminal-history-log-on-disk.md)
+- Not built: the offer of the app to link `poimen` into `/usr/local/bin` on macOS.
 
 This ADR consolidates the decisions in force in the ADRs it supersedes. It decides nothing new.
 

@@ -18,8 +18,12 @@ pub(super) fn open(app: &mut App) {
     let ctx = palette::Context {
         space: space.is_some(),
         terminal: app.selected.is_some(),
+        machine: app.machine,
+        // The directory of a space of a machine is not on this disk: a file found at the same
+        // path here would type its commands into a terminal there.
         project: space
             .as_ref()
+            .filter(|_| !app.machine)
             .map(|(_, cwd, _)| actions::project_entries(cwd, home.as_deref()))
             .unwrap_or_default(),
     };
@@ -39,7 +43,9 @@ pub(super) fn remember(app: &App) {
     let picked = app.command_palette.as_ref();
     let picked = picked.and_then(|p| Some((p.used()?, p.space_cwd(), p.keys())));
     if let (Some((used, cwd, keys)), Some(home)) = (picked, home_path(app)) {
-        let here = (!cwd.is_empty()).then_some((cwd, keys.as_slice()));
+        // On a machine no project entry is offered, so `keys` says nothing about which of them
+        // the local project at the same path still lists.
+        let here = (!app.machine && !cwd.is_empty()).then_some((cwd, keys.as_slice()));
         recent::record(&home, used, here);
     }
 }

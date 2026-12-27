@@ -8,7 +8,7 @@ The rail at the right window edge has one icon per view (Files, Changes, Checks)
 
 - **Files.** The file tree of the space's directory, with the git status of each file against the base branch. A folder shows the strongest change below it. The filter field narrows the names already loaded, and *Ignored* shows or hides ignored files.
 - **Changes.** Inside a git repository: the changed files with their added and removed lines. A click opens the diff in the [Changes tab](/guide/changes).
-- **Checks.** When the branch has a pull request: its check runs. A failing check has *Log*, which opens it in the browser.
+- **Checks.** When the branch has a pull request: its check runs. A failing check has *Log*, which opens it in the browser. The switch [**Watch pull request**](/guide/github#watching-a-pull-request) lets failed checks, a conflict and new review comments prompt the agent of the space.
 
 <Screenshot src="space-panel-dark.png" light="space-panel-light.png" alt="The Project panel on the right of the window with its views Files, Changes and Checks (one shown at a time): the file tree with git status letters, three changed files with line counts and a pull request with two passing checks and one failing check" caption="The Project panel: files, changes and checks of the active space (demo data)." />
 

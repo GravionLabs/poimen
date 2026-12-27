@@ -1,7 +1,8 @@
 # ADR 0040: Scripted runs, agent scripts, triggered runs and gh-aw
 
-- Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
+- Status: Accepted (owner decision 2026-12-27); "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
+- Amended: 2026-12-26 (#2581: the pull request watch; #2582: its prompt about failed checks; #2585: its prompts about conflicts and review comments); 2026-12-27 (#2667: a system clock that went back)
 - Issues: #2144, #2217
 - Supersedes: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md)
 - Supersedes: [ADR 0017](0017-script-environment-for-runs.md)
@@ -258,7 +259,8 @@ Scripts and bots run only in the desktop apps, never on iOS.
 - **Registration:** `server.json` keeps repository, file and trusted hash.
   At every due time the server reads the schedule from the file again and runs it with `--expect-sha256`.
 - **Clock:** wall clock, so sleep counts as downtime.
-  A handled due time is persisted before the run starts and is never handled again.
+  A handled due time is persisted before the run starts and is never handled again, also when the clock goes back by 5 minutes or less.
+  When the handled time is more than 5 minutes after the clock (it was ahead and was corrected), it is set back to now: nothing is caught up, and the next due time after now starts, also one that ran while the clock was ahead.
   A new schedule counts from its registration.
 - **Missed runs:** after downtime a schedule runs **once**, at the first server start or wake, when the newest missed time is at most **12 hours** old; otherwise it is skipped and recorded.
 - **No autostart:** `poimen-server` is not started at login; it keeps running after the app window closes, and schedules fire while it runs.
@@ -368,6 +370,24 @@ A bot is a git repository of its own, the **bot home**: `SOUL.md` (identity, wri
 - poimen only reads from GitHub for a bot, and the run cannot write there.
 - Injected text can end up in `MEMORY.md` or `SOUL.md` and so in every later run.
   The user reviews the bot home with git; a run cannot commit.
+
+### Pull request watch
+
+A space can have a watch on a pull request of the repository behind its `origin`.
+Two decisions bind it:
+
+- The owner decided on 2026-12-25 that the watch is built before the feature freeze of 1.0 ([ADR 0043](0043-stable-interfaces-with-1-0.md), amended for it).
+- The watch runs in `poimen-server`, where the bot triggers already ask GitHub, so it works while the app is closed.
+
+Its rules:
+
+- It is polled with `gh` every 5 minutes.
+- It is off by default: only the user's request switches it on for a space.
+- It never watches a fork: a pull request whose head is in another repository ends the watch before anything else of it is used.
+- It prompts with a fixed text.
+  The server sends one when the pull request conflicts with its base branch and one when the checks of the head commit failed, each at most once per head commit, and one for new review comments and reviews.
+- Unlike a bot, it prompts on comments, which others write.
+  Only those of a person with access to the repository (owner, member, collaborator) or of a bot count, never those of the login of `gh`, and no text of them is typed.
 
 ### GitHub Agentic Workflows (gh-aw)
 

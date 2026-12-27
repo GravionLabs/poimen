@@ -1,8 +1,9 @@
 # ADR 0041: Agents started without asking: worktree workers, other spaces and cleanup
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-27)
 - Date: 2026-12-17
 - Issues: #2145
+- Amended: 2026-12-27 (#2657: `create_space` is never covered by a grant)
 - Supersedes: [ADR 0025](0025-worktree-workers-open-in-the-calling-space.md)
 - Supersedes: [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md)
 - Supersedes: [ADR 0026](0026-worktree-starts-need-no-confirmation.md)
@@ -11,6 +12,7 @@
 - Builds on: [ADR 0012](0012-mcp-server-for-agent-sessions.md)
 - Builds on: [ADR 0014](0014-hibernate-idle-agents.md)
 - Builds on: [ADR 0021](0021-mcp-2026-07-28-and-its-extensions.md)
+- Not built: `request_grant` with `resume: <run id>` (a grant moved to a lead in another terminal), and the action "stop agents started under this grant" of the app.
 
 This ADR consolidates the decisions in force in the ADRs it supersedes. It decides nothing new.
 
@@ -63,14 +65,15 @@ These hold for both rules, worktree starts and starts in another space.
 ### What asks or needs a grant
 
 - `prompt_agent`, `write_terminal` and `stop_terminal` into a terminal the caller did not start ask per call or need a grant; `write_terminal` into such a terminal is never covered by a grant.
-- `start_shell`, `start_agent` without `worktree` and `create_space` into a space the caller did not create ask per call or need a grant while `agents.crossSpaceStarts` is not `"allow"`.
+- `start_shell` and `start_agent` without `worktree` into a space the caller did not create ask per call or need a grant while `agents.crossSpaceStarts` is not `"allow"`.
+- `create_space` asks per call, also from the own space, while `agents.crossSpaceStarts` is not `"allow"`; a grant never covers it.
 - A worktree start asks per call or needs a grant with `worktrees` while the user has not allowed it, and for a reuse that is not free.
 
 ### The scoped grant
 
 - The grant is held by the **server**, not by the MCP process. `poimen mcp` sends each write with its caller terminal, the server answers `covered` or `needs confirmation`, and `poimen mcp` asks the app only on the second answer. The server counts `started_by` agents for the limit. The grant guards `poimen mcp` as the per-call confirmation does: a process that speaks the socket protocol itself is not stopped by it (ADR 0012).
 - **Spaces** by server-resolved space id, a fixed list at grant time. Names the agent supplies are never matched. A space the lead creates later (`create_space`) is added only through the same confirmation (a "plan change"), never silently; the one exception is the worktree space below.
-- **Tools:** a subset of `start_agent`, `prompt_agent`, `start_shell`, `stop_terminal` and `create_space`.
+- **Tools:** a subset of `start_agent`, `prompt_agent`, `start_shell` and `stop_terminal`. `write_terminal` into a terminal the lead did not start and `create_space` are never covered: a request that names one of them is refused. A stored grant of an earlier version that lists `create_space` is restored and covers its other tools only.
 - **Maximum parallel agents:** a number across all granted spaces, counted by the server from agents the lead started (`started_by`) that are not `done`, `error` or `gone`. A start over it is refused with the reason, not queued.
 - **Duration:** ends at the first of the end of the lead run (`run.finished`, or the lead terminal gone), revocation, or an expiry, default 8 hours and at most 24; there is no grant without an end.
 - It never covers another machine. A remote machine is reached through its own `poimen mcp` and needs its own grant, confirmed on its own (ADR 0008, ADR 0012).

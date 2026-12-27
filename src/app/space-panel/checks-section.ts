@@ -7,7 +7,8 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxMessage, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxSwitch, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
+import { FORK_REASON, PullWatch, watchReason } from "../core/pull-watch";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { errorText, ghErrorOf, type DetailCheck, type PullDetail } from "../github/pulls";
@@ -42,11 +43,12 @@ export function logUrl(check: DetailCheck): string | null {
  * The Checks section of the space panel (#1427): the pull request of the branch of the space's
  * directory (`SpacesStore.pulls`) and its check runs (`github_pull_detail`). The runs are read
  * again when the head commit, the state or a check count of the pull request changes; the section
- * itself never polls. Read-only.
+ * itself never polls. The pull request is read-only; the one control is the switch of the server's
+ * watch on it (`PullWatch`, #2583).
  */
 @Component({
   selector: "app-space-panel-checks",
-  imports: [HxButton, HxMessage, HxTag, HxTooltip, Icon, LoadingRows],
+  imports: [HxButton, HxMessage, HxSwitch, HxTag, HxTooltip, Icon, LoadingRows],
   templateUrl: "./checks-section.html",
   styleUrl: "./checks-section.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,6 +64,24 @@ export class ChecksSection {
     const pull = this.pull();
     return pull ? prState(pull) : null;
   });
+  private readonly pullWatch = inject(PullWatch);
+  private readonly watch = computed(() => {
+    const space = this.space();
+    return space ? this.pullWatch.watches().get(space.space_id) : undefined;
+  });
+  protected readonly showSwitch = computed(
+    () => this.pull()?.state === "open" || this.watch() !== undefined,
+  );
+  protected readonly watching = computed(() => {
+    const watch = this.watch();
+    return !!watch && !watch.ended && watch.number === this.pull()?.number;
+  });
+  protected readonly watchLine = computed(() => {
+    if (this.pull()?.isCrossRepository) return FORK_REASON;
+    const watch = this.watch();
+    return watch ? watchReason(watch) : null;
+  });
+
   /** A new value means the check runs may differ from the ones read. */
   private readonly version = computed(() => {
     const p = this.pull();
@@ -105,6 +125,15 @@ export class ChecksSection {
         error: typeof error === "string" ? error : errorText(error),
       });
     }
+  }
+
+  /** The switch keeps showing the server's state: it moves when the answer arrives. */
+  protected toggleWatch(event: Event): void {
+    event.preventDefault();
+    const space = this.space();
+    const pull = this.pull();
+    if (!space || !pull) return;
+    void this.pullWatch.set(space.space_id, this.watching() ? undefined : pull.number);
   }
 
   protected open(url: string): void {

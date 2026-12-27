@@ -8,7 +8,6 @@ use std::path::Path;
 /// The wire types that had no test of their own when this check came in. Never add to it.
 const UNTESTED: &[&str] = &[
     "AgentGrants",
-    "AgentWriteNotice",
     "CleanupLeft",
     "CleanupRemoved",
     "ErrorBody",

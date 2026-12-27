@@ -15,6 +15,8 @@ import { remarkSitePages } from "./src/lib/markdown.mts";
 const base = process.env["SITE_BASE"] ?? "/";
 const prefix = base.replace(/\/$/, "");
 const REPO_URL = "https://github.com/GravionLabs/poimen";
+// The picture of a shared link (`public/social-preview.png`); crawlers take an absolute address only.
+const SOCIAL_IMAGE = `https://gravionlabs.github.io${prefix}/social-preview.png`;
 
 /** A link to a file of `public/` (the examples): no page, so the link check does not know it. */
 const isPublicFile = (link) =>
@@ -57,6 +59,11 @@ export default defineConfig({
       description:
         "A desktop GUI to watch and steer your AI coding agent sessions with editor tabs, menus and a status sidebar.",
       favicon: "/logo.png",
+      // Starlight writes `twitter:card` (`summary_large_image`) by itself, but names no picture.
+      head: [
+        { tag: "meta", attrs: { property: "og:image", content: SOCIAL_IMAGE } },
+        { tag: "meta", attrs: { name: "twitter:image", content: SOCIAL_IMAGE } },
+      ],
       social: [{ icon: "github", label: "GitHub", href: REPO_URL }],
       editLink: { baseUrl: `${REPO_URL}/edit/main/site/` },
       sidebar: guideSidebar,

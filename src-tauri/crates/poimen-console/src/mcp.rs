@@ -52,7 +52,9 @@ use poimen_client::Client;
 use poimen_client::agent::{
     self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_with,
 };
-use poimen_client::protocol::{AgentStatus, AgentWriteAction, AgentWriteNotice, TranscriptState};
+use poimen_client::protocol::{
+    AgentStatus, AgentWriteAction, AgentWriteNotice, TranscriptState, WriteAllowance,
+};
 use poimen_core::{agent_events, harness};
 use serde_json::{Value, json};
 
@@ -255,7 +257,7 @@ fn tool_error(message: &str) -> Value {
 }
 
 fn tools() -> Value {
-    let none = json!({"type": "object", "properties": {}});
+    let none = json!({"type": "object", "properties": {}, "additionalProperties": false});
     json!([
         {
             "name": "list_spaces",
@@ -267,7 +269,7 @@ fn tools() -> Value {
             "description": "The poimen terminals: id, space, name, state, agent kind and status, tokens, and `memory_bytes`, `memory_kind` (`pss` or `rss`) and `cpu_percent` (percent of one core) where the server reports them (absent otherwise, never zero). Optionally of one space, then with `totals` of that space. Compact: `get_terminal` has the source of a status, its times and its recent changes.",
             "inputSchema": {"type": "object", "properties": {
                 "space": {"type": "string", "description": "Space id; all spaces when absent."}
-            }},
+            }, "additionalProperties": false},
         },
         {
             "name": "get_terminal",
@@ -328,9 +330,9 @@ fn tools() -> Value {
                         "mode": {"type": "string"},
                         "branch": {"type": "string"},
                         "ref": {"type": "string"}
-                    }},
+                    }, "additionalProperties": false},
                 "new_space": {"type": "boolean", "default": false, "description": "With `worktree`: open the agent in a new space on the worktree instead of in `space`."}
-            }, "required": ["harness"]},
+            }, "required": ["harness"], "additionalProperties": false},
         },
         {
             "name": "start_shell",
@@ -354,12 +356,13 @@ fn tools() -> Value {
         limits::tool(),
         {
             "name": "prompt_agent",
-            "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked, and, with the reset time, while its account is near its usage limit (also slash commands; wait until then). The answer has `started: false` and a `note` when the agent started no turn in time; its status is then still that of the previous turn. It names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s), unless your grant covers it or you started that agent on a new worktree without asking (see start_agent). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results`, each with its own `dispatch`, and lists the ones left out (e.g. working or blocked) in `skipped`.",
+            "description": "Types a prompt into the agent of a terminal. Refused: a `text` with a control character other than newline and tab or with an invisible format character (U+200D inside an emoji is allowed; the error names the character and its position), and one that starts with `!` (shell mode). Also refused while that agent is working or blocked, and, with the reset time, while its account is near its usage limit (also slash commands; wait until then). The answer has `started: false` and a `note` when the agent started no turn in time; its status is then still that of the previous turn. It names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s), unless your grant covers it or you started that agent on a new worktree without asking (see start_agent). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results`, each with its own `dispatch`, and lists the ones left out (e.g. working or blocked) in `skipped`.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id. Give this or `to`."},
                 "to": {"type": "string", "description": "A group in your own space: `@all`, `@idle` or `@<agent kind>`."},
-                "text": {"type": "string", "description": "The prompt."}
-            }, "required": ["text"]},
+                "text": {"type": "string", "description": "The prompt."},
+                "space": {"type": "string", "description": "With `to`: your own space, the only one a group resolves in; ignored with `terminal`."}
+            }, "required": ["text"], "additionalProperties": false},
         },
         {
             "name": "wait_agent",
@@ -367,7 +370,7 @@ fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."},
                 "timeout_s": {"type": "number", "description": "Seconds to wait (default 300, at most 3600). On timeout the current status is returned with timed_out true."}
-            }, "required": ["terminal"]},
+            }, "required": ["terminal"], "additionalProperties": false},
         },
         wait_any::tool(),
         {
@@ -378,14 +381,14 @@ fn tools() -> Value {
                 "outcome": {"type": "string", "enum": ["succeeded", "failed", "cancelled"]},
                 "summary": {"type": "string", "description": "What came out, at most three sentences."},
                 "files": {"type": "array", "items": {"type": "string"}, "description": "The files you changed."}
-            }, "required": ["outcome", "summary"]},
+            }, "required": ["outcome", "summary"], "additionalProperties": false},
         },
         {
             "name": "read_agent",
             "description": "The last assistant message of the agent's transcript in a terminal (Claude Code, Copilot CLI and Codex CLI), with the session id. An error when the terminal has no agent transcript. A read tool: any space, no confirmation.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."}
-            }, "required": ["terminal"]},
+            }, "required": ["terminal"], "additionalProperties": false},
         },
     ])
 }
@@ -395,6 +398,16 @@ enum Fail {
     Tool(String),
     /// The question is open in the app; the call answers a task (#1601).
     Pending(confirm_task::Pending),
+}
+
+impl Fail {
+    /// The message of a failed read, for the commands of the CLI.
+    fn into_message(self) -> String {
+        match self {
+            Fail::Tool(message) => message,
+            Fail::Unknown | Fail::Pending(_) => "the request failed".into(),
+        }
+    }
 }
 
 impl<E: std::fmt::Display> From<E> for Fail {
@@ -413,6 +426,7 @@ fn call(
     let terminal_id = env.terminal_id;
     match name {
         "list_spaces" => {
+            runs::only_keys(args, &[])?;
             let spaces = client.list_spaces().map_err(server_error)?;
             let list: Vec<Value> = spaces
                 .iter()
@@ -426,6 +440,7 @@ fn call(
             Ok(json!({"spaces": list}))
         }
         "list_terminals" => {
+            runs::only_keys(args, &["space"])?;
             let space = args.get("space").and_then(Value::as_str);
             let terminals = client.list_terminals(space).map_err(server_error)?;
             let mut v =
@@ -455,6 +470,7 @@ fn call(
         }
         "read_terminal" => screen::read_terminal(client, args),
         "whoami" => {
+            runs::only_keys(args, &[])?;
             let Some(id) = terminal_id.filter(|i| !i.is_empty()) else {
                 return Ok(json!({"in_poimen": false}));
             };
@@ -488,10 +504,14 @@ fn call(
         "limit_state" => limits::limit_state(client, env, args),
         "stop_terminal" => stop::stop_terminal(client, env, args),
         "write_terminal" => write::write_terminal(client, env, args),
-        "prompt_agent" if args.get("to").is_some_and(|to| !to.is_null()) => {
-            group::prompt_group(client, env, args)
+        "prompt_agent" => {
+            runs::only_keys(args, &["terminal", "to", "text", "space"])?;
+            if args.get("to").is_some_and(|to| !to.is_null()) {
+                group::prompt_group(client, env, args)
+            } else {
+                prompt::prompt_agent(client, env, args)
+            }
         }
-        "prompt_agent" => prompt::prompt_agent(client, env, args),
         "wait_agent" => {
             prompt::wait_agent(client, args, cancel).map(|v| report::with_report(client, v))
         }
@@ -509,7 +529,7 @@ fn text_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// Allows a write into `space_id`: freely in the caller's own space, else only with the user's yes
-/// in the app. Returns whether the user confirmed.
+/// in the app. Returns what allowed it.
 fn authorize(
     client: &Client,
     env: &Env,
@@ -518,7 +538,7 @@ fn authorize(
     terminal_id: Option<&str>,
     text: &str,
     always_ask: bool,
-) -> Result<bool, Fail> {
+) -> Result<WriteAllowance, Fail> {
     let ask = WriteAsk {
         space_id,
         action,
@@ -528,7 +548,7 @@ fn authorize(
         worktree: false,
         grant: None,
     };
-    authorize_as(client, env, &ask).map(|a| a == Authorized::Confirmed)
+    authorize_as(client, env, &ask).map(Into::into)
 }
 
 /// [`authorize`], saying how the write was allowed (a covered one names its grant). A write the
@@ -586,7 +606,7 @@ fn announce(
     action: AgentWriteAction,
     terminal_id: Option<&str>,
     text: &str,
-    confirmed: bool,
+    allowed: WriteAllowance,
 ) {
     let Some(caller) = env.terminal_id.filter(|i| !i.is_empty()) else {
         return;
@@ -597,8 +617,9 @@ fn announce(
         space_id: space_id.to_owned(),
         terminal_id: terminal_id.map(str::to_owned),
         text: text.to_owned(),
-        confirmed,
+        confirmed: allowed == WriteAllowance::Dialog,
         repository: None,
+        allowed_by: Some(allowed),
     });
 }
 
@@ -611,11 +632,17 @@ fn agent_error(e: AgentError) -> Fail {
 }
 
 /// The agent status a wait ends on: the agent finished a turn, needs the user, failed or ended.
-fn is_final(status: AgentStatus) -> bool {
+pub(crate) fn is_final(status: AgentStatus) -> bool {
     matches!(
         status,
         AgentStatus::Done | AgentStatus::Blocked | AgentStatus::Error | AgentStatus::Gone
     )
+}
+
+/// Whether `id` has the shape of an id the server gives a terminal (`t` and a number).
+pub(crate) fn is_terminal_id(id: &str) -> bool {
+    id.strip_prefix('t')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The status a wait answers with: `running` for a command that reports no agent status.
@@ -629,6 +656,7 @@ fn status_of(status: AgentStatus, running: bool) -> Value {
 /// `read_agent {terminal}`: the last assistant message of the agent's transcript, read by the
 /// server of the terminal (`agent.transcript`), so it works for a remote machine too.
 fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
+    runs::only_keys(args, &["terminal"])?;
     let terminal = text_arg(args, "terminal")
         .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
     let known = client.list_terminals(None).map_err(server_error)?;
@@ -643,6 +671,29 @@ fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
     {
         report::mark_read(client, terminal, info.dispatch.as_deref());
     }
+    last_message(client, terminal)
+}
+
+/// The most lines `read_terminal` and `poimen read` give.
+pub(crate) const READ_LINES_MAX: usize = 500;
+
+/// The answer of `read_terminal` for `poimen read`, without its `lines` check of the tool call.
+pub(crate) fn screen_text(
+    client: &Client,
+    terminal: &str,
+    lines: Option<usize>,
+) -> Result<Value, String> {
+    let args = json!({"terminal": terminal, "lines": lines});
+    screen::read_terminal(client, &args).map_err(Fail::into_message)
+}
+
+/// The answer of `read_agent` for `poimen read --agent`. It leaves the terminal's report unread.
+pub(crate) fn agent_text(client: &Client, terminal: &str) -> Result<Value, String> {
+    last_message(client, terminal).map_err(Fail::into_message)
+}
+
+/// The last assistant message of the transcript of the agent in `terminal`.
+fn last_message(client: &Client, terminal: &str) -> Result<Value, Fail> {
     // One reader per terminal and process; `restart` makes every answer start at the beginning.
     let follower = format!("mcp-{}", std::process::id());
     let answer = client
@@ -681,4 +732,63 @@ fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
 
 fn server_error(e: poimen_client::ClientError) -> Fail {
     Fail::Tool(format!("poimen-server: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use poimen_server::integration::KINDS;
+
+    use super::tools;
+
+    /// The compiled guide's `poimen mcp` reference.
+    fn guide() -> &'static str {
+        let (_, text) = crate::skills::GUIDES[0]
+            .references
+            .iter()
+            .find(|(name, _)| *name == "mcp")
+            .expect("the mcp reference");
+        text
+    }
+
+    /// The backticked names of the guide's line that starts with `label`.
+    fn listed(label: &str) -> Vec<&'static str> {
+        let line = guide()
+            .lines()
+            .find_map(|l| l.strip_prefix(label))
+            .unwrap_or_else(|| panic!("no line `{label}`"));
+        line.split('`').skip(1).step_by(2).collect()
+    }
+
+    #[test]
+    fn the_guide_names_exactly_the_tools_of_the_server() {
+        let mut named = listed("Read tools: ");
+        named.extend(listed("Write tools: "));
+        let tools = tools();
+        let mut served: Vec<_> = tools
+            .as_array()
+            .expect("a list of tools")
+            .iter()
+            .map(|t| t["name"].as_str().expect("a tool name"))
+            .collect();
+        named.sort_unstable();
+        served.sort_unstable();
+        assert_eq!(named, served);
+    }
+
+    #[test]
+    fn the_guide_names_exactly_the_kinds_with_an_mcp_entry() {
+        let (_, rest) = guide()
+            .split_once("`poimen integration install ")
+            .expect("the install command");
+        let (named, _) = rest.split_once('`').expect("the end of the command");
+        let named: BTreeSet<_> = named.split('|').collect();
+        let with_mcp: BTreeSet<_> = KINDS
+            .iter()
+            .filter(|k| k.mcp.is_some())
+            .map(|k| k.name)
+            .collect();
+        assert_eq!(named, with_mcp);
+    }
 }

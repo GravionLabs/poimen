@@ -9,7 +9,9 @@ export type MachineStatus =
   | { state: "connected"; version: string }
   | { state: "waiting"; error: string; retryInMs: number }
   /** The device key it was paired with is lost: no connection until the user pairs again. */
-  | { state: "pairAgain" };
+  | { state: "pairAgain" }
+  /** The machine closes every new session: it no longer accepts the phone. Still retried. */
+  | { state: "notAccepted" };
 
 /** A paired machine (`app::MachineView`). */
 export interface Machine {
@@ -75,6 +77,12 @@ export interface PhoneSettings {
 export class Bridge {
   listMachines(): Promise<Machine[]> {
     return invoke<Machine[]>("list_machines");
+  }
+
+  /** Forgets a machine on this phone, without telling the machine; rejects with the reason as
+   * a string, and the machine then stays. */
+  removeMachine(machineId: string): Promise<void> {
+    return invoke<void>("remove_machine", { machineId });
   }
 
   /** Runs the pairing handshake for the offer `uri`; rejects with the reason as a string. */

@@ -2,15 +2,18 @@
 
 use poimen_protocol::{AttachMode, Placement, SplitDirection};
 
+mod agent_log;
 mod devices;
 mod integration;
 mod layout;
 mod open;
 mod skills;
+mod terminal;
 pub use devices::DevicesCommand;
 pub use integration::Integration;
 pub use layout::TrustFlag;
 pub use skills::SkillsCommand;
+pub use terminal::WaitArgs;
 
 /// A raw string: a `\` line continuation would drop the indentation of the next line.
 pub const USAGE: &str = r#"usage: poimen [<command>]
@@ -37,6 +40,15 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
   tab focus <tab> [<terminal>]        focuses a tab (and a terminal in it) for every client
   send <terminal> [--enter] <text..>  types the text as it is (--enter adds Enter)
   prompt <terminal> <text..>          prompts the agent; refused while it is working or blocked
+  wait <terminal>.. [--timeout <s>] [--json]
+                                      waits for the first of the terminals to be done, error,
+                                      blocked or gone and prints which. Exit: 0 done, 1 failure,
+                                      2 usage, 4 error, 5 connection lost, 7 blocked, 8 gone,
+                                      9 timeout
+  read <terminal> [--lines <n>] [--agent] [--json]
+                                      the screen text of the terminal (the last 50 lines, at most
+                                      500), or with --agent the last message of its agent
+  close <terminal> [--yes]            closes one terminal; --yes when an agent runs
   session run --harness <id> --prompt <text> [--model <m>] [--cwd <dir>] [--space <id>]
               [--run <id>] [--task <id>] [--env KEY=VALUE].. [--name <n>]
               [--placement editor|panel] [--close-on-end]
@@ -52,6 +64,11 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       4 error or gone, 5 connection lost, 6 permission refused,
                                       130 SIGINT, 143 SIGTERM
   machines [--json]                   the machines of config.json and whether their server answers
+  agent-log [--since <time|duration>] [--caller <terminal>] [--space <id|name>] [--json]
+                                      what agents wrote through mcp and who or what allowed it,
+                                      with confirmations and grants (agents.log of this machine).
+                                      --since: 30s, 15m, 2h, 7d, 2026-12-27 or
+                                      2026-12-27T13:05:00Z (UTC); --json: the lines as they are
   devices pair [--relay <url>]        pairs a phone: prints a QR code, waits for the phone and asks
                                       y/N with its check code. --relay defaults to `relay.url`
   devices list [--json]               the paired phones
@@ -85,7 +102,7 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       Detach with Ctrl+B d (Ctrl+B Ctrl+B sends Ctrl+B)
 
 --machine <name> before any command (or alone, for the TUI) uses the poimen-server of a machine
-of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, devices, sandbox and open stay local.
+of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, agent-log, devices, sandbox, open and integration stay local.
 Inside a poimen terminal the server comes from POIMEN_SOCKET, else the default socket.
 Guide: https://gravionlabs.github.io/poimen/guide/console"#;
 
@@ -173,12 +190,25 @@ pub enum Request {
         tab: String,
         terminal: Option<String>,
     },
+    /// `read <terminal> [--lines n] [--agent]`: the screen text, or the agent's last message.
+    Read {
+        terminal: String,
+        lines: Option<usize>,
+        agent: bool,
+        json: bool,
+    },
+    Close {
+        terminal: String,
+        yes: bool,
+    },
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Attach(AttachArgs),
     Request(Request),
+    /// `poimen wait`: its exit code names the outcome.
+    Wait(WaitArgs),
     /// A stdio MCP server (ADR 0012).
     Mcp,
     /// `poimen session run` (#1257, ADR 0016).
@@ -187,6 +217,8 @@ pub enum Command {
     Machines {
         json: bool,
     },
+    /// `poimen agent-log` (#2524).
+    AgentLog(crate::agent_log::AgentLogArgs),
     /// `poimen devices pair|list|revoke|approvals`.
     Devices(DevicesCommand),
     /// `poimen limits [--json]` (#1513).
@@ -221,8 +253,8 @@ pub struct Invocation {
     pub command: Command,
 }
 
-/// [`parse`] after a leading `--machine <name>` or `--machine=<name>`. `mcp` and `doctor` are
-/// local only: with a machine they are a usage error.
+/// [`parse`] after a leading `--machine <name>` or `--machine=<name>`. A command that only acts
+/// on this machine is a usage error with a machine.
 pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
     let (machine, rest) = match args.split_first() {
         Some((first, rest)) if first == "--machine" => match rest.split_first() {
@@ -250,10 +282,18 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             Command::Limits { .. } => {
                 return Err("`poimen limits` reads this machine only".into());
             }
+            Command::AgentLog(_) => {
+                return Err("`poimen agent-log` reads this machine only".into());
+            }
             Command::Devices(_) => {
                 return Err(
                     "`poimen devices` manages the phones of this machine; it takes no --machine"
                         .into(),
+                );
+            }
+            Command::Integration(_) => {
+                return Err(
+                    "`poimen integration` changes this machine only; run it on the machine".into(),
                 );
             }
             Command::SandboxSetup => {
@@ -271,6 +311,14 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             }
             Command::Machines { .. } => {
                 return Err("`poimen machines` lists the machines; it takes no --machine".into());
+            }
+            Command::Request(Request::SpaceNew { ref dir, .. })
+                if !crate::space_tab::is_absolute_anywhere(dir) =>
+            {
+                return Err(format!(
+                    "`poimen --machine space new` needs an absolute path on the machine, \
+                     not `{dir}`"
+                ));
             }
             _ => {}
         }
@@ -303,6 +351,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             no_more(&pos, 0)?;
             Ok(Command::Machines { json })
         }
+        "agent-log" => agent_log::parse(rest),
         "devices" => devices::parse(rest),
         "integration" => integration::parse(rest),
         "limits" => {
@@ -321,6 +370,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             Ok(Command::Request(Request::Status { terminal, json }))
         }
         "new" => parse_new(rest),
+        "wait" => terminal::parse_wait(rest),
+        "read" => terminal::parse_read(rest),
+        "close" => terminal::parse_close(rest),
         "send" => {
             let (opts, tail) = split_dashdash(rest);
             let (enter, mut pos) = switch(opts, "--enter")?;

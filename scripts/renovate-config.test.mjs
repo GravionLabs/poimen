@@ -22,3 +22,10 @@ test("the copies for other repositories under .agents/ are left alone (#1253)", 
 test("no groupName of its own: a later rule would split the group of the preset", () => {
   assert.doesNotMatch(config, /groupName\s*:/);
 });
+
+test("notify stays below 9, whose xxhash-rust has a license src-tauri/deny.toml does not allow", () => {
+  assert.match(
+    config,
+    /\{\s*matchManagers: \["cargo"\],\s*matchPackageNames: \["notify"\],\s*allowedVersions: "<9\.0\.0",\s*\}/,
+  );
+});

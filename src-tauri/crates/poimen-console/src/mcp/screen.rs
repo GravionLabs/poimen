@@ -3,7 +3,7 @@
 //! as text, so escape sequences are gone and wide and wrapped lines read as on screen. The
 //! attachment observes: it sends no input and never takes the control.
 
-use super::{Fail, runs, server_error, text_arg};
+use super::{Fail, READ_LINES_MAX, runs, server_error, text_arg};
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
@@ -122,9 +122,8 @@ pub(super) fn tail(lines: &[String], count: usize, max_bytes: usize) -> (String,
     (picked.join("\n"), n, cut)
 }
 
-/// How many lines `read_terminal` returns without `lines`, and at most.
+/// How many lines `read_terminal` returns without `lines`.
 const READ_LINES_DEFAULT: usize = 50;
-const READ_LINES_MAX: usize = 500;
 /// The most bytes of text `read_terminal` returns.
 const READ_MAX_BYTES: usize = 64 * 1024;
 

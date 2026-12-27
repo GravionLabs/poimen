@@ -3,15 +3,20 @@
 The phone app of [ADR 0037](../docs/adr/0037-phone-app-and-relay.md): it pairs with a machine and reaches it through a self-hosted relay, end to end with Noise.
 Tauri 2 mobile, Angular and helix-ui; its Rust core in `src-tauri` uses `poimen-link` and the device messages of `poimen_relay::wire`.
 The code is platform-neutral; `.github/workflows/mobile.yml` builds it for Android and iOS on pull requests that touch it.
+The Android job keeps the Gradle wrapper distribution and dependencies in the GitHub Actions cache, keyed by the Gradle files of `src-tauri/gen/android`; a pull request restores what its own earlier runs saved.
+Its APK build and Gradle tests run through `scripts/retry-download.sh`: a refused download (e.g. a 429 of Maven Central) runs the command again, at most twice more, 60 seconds apart.
 
 ## What it does
 
 - **Pairing:** scan the QR code of `poimen devices pair` (or of the app's Devices settings), or paste its `poimen-pair:` link.
   The app connects to `/v1/device` of the offer's relay with the session id `pair:<offer id>`, runs the pairing handshake, shows the six-digit check code and waits until the user confirms on the machine.
-- **Sessions:** per paired machine a Noise `IK` session over the relay with a random session id, `ping` for the server's version, a ping after 15 s of silence and the end of a connection silent for 45 s, and reconnects with a doubling delay capped at 60 s that never gives up.
+- **Sessions:** per paired machine a Noise `IK` session over the relay with a random session id, `ping` for the server's version, a ping after 15 s of silence and the end of a connection silent for 45 s, and reconnects with a doubling delay capped at 60 s that never gives up until the machine is removed.
 - **Spaces and agents:** per machine its spaces with their terminals, each agent's status and last message, from `space.list` and `terminal.list`; `agent.status_changed` changes an agent at once, any other event the server shows a device has the list asked again.
   Blocked agents come first, failed ones next, the rest in the machine's order.
   A machine that cannot be reached stays listed, marked *Unreachable* with when it was last seen and its last known spaces.
+  A machine that closes three new sessions in a row without an answer is marked *This machine no longer accepts this phone*; the attempts go on.
+- **Removing:** *Remove*, after a confirmation, deletes the machine's entry from `machines.json`, ends its connection and drops what the phone knew of it.
+  The device key stays, and nothing is sent to the machine: it does not revoke the phone, which the user does on the machine.
 - **Notifications:** while the app is hidden, an agent that turned *blocked* or *done* raises a local notification naming the agent, its terminal, space and machine, never its message or question.
   No push service is involved: the notification is made on the phone from what its session with the machine brought.
   Starting the app notifies nothing; after a reconnect, what changed meanwhile is notified.

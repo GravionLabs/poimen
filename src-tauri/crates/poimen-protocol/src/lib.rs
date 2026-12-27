@@ -25,7 +25,9 @@ pub mod lead;
 mod limits;
 mod machine_check;
 pub mod panic_line;
+mod pr_watch;
 mod private_dir;
+pub mod prompt_text;
 mod question;
 mod repo_list;
 #[cfg(unix)]
@@ -70,6 +72,7 @@ pub use grant::{
 };
 pub use limits::*;
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
+pub use pr_watch::*;
 pub use question::*;
 pub use repo_list::*;
 pub use run_command::*;

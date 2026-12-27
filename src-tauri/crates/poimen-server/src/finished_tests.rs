@@ -189,6 +189,66 @@ mod slow_git {
         record.workers.iter().map(|w| w.terminal.as_str()).collect()
     }
 
+    /// A record of the worktree `name`, whose worker is done at `done` and has no terminal left.
+    fn finished_record(env: &Env, name: &str, done: u64) -> PathBuf {
+        let path = env.dir.join(name);
+        let marked = poimen_core::finished_worktree::mark(&path, name).unwrap();
+        lock(&env.shared.finished.state).records.push(Record {
+            id: name.into(),
+            path: path.display().to_string(),
+            branch: marked.branch,
+            start: marked.start,
+            pushed: None,
+            spaces: Vec::new(),
+            workers: vec![super::super::Worker {
+                terminal: format!("gone-{name}"),
+                reported: true,
+                done_since: Some(done),
+            }],
+            user_opened: false,
+            torn_down: false,
+            teardown_failed: None,
+        });
+        path
+    }
+
+    /// Two finished worktrees and an `origin` that never answers: each sweep gives up on each
+    /// after the limit, logs it and asks again the next time.
+    #[test]
+    fn a_sweep_gives_up_on_an_origin_that_hangs_and_goes_on() {
+        let env = start("hang");
+        let repo = env.dir.join("repo");
+        run(
+            "git",
+            &repo,
+            &["worktree", "add", "-q", "-b", "y", "../wt2"],
+        );
+        run("git", &repo, &["remote", "add", "origin", "."]);
+        run("git", &repo, &["fetch", "-q", "origin"]);
+        let hang = ["config", "remote.origin.uploadpack", "exec sleep 30 #"];
+        run("git", &repo, &hang);
+        // Done later than the server's own sweeper looks, so only this test's sweeps ask.
+        let done = now_millis() + 3_600_000;
+        let paths = ["wt", "wt2"].map(|name| finished_record(&env, name, done));
+        let log = crate::log::path(&env.shared.state_file);
+        let logged = |path: &Path| {
+            let line = format!(
+                "kept {}: origin could not be asked: git ls-remote --heads origin did not answer within 1 s",
+                path.display()
+            );
+            let text = std::fs::read_to_string(&log).unwrap_or_default();
+            text.matches(&line).count()
+        };
+        let now = done + 3_600_000;
+        poimen_core::remote_git::with_limit(Duration::from_secs(1), || {
+            env.shared.finished_sweep(now);
+            assert_eq!(paths.each_ref().map(|p| logged(p)), [1, 1]);
+            env.shared.finished_sweep(now + 5_000);
+            assert_eq!(paths.each_ref().map(|p| logged(p)), [2, 2]);
+        });
+        assert_eq!(env.records().len(), 2);
+    }
+
     #[test]
     fn input_to_another_terminal_arrives_while_git_blocks_for_a_new_worker() {
         let env = start("input");

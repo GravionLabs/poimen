@@ -136,7 +136,6 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
             grant: None,
         },
     )?;
-    let confirmed = allowed == Authorized::Confirmed;
     let program = argv[0].rsplit('/').next().unwrap_or(&argv[0]).to_owned();
     let terminal = client
         .create_terminal(&TerminalCreate {
@@ -171,7 +170,7 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
         AgentWriteAction::StartShell,
         Some(&terminal.id),
         &notice,
-        confirmed,
+        allowed.into(),
     );
     Ok(json!({"terminal": terminal.id, "space": space_id, "name": terminal.name}))
 }

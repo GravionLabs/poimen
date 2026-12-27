@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use poimen_client::Client;
-use poimen_client::agent::{Authorized, WriteAsk};
+use poimen_client::agent::WriteAsk;
 use poimen_client::protocol::{AgentWriteAction, SpaceCreate, SpaceCreateResult};
 use poimen_core::{git, github, settings, task_reach};
 use serde_json::{Value, json};
@@ -91,7 +91,7 @@ pub(super) fn create_space(client: &Client, env: &Env, args: &Value) -> Result<V
     };
     let own_space = own_space.unwrap_or_default();
     let text = format!("create a space \"{name}\" for {dir}");
-    let confirmed = authorize_as(
+    let allowed = authorize_as(
         client,
         env,
         &WriteAsk {
@@ -103,7 +103,7 @@ pub(super) fn create_space(client: &Client, env: &Env, args: &Value) -> Result<V
             worktree: false,
             grant: None,
         },
-    )? == Authorized::Confirmed;
+    )?;
     let created = match client
         .create_space_with(&SpaceCreate::with_layout(&name, &dir))
         .map_err(server_error)?
@@ -124,7 +124,7 @@ pub(super) fn create_space(client: &Client, env: &Env, args: &Value) -> Result<V
         AgentWriteAction::CreateSpace,
         None,
         &text,
-        confirmed,
+        allowed.into(),
     );
     Ok(json!({
         "space": space_json(&created.space),

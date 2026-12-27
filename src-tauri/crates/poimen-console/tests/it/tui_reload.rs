@@ -79,6 +79,7 @@ fn start(f: &Fixture) -> Running {
         config: tui::config::load(Some(&f.home)),
         home: Some(f.home.display().to_string()),
         own_terminal: None,
+        machine: false,
         mirror: Some(screen.clone()),
         issues: None,
     };

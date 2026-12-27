@@ -87,6 +87,11 @@ export class SpacesStore {
   private readonly _appChannel = signal<AppChannel>("stable");
   private readonly _appUpdates = signal(true);
   private readonly _backend = signal<BackendStatus | null>(null);
+  private readonly _losses = signal(0);
+  /** An event watcher connection was seen (the first may happen before the app listens). */
+  private connectedOnce = false;
+  /** `backend` holds the failure of an automatic start, which a connection ends. */
+  private recoveryFailed = false;
 
   /**
    * Combines a pane's status with what poimen knows besides the hook (running agent-events runs
@@ -122,6 +127,8 @@ export class SpacesStore {
   readonly info = this._info.asReadonly();
   /** The last result of starting the server; `null` before the first one. */
   readonly backend = this._backend.asReadonly();
+  /** How often the connection to the local server ended, counted after the first connection. */
+  readonly losses = this._losses.asReadonly();
   /** Why the server could not be started; `null` when it ran or started. */
   readonly startFailure = computed(() => {
     const b = this._backend();
@@ -360,6 +367,31 @@ export class SpacesStore {
   }
 
   /**
+   * The server answers again after `recover_server`: takes its status and re-reads the snapshot.
+   * Unlike `ensureBackend` it never starts one.
+   */
+  async recovered(status: BackendStatus): Promise<void> {
+    this.recoveryFailed = false;
+    this._backend.set(status);
+    if (status.state === "started") this.freshSession = true;
+    this._info.set(null);
+    await this.refresh();
+  }
+
+  /** The automatic start failed or was held back: the sidebar shows `reason` with Retry. */
+  recoveryStopped(reason: string): void {
+    this.recoveryFailed = true;
+    this._backend.set({ state: "failed", reason });
+  }
+
+  /** A server answered or a new loss began: the failure of an automatic start is over. */
+  private endRecoveryFailure(): void {
+    if (!this.recoveryFailed) return;
+    this.recoveryFailed = false;
+    this._backend.set({ state: "running", reason: null });
+  }
+
+  /**
    * Calls `listener` with the first snapshot read of every backend session: at start, after the
    * event watcher reconnected and after `ensure_backend` started the server. Returns the unsubscribe.
    */
@@ -518,16 +550,19 @@ export class SpacesStore {
   /**
    * Looks up the pull request of each directory's branch. It runs with the repo reads, so it has
    * the same triggers; the 30 s cache of the gh client keeps it from asking GitHub more often. A
-   * failure keeps the previous values.
+   * failure keeps the previous values. Reads overlap (`refreshPulls`), so an answer counts only
+   * while no newer read was started.
    */
   private async readPulls(dirs: string[]): Promise<void> {
     this.pullDirs = dirs;
+    const read = ++this.pullRead;
     if (dirs.length === 0) return;
     try {
       const found = await this.bridge.invoke<Record<string, BranchPull> | undefined>(
         "branch_pulls",
         { dirs },
       );
+      if (read !== this.pullRead) return;
       this._pulls.set(new Map(Object.entries(found ?? {})));
     } catch {
       // keep the previous values
@@ -535,6 +570,8 @@ export class SpacesStore {
   }
 
   private pullDirs: string[] = [];
+  /** Number of the newest pull request read. */
+  private pullRead = 0;
 
   /** Reads the pull requests of the known directories again (#995: while checks are pending). */
   async refreshPulls(): Promise<void> {
@@ -564,10 +601,14 @@ export class SpacesStore {
   private handle(event: BackendEvent): void {
     switch (event.kind) {
       case "poimen.connected":
+        this.connectedOnce = true;
+        this.endRecoveryFailure();
         this._watchLost.set(false);
         this._connectionError.set(null);
         break;
       case "poimen.disconnected":
+        // A new loss says its own reason, not that of an earlier automatic start.
+        this.endRecoveryFailure();
         this._watchLost.set(true);
         this._connectionError.set(event.data?.reason ?? "");
         this._info.set(null);
@@ -575,6 +616,7 @@ export class SpacesStore {
         this._awake.set(false);
         // The server may come back restarted: its spaces, and the terminals whose hosts it adopted.
         this.freshSession = true;
+        if (this.connectedOnce || this._loaded()) this._losses.update((n) => n + 1);
         return;
       case "server.awake_changed":
         this._awake.set(event.data?.awake === true);

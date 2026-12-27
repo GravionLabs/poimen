@@ -14,6 +14,7 @@ on:
       - "src-tauri/Cargo.lock"
       - "pnpm-lock.yaml"
       - ".github/workflows/mobile.yml"
+      - "scripts/retry-download*.sh"
 
 concurrency:
   group: mobile-${{ github.ref }}
@@ -49,6 +50,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Restores and saves ~/.gradle/caches and ~/.gradle/wrapper. A run saves them only when the job succeeded.
+          cache: gradle
+          cache-dependency-path: |
+            mobile/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
+            mobile/src-tauri/gen/android/build.gradle.kts
+            mobile/src-tauri/gen/android/buildSrc/build.gradle.kts
+            mobile/src-tauri/gen/android/app/build.gradle.kts
+            mobile/src-tauri/gen/android/settings.gradle
+            mobile/src-tauri/gen/android/gradle.properties
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools platforms;android-36 ndk;${{ env.NDK_VERSION }}
@@ -61,10 +71,12 @@ jobs:
           targets: x86_64-linux-android
           cache-save: ${{ github.event_name != 'pull_request' }}
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri android build --debug --apk --target x86_64 --ci
+      - run: bash scripts/retry-download.test.sh
+      # Maven Central answers a download with 429 now and then: both Gradle steps are tried again on that.
+      - run: bash ../scripts/retry-download.sh pnpm tauri android build --debug --apk --target x86_64 --ci
         working-directory: mobile
       # The JVM unit tests of the Kotlin plugins (app/src/test); the build above wrote the Tauri Gradle files.
-      - run: ./gradlew testUniversalDebugUnitTest --console=plain
+      - run: bash "$GITHUB_WORKSPACE/scripts/retry-download.sh" ./gradlew testUniversalDebugUnitTest --console=plain
         working-directory: mobile/src-tauri/gen/android
 
   ios:

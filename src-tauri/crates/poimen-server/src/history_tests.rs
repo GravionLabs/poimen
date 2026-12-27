@@ -468,3 +468,74 @@ fn after_a_damaged_state_file_the_logs_stay_and_their_ids_are_not_given_again() 
     assert!(dir.join("history").join("t7").exists());
     assert_eq!(h.next_id(), 8);
 }
+
+fn worker(dir: &Path) -> Worker {
+    Worker::new(
+        dir.join("history"),
+        Arc::new(Live::new(Limits::default())),
+        dir.join("server.log"),
+    )
+}
+
+fn append(worker: &mut Worker, text: &str, at: Instant) {
+    let mut payload = vec![KIND_OUTPUT];
+    payload.extend_from_slice(text.as_bytes());
+    worker.append("t1", &frame(&payload), at);
+}
+
+fn error_lines(dir: &Path) -> usize {
+    std::fs::read_to_string(dir.join("server.log"))
+        .unwrap_or_default()
+        .matches("terminal t1: could not write")
+        .count()
+}
+
+#[test]
+fn a_failed_write_leaves_a_hole_and_the_log_is_not_scanned_per_record() {
+    let dir = temp("full");
+    let path = dir.join("history").join("t1");
+    let mut w = worker(&dir);
+    let start = Instant::now();
+    append(&mut w, "before", start);
+    assert_eq!(w.opens, 1);
+
+    w.disk_full = true;
+    append(&mut w, "lost", start);
+    // Within the wait: dropped without a try.
+    append(&mut w, "lost too", start + RETRY / 2);
+    assert_eq!(w.opens, 1);
+    // After the wait: one try, which fails and starts the next wait.
+    append(&mut w, "still full", start + RETRY);
+    append(&mut w, "lost three", start + RETRY + RETRY / 2);
+    assert_eq!(w.opens, 2);
+    assert_eq!(read(&path), vec![out("before")]);
+
+    w.disk_full = false;
+    append(&mut w, "after", start + RETRY * 2);
+    append(&mut w, "more", start + RETRY * 2);
+    assert_eq!(w.opens, 3);
+    assert_eq!(
+        read(&path),
+        vec![out("before"), Record::Hole, out("after"), out("more")]
+    );
+    assert_eq!(error_lines(&dir), 1);
+}
+
+#[test]
+fn a_write_error_after_a_successful_write_is_reported_again() {
+    let dir = temp("full-again");
+    let mut w = worker(&dir);
+    let start = Instant::now();
+    for n in 0..2u32 {
+        w.disk_full = true;
+        append(&mut w, "lost", start + RETRY * 2 * n);
+        append(&mut w, "lost", start + RETRY * 2 * n + RETRY);
+        w.disk_full = false;
+        append(&mut w, "kept", start + RETRY * 2 * n + RETRY * 2);
+    }
+    assert_eq!(error_lines(&dir), 2);
+    assert_eq!(
+        read(&dir.join("history").join("t1")),
+        vec![Record::Hole, out("kept"), Record::Hole, out("kept")]
+    );
+}

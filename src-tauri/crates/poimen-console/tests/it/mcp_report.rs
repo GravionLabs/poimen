@@ -597,13 +597,11 @@ fn a_report_read_with_wait_any_wait_agent_or_read_agent_is_never_typed() {
         } else {
             json!(helper)
         };
-        call(
-            &f,
-            Some(&lead),
-            None,
-            tool,
-            json!({ key: target, "timeout_s": 5 }),
-        );
+        let mut args = json!({ key: target });
+        if tool != "read_agent" {
+            args["timeout_s"] = json!(5);
+        }
+        call(&f, Some(&lead), None, tool, args);
         let stored = f
             .client
             .list_terminals(None)

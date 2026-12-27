@@ -65,7 +65,7 @@ export class SystemNotifications {
       const text = notificationText(this.store.all(), pane, status, settings.showQuestion);
       // Agent events never use a toast (docs/STYLEGUIDE.md), so a failure is only logged.
       this.bridge
-        .invoke<boolean>("system_notify", text)
+        .invoke<boolean>("system_notify", { ...text, pane: paneId })
         .catch((e: unknown) => console.warn(`poimen: cannot show a notification: ${String(e)}`));
     }
   }

@@ -21,6 +21,15 @@ pub enum AgentWriteAction {
     CreateSpace,
 }
 
+impl AgentWriteAction {
+    /// Whether a scoped grant can cover the write (ADR 0041): `write_terminal` and
+    /// `create_space` ask per call.
+    #[must_use]
+    pub fn grantable(self) -> bool {
+        !matches!(self, Self::WriteTerminal | Self::CreateSpace)
+    }
+}
+
 /// Params of `agent.confirm` (#615): an agent (the terminal `caller_terminal_id`) wants to write
 /// into `space_id`, which is not its own space. The server asks the connected app and answers
 /// when the user did, or after `wait_ms` (default and cap [`CONFIRM_WAIT_MS`]).
@@ -86,6 +95,30 @@ pub struct AgentWriteNotice {
     /// the directory of the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
+    /// What allowed the write, for the server's `agents.log`; absent from an older console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_by: Option<WriteAllowance>,
+}
+
+/// What allowed an agent's write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum WriteAllowance {
+    /// It went into the caller's own space.
+    OwnSpace,
+    /// It went into a terminal the caller had started itself, in another space.
+    OwnTerminal,
+    /// The user said yes in the app.
+    Dialog,
+    /// A grant covered it (ADR 0018).
+    Grant { id: String },
+    /// The user's setting for worktree starts (ADR 0026).
+    WorktreeRule,
+    /// The user's setting for starts in other spaces (ADR 0034).
+    CrossSpaceSetting,
+    /// A reason this version does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 /// The place of a terminal's tab in the app (ADR 0010).

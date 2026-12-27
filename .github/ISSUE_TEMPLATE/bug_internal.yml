@@ -24,6 +24,28 @@ body:
         2. ...
     validations:
       required: true
+  - type: dropdown
+    id: regression
+    attributes:
+      label: Does it break something an earlier release shipped?
+      description: 'Answer for triage, which sets the label (CONTRIBUTING.md, "Bug labels").'
+      options:
+        - "Yes"
+        - "No"
+        - "Not sure"
+    validations:
+      required: true
+  - type: dropdown
+    id: critical
+    attributes:
+      label: Does it block daily work or lose data?
+      description: 'Answer for triage, which sets the label (CONTRIBUTING.md, "Bug labels").'
+      options:
+        - "Yes"
+        - "No"
+        - "Not sure"
+    validations:
+      required: true
   - type: textarea
     id: criteria
     attributes:

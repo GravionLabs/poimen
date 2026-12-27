@@ -23,10 +23,10 @@ use crate::{ApiResult, Inner, Shared, invalid, lock, not_found, now_millis, pars
 
 /// A confirmed grant.
 #[derive(Debug, Clone)]
-struct Grant {
-    id: String,
-    lead: String,
-    spaces: Vec<String>,
+pub(super) struct Grant {
+    pub(super) id: String,
+    pub(super) lead: String,
+    pub(super) spaces: Vec<String>,
     tools: Vec<AgentWriteAction>,
     max_agents: u32,
     /// The user let it cover worktree starts (#1448); never without being asked for it.
@@ -39,11 +39,13 @@ struct Grant {
 #[derive(Clone)]
 pub(super) struct Ask {
     pub(super) lead: String,
-    spaces: Vec<String>,
-    tools: Vec<AgentWriteAction>,
-    max_agents: u32,
-    worktrees: bool,
+    pub(super) spaces: Vec<String>,
+    pub(super) tools: Vec<AgentWriteAction>,
+    pub(super) max_agents: u32,
+    pub(super) worktrees: bool,
     duration_s: u64,
+    /// The length of the plan, for the log; the plan itself is not kept.
+    pub(super) plan_len: usize,
 }
 
 /// The user's yes: all the spaces, the limit and the worktree starts asked for, or less.
@@ -188,6 +190,9 @@ impl Shared {
             .map(|g| (g, reason))
             .collect();
         drop(active);
+        for (grant, why) in &gone {
+            self.log_grant_end(&inner, grant, why.as_str());
+        }
         self.end_grants(gone, now_millis());
         if changed {
             self.persist(&inner);
@@ -243,10 +248,17 @@ impl Shared {
             };
             if let Some(why) = why_not {
                 self.log("grants", &format!("grant {} not restored: {why}", g.id));
-                if !alive {
-                    gone.push((Grant::from(g), GrantEndReason::LeadGone));
+                let reason = if !alive {
+                    Some(GrantEndReason::LeadGone)
                 } else if g.expires_at <= now_ms {
-                    gone.push((Grant::from(g), GrantEndReason::Expired));
+                    Some(GrantEndReason::Expired)
+                } else {
+                    None
+                };
+                let end = reason.map_or("not_restored", GrantEndReason::as_str);
+                self.log_grant_end(inner, &Grant::from(g), end);
+                if let Some(reason) = reason {
+                    gone.push((Grant::from(g), reason));
                 }
                 continue;
             }
@@ -376,6 +388,12 @@ impl Shared {
         });
         let dropped = !gone.is_empty();
         drop(active);
+        if dropped {
+            let inner = lock(&self.inner);
+            for (grant, why) in &gone {
+                self.log_grant_end(&inner, grant, why.as_str());
+            }
+        }
         let ended_changed = self.end_grants(gone, now);
         if dropped || ended_changed {
             self.persist_grants();
@@ -449,9 +467,10 @@ pub(super) fn prepare(
     if p.plan.trim().is_empty() {
         return Err(invalid("`plan` is empty"));
     }
-    if p.tools.is_empty() || p.tools.contains(&AgentWriteAction::WriteTerminal) {
+    if p.tools.is_empty() || !p.tools.iter().all(|t| t.grantable()) {
         return Err(invalid(
-            "`tools` must name write tools and never write_terminal",
+            "`tools` must name write tools and never write_terminal or create_space: \
+             they ask per call",
         ));
     }
     if p.max_agents == 0 {
@@ -485,6 +504,7 @@ pub(super) fn prepare(
             max_agents: p.max_agents,
             worktrees: p.worktrees,
             duration_s,
+            plan_len: p.plan.chars().count(),
         },
         wait_ms,
         lead_name,
@@ -517,11 +537,16 @@ fn request(shared: &Shared, p: AgentGrantRequest) -> ApiResult {
             Err(_) => (None, ConfirmReason::Timeout),
         }
     };
-    shared.confirms.grants.asks.remove(&id);
+    let unlogged = shared.confirms.grants.asks.remove(&id);
     if sent {
         shared.publish_to_apps(&Event::AgentGrantResolved { id: id.clone() });
     }
-    settle(shared, id, &prepared.ask, outcome, reason).map(|r| json!(r))
+    let result = settle(shared, id, &prepared.ask, outcome, reason);
+    let made = result.as_ref().ok().and_then(|r| r.grant.as_ref());
+    if unlogged {
+        shared.log_grant_request(&prepared.ask, reason.into(), made);
+    }
+    result.map(|r| json!(r))
 }
 
 /// What an answer makes: with a yes the grant (it replaces the lead's grant), else nothing.
@@ -669,6 +694,7 @@ fn add_worktree_space(shared: &Shared, p: &AgentGrantAddWorktreeSpace) -> ApiRes
     // gone refuses inside, after the shutdown check.
     let alive = shared.terminal_alive(&p.caller_terminal_id);
     let now = now_millis();
+    let mut widened = None;
     // An add removes no grant, so the end reason is never used.
     let added = shared.change_grants(GrantEndReason::Revoked, |active| {
         let Some(g) = active.iter_mut().find(|g| {
@@ -691,8 +717,12 @@ fn add_worktree_space(shared: &Shared, p: &AgentGrantAddWorktreeSpace) -> ApiRes
             return (Ok(()), false);
         }
         g.spaces.push(p.space_id.clone());
+        widened = Some(g.clone());
         (Ok(()), true)
     })?;
+    if let Some(grant) = &widened {
+        shared.log_grant_space_added(grant, &p.space_id);
+    }
     match added {
         Ok(()) => Ok(json!({ "added": true })),
         Err(why) => refuse(why),
@@ -710,6 +740,9 @@ fn check(shared: &Shared, p: &AgentGrantCheck) -> Value {
         .iter()
         .find(|g| {
             g.lead == p.caller_terminal_id
+                // A stored grant of an earlier version may list `create_space`: it stays restored
+                // for its other tools and never covers that one.
+                && p.action.grantable()
                 && g.tools.contains(&p.action)
                 && g.spaces.contains(&p.space_id)
                 // A worktree start reaches a new directory: only a grant the user let cover

@@ -2,23 +2,30 @@
 
 use super::*;
 
+pub(crate) mod late;
 pub(crate) mod rebuild;
 
+use late::{AdoptTimes, Hostless};
+
 /// Adopts the hosts of the terminal list a previous server wrote (ADR 0009, "Server update"):
-/// connects to every one at once, then rebuilds each grid from its ring and restores name, size,
+/// connects to every one at once, rebuilds the grids from the history logs at the same time
+/// ([`rebuild::in_parallel`]), then adds the terminals in the stored order and restores name, size,
 /// agent status and tokens. A terminal keeps its id, so tabs and splits still point to it. A host
-/// that does not answer (or a terminal whose space is gone) is dropped with a line on stderr.
+/// whose `hello` is only late is listed as running and tried again ([`late`]). A host that is gone
+/// (or a terminal whose space is gone) is dropped with a line on stderr.
 pub(super) fn adopt_terminals(
     shared: &Arc<Shared>,
     inner: &mut Inner,
     stored: Vec<store::StoredTerminal>,
+    times: AdoptTimes,
 ) {
+    let started = Instant::now();
     let reached: Vec<_> = thread::scope(|scope| {
         let pending: Vec<_> = stored
             .into_iter()
             .map(|t| {
                 let (endpoint, seq) = (t.endpoint.clone(), t.seq);
-                let reach = scope.spawn(move || host::reach(&endpoint, seq, host::ADOPT_TIMEOUT));
+                let reach = scope.spawn(move || host::reach(&endpoint, seq, times.hello));
                 (t, reach)
             })
             .collect();
@@ -27,22 +34,15 @@ pub(super) fn adopt_terminals(
             .map(|(t, reach)| {
                 let reached = reach
                     .join()
-                    .unwrap_or_else(|_| Err("the connect failed".into()));
+                    .unwrap_or_else(|_| Err(std::io::Error::other("the connect failed")));
                 (t, reached)
             })
             .collect()
     });
-    for (t, reached) in reached {
+    let rebuilt = rebuild_logs(shared, inner, &reached);
+    for ((t, reached), rebuilt) in reached.into_iter().zip(rebuilt) {
         let dropped = |why: &str| {
-            shared.log(
-                "server",
-                &format!(
-                    "dropping terminal {} ({}): {why}; host log kept in {}",
-                    t.id,
-                    t.endpoint.display(),
-                    log::host_path(&t.endpoint).display()
-                ),
-            );
+            log_dropped(shared, &t, why);
         };
         if inner.terminals.iter().any(|e| e.info.id == t.id) {
             dropped("listed twice");
@@ -50,10 +50,16 @@ pub(super) fn adopt_terminals(
         }
         let reached = match reached {
             Ok(reached) => reached,
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+                late::retry(shared, inner, t, rebuilt, times, started);
+                continue;
+            }
             Err(e) => {
+                // Nothing to type into, also not once it is started again from its history.
+                held::discard(t.held.as_ref());
                 // The host is gone (a reboot): what the log holds stays to look at (#1195).
                 if inner.layout.space(&t.space_id).is_ok()
-                    && let Some(ended) = ended(shared, &t)
+                    && let Some(ended) = ended(shared, &t, rebuilt)
                 {
                     shared.log(
                         "server",
@@ -72,6 +78,7 @@ pub(super) fn adopt_terminals(
         };
         if inner.layout.space(&t.space_id).is_err() {
             dropped(&format!("its space {} is gone", t.space_id));
+            held::discard(t.held.as_ref());
             reached.kill();
             continue;
         }
@@ -84,7 +91,11 @@ pub(super) fn adopt_terminals(
                 reached.version()
             ),
         );
-        inner.terminals.push(adopted(shared, t, reached));
+        let held = t.held.is_some().then(|| t.id.clone());
+        inner.terminals.push(adopted(shared, t, reached, rebuilt));
+        if let Some(id) = held {
+            held::wait(shared, &id);
+        }
     }
     // Now that it is known which terminals still run (#2217).
     crate::scripts::restored(shared, inner);
@@ -92,12 +103,71 @@ pub(super) fn adopt_terminals(
     shared.restore_access(inner);
 }
 
+/// The grid of the history log of each terminal that will be listed, in the order of `reached`,
+/// read by one thread per CPU: more would only hold more logs in memory at once.
+fn rebuild_logs(
+    shared: &Shared,
+    inner: &Inner,
+    reached: &[(store::StoredTerminal, std::io::Result<host::Reached>)],
+) -> Vec<Option<rebuild::Rebuilt>> {
+    let jobs: Vec<_> = reached
+        .iter()
+        .map(|(t, reached)| {
+            let size = match reached {
+                Ok(reached) => (reached.size.cols, reached.size.rows),
+                Err(_) => (t.cols, t.rows),
+            };
+            let listed = inner.layout.space(&t.space_id).is_ok();
+            listed.then_some((t.id.as_str(), size))
+        })
+        .collect();
+    let workers = thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    rebuild::in_parallel(&jobs, workers, |job| {
+        job.and_then(|(id, size)| read_log(shared, id, size))
+    })
+    .into_iter()
+    .zip(&jobs)
+    .map(|(done, job)| {
+        done.unwrap_or_else(|| {
+            let id = job.map_or("", |(id, _)| id);
+            shared.log(
+                "server",
+                &format!("terminal {id}: the rebuild from its history log failed"),
+            );
+            None
+        })
+    })
+    .collect()
+}
+
+/// The grid in the history log of terminal `id`; `size` is the one of a log without a checkpoint.
+fn read_log(shared: &Shared, id: &str, (cols, rows): (u16, u16)) -> Option<rebuild::Rebuilt> {
+    let size = (cols.max(1), rows.max(1));
+    rebuild::rebuild(&shared.history.path(id), size, shared.scrollback)
+}
+
+fn log_dropped(shared: &Shared, t: &store::StoredTerminal, why: &str) {
+    shared.log(
+        "server",
+        &format!(
+            "dropping terminal {} ({}): {why}; host log kept in {}",
+            t.id,
+            t.endpoint.display(),
+            log::host_path(&t.endpoint).display()
+        ),
+    );
+}
+
 /// The entry of a terminal whose host is gone but whose history log holds something (#1195):
-/// status `exited`, no process, the grid rebuilt from the log and read-only to every client.
+/// status `exited`, no process, the grid `rebuilt` from the log and read-only to every client.
 /// `None` without a usable log, then the terminal is dropped.
-fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntry> {
+fn ended(
+    shared: &Arc<Shared>,
+    t: &store::StoredTerminal,
+    rebuilt: Option<rebuild::Rebuilt>,
+) -> Option<TerminalEntry> {
+    let rebuilt = rebuilt?;
     let (cols, rows) = (t.cols.max(1), t.rows.max(1));
-    let rebuilt = rebuild::rebuild(&shared.history.path(&t.id), (cols, rows), shared.scrollback)?;
     let stream = new_stream(shared, &t.id, cols, rows);
     let (cols, rows) = rebuilt.emulator.size();
     stream.ended_from_history(rebuilt.emulator);
@@ -153,7 +223,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
             from_history: true,
         },
         host: None,
-        ended_endpoint: Some(t.endpoint.clone()),
+        hostless: Some(Hostless::ended(t.endpoint.clone())),
         stream,
         agent_seq: t.agent_seq,
         agent_persisted: None,
@@ -169,6 +239,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
         last_typed_ms: None,
         question_reported_ms: None,
         last_agent: t.last_agent.clone(),
+        held: None,
     })
 }
 
@@ -197,13 +268,14 @@ fn adopted(
     shared: &Arc<Shared>,
     t: store::StoredTerminal,
     reached: host::Reached,
+    rebuilt: Option<rebuild::Rebuilt>,
 ) -> TerminalEntry {
     let (cols, rows) = (reached.size.cols.max(1), reached.size.rows.max(1));
     let stream = new_stream(shared, &t.id, cols, rows);
     // The grid comes from the history log when it reaches the host's ring (#1194); then the
     // ring is read only after what the log covers, and a `gap` is marked only for what neither
     // holds. Without a usable log the grid is built from the ring as before and a new log starts.
-    let read_from = match rebuilt(shared, &t.id, (cols, rows), reached.seq) {
+    let read_from = match usable(shared, &t.id, rebuilt, reached.seq) {
         Some(rebuilt) => {
             let seq = rebuilt.seq;
             stream.restore(rebuilt.emulator, seq);
@@ -214,14 +286,31 @@ fn adopted(
             0
         }
     };
+    let mut entry = running(t, stream);
+    (entry.info.cols, entry.info.rows) = (cols, rows);
+    follow(shared, &mut entry, reached, read_from);
+    entry
+}
+
+/// Reads the reached host of `entry` into its stream, from the record after `read_from`.
+fn follow(shared: &Arc<Shared>, entry: &mut TerminalEntry, reached: host::Reached, read_from: u64) {
     let handle = host::adopt(
         reached,
         &log::path(&shared.state_file),
         read_from,
-        output_to(&stream),
-        exit_to(shared, &t.id),
+        output_to(&entry.stream),
+        exit_to(shared, &entry.info.id),
     );
-    stream.set_writer(handle.writer());
+    entry.stream.set_writer(handle.writer());
+    entry.info.host_version = Some(handle.version().to_string());
+    entry.info.host_bundled_version = Some(host::bundled_version());
+    entry.host = Some(handle);
+    entry.hostless = None;
+}
+
+/// The entry of a stored terminal that runs, without its host yet ([`follow`]).
+fn running(t: store::StoredTerminal, stream: Arc<TermStream>) -> TerminalEntry {
+    let (cols, rows) = (t.cols.max(1), t.rows.max(1));
     let (now, now_ms) = (Instant::now(), now_millis());
     let records = records::Records::from(t.records.clone());
     let view = records.view(t.agent.as_ref());
@@ -257,8 +346,8 @@ fn adopted(
             agent: t.agent.clone(),
             tokens: visible,
             survives_restart: true,
-            host_version: Some(handle.version().to_string()),
-            host_bundled_version: Some(host::bundled_version()),
+            host_version: None,
+            host_bundled_version: None,
             records: view,
             hibernated: t.hibernated,
             started_by: t.started_by,
@@ -285,8 +374,8 @@ fn adopted(
             status_history: Vec::new(),
             from_history: false,
         },
-        host: Some(handle),
-        ended_endpoint: None,
+        host: None,
+        hostless: None,
         stream,
         agent_seq: t.agent_seq,
         agent_persisted: None,
@@ -302,14 +391,19 @@ fn adopted(
         last_typed_ms: None,
         question_reported_ms: None,
         last_agent: t.last_agent,
+        held: t.held,
     }
 }
 
-/// The grid of terminal `id` rebuilt from its history log, `None` when there is no log, it holds
-/// nothing, or it does not belong to this host (it covers records the host never had).
-fn rebuilt(shared: &Shared, id: &str, size: (u16, u16), host_seq: u64) -> Option<rebuild::Rebuilt> {
-    let path = shared.history.path(id);
-    let rebuilt = rebuild::rebuild(&path, size, shared.scrollback)?;
+/// `rebuilt`, `None` when there is no log, it holds nothing, or it does not belong to this host
+/// (it covers records the host never had).
+fn usable(
+    shared: &Shared,
+    id: &str,
+    rebuilt: Option<rebuild::Rebuilt>,
+    host_seq: u64,
+) -> Option<rebuild::Rebuilt> {
+    let rebuilt = rebuilt?;
     if rebuilt.seq == 0 || rebuilt.seq > host_seq {
         return None;
     }

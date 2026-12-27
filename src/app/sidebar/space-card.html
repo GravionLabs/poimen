@@ -387,6 +387,7 @@
     @if (paused(); as pane) {
       <app-pause-icon class="space-paused" [pane]="pane" />
     }
+    <app-pull-watch-mark [spaceId]="id()" />
     @if (silent(); as silent) {
       <span class="silent" title="The agent reported nothing for a while">{{ silent }}</span>
     }

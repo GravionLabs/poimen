@@ -3,9 +3,13 @@
 #![cfg(unix)]
 
 use crate::server_dir::ServerDir;
+use std::io::{self, BufRead, BufReader, Write};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
 use poimen_client::Client;
+use poimen_client::pipe::{Connector, Pipe};
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::cli::{self, Command, Request};
 use poimen_console::commands::{self, Failure};
@@ -323,4 +327,66 @@ fn an_ambiguous_tab_name_needs_the_id() {
     ok(&f, &["tab", "new", "work", "--name", "same"]);
     ok(&f, &["tab", "new", "work", "--name", "same"]);
     assert!(err(&f, &["tab", "close", "same"]).contains("several tabs"));
+}
+
+/// A machine's server: it keeps the `params` of each request and answers that the space was made.
+#[derive(Default)]
+struct Machine(Arc<Mutex<Vec<serde_json::Value>>>);
+
+impl Connector for Machine {
+    fn connect(&self) -> io::Result<Pipe> {
+        let (to_server_r, to_server_w) = io::pipe()?;
+        let (from_server_r, mut from_server_w) = io::pipe()?;
+        let seen = self.0.clone();
+        thread::spawn(move || {
+            let mut line = String::new();
+            BufReader::new(to_server_r).read_line(&mut line).unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            seen.lock().unwrap().push(request["params"].clone());
+            let answer = serde_json::json!({"id": request["id"], "result":
+                {"space": {"id": "s9", "name": "n", "cwd": "/"}}});
+            writeln!(from_server_w, "{answer}").unwrap();
+        });
+        Ok(Pipe::new(from_server_r, to_server_w, || {}))
+    }
+}
+
+#[test]
+fn space_new_on_a_machine_sends_a_directory_of_the_machine_as_given() {
+    // None of these exists here.
+    for (dir, name) in [
+        ("/only/on/the/machine/repo", "repo"),
+        ("/only/on/the/machine/repo/", "repo"),
+        (r"/only/there/a\b", r"a\b"),
+        (r"C:\work\repo", "repo"),
+        ("C:/", "C:/"),
+        ("/", "/"),
+        ("/only/there/..", "/only/there/.."),
+    ] {
+        let machine = Machine::default();
+        let seen = machine.0.clone();
+        let client = Client::with_connector("ssh:box", Arc::new(machine));
+        let args = ["--machine", "box", "space", "new", dir].map(str::to_owned);
+        let Ok(Command::Request(request)) = cli::parse_invocation(&args).map(|i| i.command) else {
+            panic!("not a request: {dir}")
+        };
+        let mut out = Vec::new();
+        commands::run(&client, &request, commands::PROMPT_WAIT, &mut out).unwrap();
+        assert_eq!(out, b"s9\n");
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["cwd"], dir);
+        assert_eq!(seen[0]["name"], name, "{dir}");
+    }
+}
+
+#[test]
+fn space_new_on_a_machine_refuses_a_relative_directory_as_a_usage_error() {
+    for dir in ["repo", "./repo", "~/repo", "C:repo", ""] {
+        let args = ["--machine", "box", "space", "new", dir].map(str::to_owned);
+        let message = cli::parse_invocation(&args).unwrap_err();
+        assert!(message.contains("absolute path"), "{message}");
+        // Without a machine a relative path stays valid.
+        assert!(cli::parse_invocation(&args[2..]).is_ok(), "{dir}");
+    }
 }

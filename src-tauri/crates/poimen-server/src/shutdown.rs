@@ -36,7 +36,7 @@ pub(crate) fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiRes
             ),
         );
         lock(&shared.inner).schedules.halt();
-        {
+        let late = {
             // A host that starts right now is ended or kept like the others.
             let mut inner = shared.lock_after_starts(|_| true);
             if p.keep_terminals {
@@ -61,8 +61,14 @@ pub(crate) fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiRes
                 shared.apply(&inner, events);
                 shared.stopped.store(true, Ordering::SeqCst);
             }
+            std::mem::take(&mut inner.late)
+        };
+        // The late hosts of closed terminals are ended before the process is.
+        for late in late.iter().filter(|l| l.is_closed()) {
+            late.wait();
         }
         shared.history.flush();
+        shared.log_forgotten_questions();
         // Nothing is written once the lock is free: what still runs finds the directory sealed.
         crate::sealed::seal(&shared.state_file);
         // Not on Windows: a named pipe has no file, and it goes with the process.

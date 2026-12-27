@@ -143,6 +143,11 @@ fn stored(id: &str) -> StoredTerminal {
             session_id: "abc".into(),
             cwd: "/w".into(),
         }),
+        held: Some(crate::held::HeldCommand {
+            command: "claude".into(),
+            marker: PathBuf::from("/tmp/poimen-setup-1"),
+            since_ms: 1_700_000_000_000,
+        }),
         tokens: vec![StoredToken {
             name: "deliver_step".into(),
             value: "review".into(),
@@ -174,6 +179,81 @@ fn the_terminal_list_round_trips_with_endpoint_seq_status_and_tokens() {
     assert!(text.contains("\"agent_seq\": 17"), "{text}");
     assert!(text.contains("\"reported_at\": 1700000005000"), "{text}");
     assert!(text.contains("\"status_since\": 1700000000000"), "{text}");
+}
+
+#[test]
+fn a_terminal_without_a_held_command_has_no_key_and_loads_as_before() {
+    let (_dir, path) = temp("no-held");
+    let mut terminal = stored("t9");
+    terminal.held = None;
+    let spaces = layout(&["s1"]);
+    save(&path, &spaces, 20, vec![terminal], Vec::new(), &[]).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("\"held\""), "{text}");
+    assert_eq!(load(&path).unwrap().terminals[0].held, None);
+}
+
+#[test]
+fn the_pull_request_watches_round_trip_and_a_bad_one_costs_only_itself() {
+    let (_dir, path) = temp("prw");
+    let watch: StoredPrWatch = serde_json::from_value(serde_json::json!({
+        "space_id": "s1", "host": "github.com", "repo": "o/r", "number": 7,
+        "since_ms": 5, "head": "a1", "ended": "merged",
+    }))
+    .unwrap();
+    let schedules = Persisted {
+        pr_watches: vec![watch.clone()],
+        ..Persisted::default()
+    };
+    save(&path, &layout(&["s1"]), 2, Vec::new(), schedules, &[]).unwrap();
+    assert_eq!(
+        load(&path).unwrap().schedules.pr_watches,
+        vec![watch.clone()]
+    );
+
+    let mut file: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let list = file["pr_watches"].as_array_mut().unwrap();
+    list.insert(
+        0,
+        serde_json::json!({"space_id": "s1", "ended": "a_newer_reason"}),
+    );
+    fs::write(&path, file.to_string()).unwrap();
+    assert_eq!(load(&path).unwrap().schedules.pr_watches, vec![watch]);
+
+    save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();
+    assert!(!fs::read_to_string(&path).unwrap().contains("pr_watches"));
+}
+
+#[test]
+fn the_notes_of_the_watches_round_trip_and_a_bad_one_costs_only_itself() {
+    let (_dir, path) = temp("prn");
+    let mut notes = Notes::default();
+    notes.add(
+        serde_json::from_value(serde_json::json!({
+            "seq": 0, "at_ms": 5, "space_id": "s1", "space_name": "s", "host": "github.com",
+            "repo": "o/r", "number": 7, "event": "checks", "terminal_id": "t1",
+        }))
+        .unwrap(),
+    );
+    let schedules = Persisted {
+        pr_watch_notes: notes.clone(),
+        ..Persisted::default()
+    };
+    save(&path, &layout(&["s1"]), 2, Vec::new(), schedules, &[]).unwrap();
+    assert_eq!(load(&path).unwrap().schedules.pr_watch_notes, notes);
+
+    let mut file: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let list = file["pr_watch_notes"]["list"].as_array_mut().unwrap();
+    list.insert(0, serde_json::json!({"seq": 9, "event": "a_newer_one"}));
+    fs::write(&path, file.to_string()).unwrap();
+    assert_eq!(load(&path).unwrap().schedules.pr_watch_notes, notes);
+
+    save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();
+    assert!(
+        !fs::read_to_string(&path)
+            .unwrap()
+            .contains("pr_watch_notes")
+    );
 }
 
 #[test]
@@ -313,4 +393,110 @@ fn windows_state_file_precedence() {
             .join("poimen-server-rc")
             .join("server.json")
     );
+}
+
+/// The names and contents of the files beside `server.json`; a directory has no content.
+fn files(path: &Path) -> std::collections::BTreeMap<String, Option<Vec<u8>>> {
+    fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            (name, fs::read(e.path()).ok())
+        })
+        .collect()
+}
+
+fn from_disk(path: &Path) -> io::Result<String> {
+    fs::read_to_string(path)
+}
+
+/// Loads with real reads and without waiting; the load must be refused as unreadable.
+fn refused_as_unreadable(path: &Path, unreadable: &Path) {
+    let before = files(path);
+    let mut waits = Vec::new();
+    let refused = load_with(path, from_disk, |d| waits.push(d)).unwrap_err();
+    let Refused::Unreadable { file, cause } = &refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(file, unreadable);
+    let message = refused.to_string();
+    assert!(
+        message.contains(&unreadable.display().to_string()),
+        "{message}"
+    );
+    assert!(message.contains(cause.as_str()), "{message}");
+    assert!(!message.contains("damaged"), "{message}");
+    assert_eq!(waits, vec![read::TRY_AGAIN_AFTER; 4]);
+    assert_eq!(files(path), before);
+}
+
+#[test]
+fn a_state_file_that_cannot_be_read_stays_and_the_load_fails() {
+    let (_dir, path) = temp("unreadable");
+    // A directory in place of the file: a read error on every platform, also for root.
+    fs::create_dir(&path).unwrap();
+    fs::write(backup_path(&path), r#"{"spaces":[]}"#).unwrap();
+    refused_as_unreadable(&path, &path);
+    assert!(path.is_dir());
+}
+
+#[test]
+fn a_needed_backup_that_cannot_be_read_stays_and_the_load_fails() {
+    for main in [None, Some("{ nope")] {
+        let (_dir, path) = temp("unreadable-backup");
+        if let Some(text) = main {
+            fs::write(&path, text).unwrap();
+        }
+        fs::create_dir(backup_path(&path)).unwrap();
+        refused_as_unreadable(&path, &backup_path(&path));
+    }
+}
+
+#[test]
+fn a_backup_that_is_not_needed_does_not_stop_the_start() {
+    let (_dir, path) = temp("unneeded-backup");
+    fs::write(&path, r#"{"spaces":[],"next_id":7}"#).unwrap();
+    fs::create_dir(backup_path(&path)).unwrap();
+    assert_eq!(load(&path).unwrap().next_id, 7);
+}
+
+#[test]
+fn a_read_that_works_at_the_last_try_loads_as_if_nothing_had_happened() {
+    for failing in ["server.json", "server.json.bak"] {
+        let (_dir, path) = temp("flaky");
+        let held = path.with_file_name(failing);
+        save(&held, &layout(&["s1"]), 9, Vec::new(), Vec::new(), &[]).unwrap();
+        let before = files(&path);
+        let mut left = read::TRIES - 1;
+        let loaded = load_with(
+            &path,
+            |file| {
+                if file == held && left > 0 {
+                    left -= 1;
+                    return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+                }
+                from_disk(file)
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(left, 0);
+        assert_eq!(loaded.layout, layout(&["s1"]), "{failing}");
+        assert_eq!(loaded.next_id, 9);
+        assert!(!loaded.damaged);
+        // The fallback to the backup writes its usual line to the log.
+        let mut after = files(&path);
+        after.remove("server.log");
+        assert_eq!(after, before);
+    }
+}
+
+#[test]
+fn a_file_that_is_not_utf8_is_damaged_and_not_tried_again() {
+    let (_dir, path) = temp("utf8");
+    fs::write(&path, [0xff, 0xfe]).unwrap();
+    let loaded = load_with(&path, from_disk, |_| panic!("tried again")).unwrap();
+    assert!(loaded.damaged);
+    assert!(!path.exists());
 }

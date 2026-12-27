@@ -1,6 +1,8 @@
 //! The worktree of a pull request (`pr_worktree`), also for one from a fork.
 
+use crate::fetched_ref::FetchedRef;
 use crate::remote::Remote;
+use crate::remote_git;
 use crate::tasks::TaskVars;
 use crate::worktree::{
     Worktree, canonical, git, git_ok, listed_path, main_worktree, parse_worktrees,
@@ -35,7 +37,13 @@ pub fn pr_worktree(
         .and_then(crate::git::origin_url)
         .and_then(|url| crate::remote::parse(&url))
         .is_some_and(|r| matches!(r, Remote::AzureDevOps { .. }));
-    let Head { head, own, branch } = if azure {
+    // `_fetched` is held until the worktree is made: dropping it removes the temporary ref.
+    let Head {
+        head,
+        own,
+        branch,
+        _fetched,
+    } = if azure {
         source_branch_head(&root, nr, head_ref)?
     } else {
         pull_ref_head(&root, nr, head_ref)?
@@ -115,6 +123,8 @@ struct Head {
     /// The branch of `origin` to track, when `branch` is it.
     own: Option<String>,
     branch: String,
+    /// The temporary ref that holds `head`, when the fetch made one.
+    _fetched: Option<FetchedRef>,
 }
 
 /// Fetches the source branch of an Azure DevOps pull request.
@@ -135,16 +145,23 @@ fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<He
     }
     let remote = format!("refs/remotes/origin/{name}");
     let source = format!("refs/heads/{name}");
-    if let Err(e) = git(root, &["fetch", "origin", &format!("+{source}:{remote}")]) {
+    if let Err(e) = remote_git::git(root, &["fetch", "origin", &format!("+{source}:{remote}")]) {
+        let failed = |e: &str| {
+            format!(
+                "the source branch {name} of pull request #{nr} could not be fetched from origin: {e}"
+            )
+        };
+        if remote_git::timed_out(&e) {
+            return Err(failed(&e));
+        }
         // Asked separately: the text of a failed fetch is translated.
         return Err(
-            match git(root, &["ls-remote", "origin", &source]).as_deref() {
-                Ok("") => {
+            match remote_git::git(root, &["ls-remote", "origin", &source]) {
+                Ok(found) if found.is_empty() => {
                     format!("the source branch {name} of pull request #{nr} is not on origin")
                 }
-                _ => format!(
-                    "the source branch {name} of pull request #{nr} could not be fetched from origin: {e}"
-                ),
+                Err(asked) if remote_git::timed_out(&asked) => failed(&asked),
+                _ => failed(&e),
             },
         );
     }
@@ -153,38 +170,43 @@ fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<He
         head,
         own: Some(name.to_owned()),
         branch: name.to_owned(),
+        _fetched: None,
     })
 }
 
 /// Fetches `refs/pull/<nr>/head` of a GitHub pull request.
 fn pull_ref_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<Head, String> {
-    git(root, &["fetch", "origin", &format!("refs/pull/{nr}/head")])
+    let fetched = FetchedRef::fetch(root, &format!("refs/pull/{nr}/head"))
         .map_err(|e| format!("pull request #{nr} could not be fetched from origin: {e}"))?;
-    let head = git(root, &["rev-parse", "FETCH_HEAD^{commit}"])?;
+    let head = fetched
+        .commit()
+        .ok_or_else(|| format!("the head of pull request #{nr} is not a commit"))?;
 
     // An own pull request: its head branch exists on origin at the same commit.
     let own = match head_ref.map(str::trim).filter(|h| !h.is_empty()) {
-        Some(h)
-            if git(root, &["check-ref-format", "--branch", h]).is_ok()
-                && git(
-                    root,
-                    &[
-                        "fetch",
-                        "origin",
-                        &format!("+refs/heads/{h}:refs/remotes/origin/{h}"),
-                    ],
-                )
-                .is_ok()
-                && git(
-                    root,
-                    &["rev-parse", &format!("refs/remotes/origin/{h}^{{commit}}")],
-                )
-                .is_ok_and(|sha| sha == head) =>
-        {
-            Some(h.to_owned())
+        Some(h) if git(root, &["check-ref-format", "--branch", h]).is_ok() => {
+            let spec = format!("+refs/heads/{h}:refs/remotes/origin/{h}");
+            let tracking = format!("refs/remotes/origin/{h}^{{commit}}");
+            match remote_git::git(root, &["fetch", "origin", &spec]) {
+                // Not an answer: the branch may well be the one of this pull request.
+                Err(e) if remote_git::timed_out(&e) => {
+                    return Err(format!(
+                        "pull request #{nr} could not be fetched from origin: {e}"
+                    ));
+                }
+                Ok(_) if git(root, &["rev-parse", &tracking]).is_ok_and(|sha| sha == head) => {
+                    Some(h.to_owned())
+                }
+                _ => None,
+            }
         }
         _ => None,
     };
     let branch = own.clone().unwrap_or_else(|| format!("pr/{nr}"));
-    Ok(Head { head, own, branch })
+    Ok(Head {
+        head,
+        own,
+        branch,
+        _fetched: Some(fetched),
+    })
 }

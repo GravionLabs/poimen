@@ -61,6 +61,7 @@ impl Fixture {
             .map(|n| MergedPr {
                 branch: format!("feat/{n}-x"),
                 number: 100 + n,
+                head: None,
             })
             .collect()
     }
@@ -268,6 +269,7 @@ fn protected_branches_are_never_removed_or_deleted() {
         .map(|(i, b)| MergedPr {
             branch: (*b).into(),
             number: i as u64 + 1,
+            head: None,
         })
         .collect();
     let report = f.clean(&merged, &FakeBackend::default(), None);
@@ -302,6 +304,7 @@ fn the_default_branch_of_origin_is_protected() {
     let merged = vec![MergedPr {
         branch: "develop".into(),
         number: 1,
+        head: None,
     }];
     let report = f.clean(&merged, &FakeBackend::default(), None);
     assert!(dir.exists());
@@ -636,6 +639,7 @@ fn a_cleanup_command_needs_an_issue_number_in_the_branch() {
     let merged = vec![MergedPr {
         branch: "odd".into(),
         number: 1,
+        head: None,
     }];
     let report = cleanup(
         &f.repo,
@@ -669,15 +673,18 @@ fn merged_pull_requests_are_parsed_and_each_is_kept() {
         vec![
             MergedPr {
                 branch: "a".into(),
-                number: 3
+                number: 3,
+                head: None,
             },
             MergedPr {
                 branch: "a".into(),
-                number: 9
+                number: 9,
+                head: None,
             },
             MergedPr {
                 branch: "b".into(),
-                number: 4
+                number: 4,
+                head: None,
             },
         ]
     );

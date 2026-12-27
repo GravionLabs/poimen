@@ -53,6 +53,11 @@ fn text(value: &Value) -> String {
 }
 
 impl Watch {
+    /// Forgets `machine_id`: its next terminal list is a first one again and announces nothing.
+    pub fn forget(&mut self, machine_id: &str) {
+        self.machines.remove(machine_id);
+    }
+
     /// Takes one list or event of `machine_id` (named `machine_name`); the notifications it
     /// makes due.
     pub fn observe(&mut self, machine_id: &str, machine_name: &str, data: &Data) -> Vec<Alert> {

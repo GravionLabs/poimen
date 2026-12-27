@@ -238,6 +238,29 @@ fn a_write_inside_the_grant_needs_no_dialog_and_is_announced() {
 }
 
 #[test]
+fn a_shell_mode_text_is_refused_under_a_grant() {
+    let f = fixture("bang");
+    let (_, seen) = grant(&f, &[&f.api], &["prompt_agent"], 2);
+    let target = sleeper(&f.client, &f.api, "worker", None);
+    report(&f, &target, 1, AgentStatus::Idle);
+    let r = call(
+        &f,
+        &f.lead,
+        "prompt_agent",
+        json!({"terminal": target, "text": "  !ls"}),
+        Duration::from_secs(5),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("starts with `!`"), "{r}");
+    let listed = f.client.list_terminals(None).unwrap();
+    assert_eq!(
+        listed.iter().find(|t| t.id == target).unwrap().dispatch,
+        None
+    );
+    no_question(&seen);
+}
+
+#[test]
 fn a_write_outside_the_grant_asks_per_call() {
     let f = fixture("outside");
     let (_, seen) = grant(&f, &[&f.api], &["start_shell"], 2);
@@ -274,6 +297,67 @@ fn write_terminal_is_never_covered() {
     );
     assert_eq!(r["isError"], true, "{r}");
     assert!(text(&r).contains("write_terminal"), "{r}");
+}
+
+#[test]
+fn a_grant_request_with_create_space_is_refused_and_not_asked() {
+    let f = fixture("create-space-tool");
+    let rx = app(&f.client);
+    let r = call(
+        &f,
+        &f.lead,
+        "request_grant",
+        json!({"plan": "p", "spaces": [f.api], "tools": ["start_shell", "create_space"],
+            "max_agents": 1}),
+        Duration::from_secs(2),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(
+        text(&r).contains("write_terminal and create_space never are"),
+        "{r}"
+    );
+    // The server refuses the request too, whoever sends it.
+    let request: AgentGrantRequest = serde_json::from_value(json!({
+        "caller_terminal_id": f.lead, "plan": "p", "spaces": [f.api],
+        "tools": ["create_space"], "max_agents": 1, "wait_ms": 2000,
+    }))
+    .unwrap();
+    let refused = f.client.request_agent_grant(&request, WAIT).unwrap_err();
+    assert!(
+        format!("{refused:?}").contains("never write_terminal or create_space"),
+        "{refused:?}"
+    );
+    // An event both refusals came after: had a request been published, it would be before it.
+    f.client
+        .create_space("marker", &f._dir.join("api").display().to_string())
+        .unwrap();
+    loop {
+        let e = rx.recv_timeout(WAIT).expect("the marker event");
+        assert!(!matches!(e, Event::AgentGrantRequested { .. }), "{e:?}");
+        if matches!(e, Event::SpaceCreated { .. }) {
+            break;
+        }
+    }
+}
+
+#[test]
+fn create_space_under_a_grant_still_asks_and_a_decline_creates_nothing() {
+    let f = fixture("create-space-asks");
+    grant(&f, &[&f.own, &f.api], &["start_shell"], 2);
+    std::fs::create_dir_all(f._dir.join("new")).unwrap();
+    let before = f.client.list_spaces().unwrap();
+    let asked = answer_confirm(&f, false);
+    let r = call(
+        &f,
+        &f.lead,
+        "create_space",
+        json!({"directory": f._dir.join("new").display().to_string()}),
+        Duration::from_secs(5),
+    );
+    asked.join().unwrap();
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("declined"), "{r}");
+    assert_eq!(f.client.list_spaces().unwrap(), before);
 }
 
 #[test]

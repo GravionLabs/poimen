@@ -7,6 +7,8 @@ import { paneDir, type Terminal } from "../core/snapshot";
 import { TauriBridge } from "../core/tauri";
 import { rangeBetween, sectionsOf, type SectionId } from "./change-sections";
 import { ChangesDrafts, emptyDraft } from "./changes-drafts";
+import { generationId } from "./generation-id";
+import { baseArgs } from "./pr-base";
 
 /** What is compared: the working tree against the merge base with the base branch, or `HEAD`. */
 export type ChangesScope = "base" | "uncommitted";
@@ -269,7 +271,6 @@ export class Changes {
   readonly messageHarness = signal<string | null>(null);
   /** A commit message is being generated. */
   readonly generating = signal(false);
-  private generation = 0;
   private currentGeneration: string | null = null;
 
   readonly selectedFile = computed(() => this.allFiles().find((f) => f.path === this.selected()));
@@ -333,7 +334,7 @@ export class Changes {
   async generateMessage(): Promise<void> {
     const harness = this.messageHarness();
     if (!harness || this.generating() || this.busy() || this.stagedCount() === 0) return;
-    const id = `commit-message-${++this.generation}`;
+    const id = generationId("commit-message");
     this.generating.set(true);
     this.currentGeneration = id;
     try {
@@ -398,7 +399,7 @@ export class Changes {
       const list = await this.bridge.invoke<ChangeList>("changes_list", {
         dir,
         scope: this.scope(),
-        ...this.baseArgs(),
+        ...baseArgs(this.prBase()),
       });
       if (run !== this.listRun) return;
       this.list.set(list);
@@ -444,13 +445,8 @@ export class Changes {
       scope: this.scope(),
       path,
       ...(full ? { force: true } : {}),
-      ...this.baseArgs(),
+      ...baseArgs(this.prBase()),
     });
-  }
-
-  private baseArgs(): { prBase?: string } {
-    const base = this.prBase();
-    return base ? { prBase: base } : {};
   }
 
   private markForced(path: string): void {
@@ -473,7 +469,7 @@ export class Changes {
         scope: this.scope(),
         path,
         ...(full ? { force: true } : {}),
-        ...this.baseArgs(),
+        ...baseArgs(this.prBase()),
       });
       if (run !== this.fileRun) return;
       this.content.set(content);

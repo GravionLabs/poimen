@@ -16,7 +16,6 @@ use poimen_client::protocol::{
 };
 use poimen_client::{Client, ClientError};
 use poimen_console::session::Error;
-use poimen_console::tui::config::Config;
 use poimen_console::tui::sidebar::{Model, RowKind};
 use poimen_console::tui::{self, Options, Outcome};
 use poimen_core::settings::SidebarRows;
@@ -131,11 +130,8 @@ fn start(f: &Fixture, own_terminal: Option<String>) -> Running {
     let stop = Arc::new(AtomicBool::new(false));
     let client = Client::new(f.client.socket());
     let opts = Options {
-        config: Config::default(),
-        home: None,
         own_terminal,
-        mirror: Some(screen.clone()),
-        issues: None,
+        ..crate::common::tui_options(&screen)
     };
     let s = stop.clone();
     let handle = thread::spawn(move || {

@@ -17,7 +17,7 @@ const PATH: &str = ".agents/scripts/tidy.md";
 impl Dirs {
     /// The user config trusting `SCRIPT` on the machine with the schedule consent; `triggers` goes
     /// to the user config.
-    fn trusting_remote(&self, schedule: bool, triggers: Value) {
+    pub(super) fn trusting_remote(&self, schedule: bool, triggers: Value) {
         let entry = if schedule {
             json!({"sha256": sha256_hex(SCRIPT), "schedule": true})
         } else {
@@ -38,46 +38,46 @@ impl Dirs {
 }
 
 /// A fake app: a subscription of kind `app` that keeps the `schedule.due` events.
-struct App {
+pub(super) struct App {
     client: Client,
     due: Receiver<u64>,
 }
 
 impl App {
-    fn due_ms(&self) -> u64 {
+    pub(super) fn due_ms(&self) -> u64 {
         self.due.recv_timeout(LONG).expect("a schedule.due event")
     }
 
-    fn no_due(&self) {
+    pub(super) fn no_due(&self) {
         assert_eq!(self.due.try_recv().ok(), None, "no schedule.due expected");
     }
 
-    fn claim(&self, due_ms: u64) -> ScheduleClaimed {
+    pub(super) fn claim(&self, due_ms: u64) -> ScheduleClaimed {
         let params = json!({"machine": MACHINE, "root": ROOT, "path": PATH, "due_ms": due_ms});
         let result = self.client.request("schedule.claim", params).unwrap();
         serde_json::from_value(result).unwrap()
     }
 
-    fn started(&self, claim: &str, terminal_id: &str) -> Result<Value, ClientError> {
+    pub(super) fn started(&self, claim: &str, terminal_id: &str) -> Result<Value, ClientError> {
         let params = json!({"claim": claim, "terminal_id": terminal_id});
         self.client.request("schedule.started", params)
     }
 
-    fn ended(&self, claim: &str, exit_code: Option<u32>) -> Result<Value, ClientError> {
+    pub(super) fn ended(&self, claim: &str, exit_code: Option<u32>) -> Result<Value, ClientError> {
         let params = json!({"claim": claim, "exit_code": exit_code});
         self.client.request("schedule.ended", params)
     }
 }
 
 impl Env<'_> {
-    fn register_remote(&self, cron: &str) -> Result<Value, ClientError> {
+    pub(super) fn register_remote(&self, cron: &str) -> Result<Value, ClientError> {
         let params = json!({"root": ROOT, "path": PATH, "sha256": sha256_hex(SCRIPT),
             "machine": MACHINE, "triggers": [{"schedule": cron, "timezone": "UTC"}]});
         self.client.request("schedule.register", params)
     }
 
     /// Subscribes a fake app; waits until the server lists it.
-    fn app(&self) -> App {
+    pub(super) fn app(&self) -> App {
         let client = Client::new(self.dirs.root.join("run/server.sock"));
         let info = ClientInfo {
             kind: ClientKind::App,
@@ -373,6 +373,104 @@ fn a_registration_and_its_claim_survive_a_restart() {
     let app = env.app();
     app.ended(&claim, Some(0)).unwrap();
     assert_eq!(env.only().last.unwrap().outcome, ScheduleOutcome::Ok);
+}
+
+const LOST: &str = "the earlier run did not report its end";
+
+fn lost() -> (ScheduleOutcome, Option<String>) {
+    (ScheduleOutcome::Failed, Some(LOST.to_owned()))
+}
+
+#[test]
+fn a_claim_that_is_12_hours_old_is_given_up_and_the_next_due_time_can_be_claimed() {
+    for started in [false, true] {
+        let d = Dirs::new();
+        d.trusting_remote(true, json!({}));
+        let env = remote(&d, "0 * * * *");
+        let app = env.app();
+        env.tick(NINE);
+        let claim = app.claim(app.due_ms()).claim.unwrap();
+        if started {
+            app.started(&claim, "t1").unwrap();
+        }
+        // The clock went back: a claim from the future is young.
+        d.at(NINE - HOUR);
+        assert!(!app.claim(NINE).claimed);
+        assert!(d.stored_remote().get("claim").is_some());
+        // Claimed at NINE: one millisecond before the limit it blocks as before.
+        env.tick(NINE + 12 * HOUR - 1);
+        assert_eq!(env.last_reason(), skipped("the last run is still running"));
+        assert!(d.stored_remote().get("claim").is_some());
+
+        env.tick(NINE + 12 * HOUR);
+        let stored = d.stored_remote();
+        assert!(stored.get("claim").is_none(), "{stored}");
+        assert_eq!(stored["last"]["reason"], json!(LOST));
+        let info = env.only();
+        assert_eq!(info.pending_ms, Some(NINE + 12 * HOUR));
+        if started {
+            assert_eq!(info.runs[0].outcome, ScheduleOutcome::Failed);
+            assert_eq!(info.runs[0].ended_ms, Some(NINE + 12 * HOUR));
+        } else {
+            assert!(info.runs.is_empty());
+        }
+        let given_up = |env: &Env| {
+            let alerts = env.alerts();
+            alerts
+                .iter()
+                .filter(|a| a.reason.as_deref() == Some(LOST))
+                .count()
+        };
+        assert_eq!(given_up(&env), 1);
+        env.tick(NINE + 12 * HOUR + MINUTE);
+        assert_eq!(given_up(&env), 1, "given up once");
+
+        // Late reports of the lost claim change neither the result nor the newer claim.
+        let newer = app.claim(NINE + 12 * HOUR).claim.unwrap();
+        let before = d.stored_remote();
+        assert_eq!(code(app.started(&claim, "t1")), ErrorCode::NotFound);
+        assert_eq!(code(app.ended(&claim, Some(0))), ErrorCode::NotFound);
+        assert_eq!(d.stored_remote(), before);
+        app.started(&newer, "t2").unwrap();
+        app.ended(&newer, Some(0)).unwrap();
+        assert_eq!(env.only().last.unwrap().outcome, ScheduleOutcome::Ok);
+    }
+}
+
+#[test]
+fn a_late_report_before_the_sweep_saw_the_limit_is_refused_too() {
+    let d = Dirs::new();
+    d.trusting_remote(true, json!({}));
+    let env = remote(&d, "0 9 * * *");
+    env.tick(NINE);
+    let app = env.app();
+    let claim = app.claim(NINE).claim.unwrap();
+    app.started(&claim, "t1").unwrap();
+    d.at(NINE + 12 * HOUR);
+    assert_eq!(code(app.ended(&claim, Some(0))), ErrorCode::NotFound);
+    let stored = d.stored_remote();
+    assert!(stored.get("claim").is_none(), "{stored}");
+    assert_eq!(env.last_reason(), lost());
+    assert_eq!(env.only().runs[0].outcome, ScheduleOutcome::Failed);
+}
+
+#[test]
+fn a_claim_is_given_up_after_a_server_downtime_and_while_off_or_paused() {
+    let off = json!({"disabledScripts": {format!("{MACHINE}::{ROOT}"): [PATH]}});
+    for triggers in [json!({}), off, json!({"paused": true})] {
+        let d = Dirs::new();
+        d.trusting_remote(true, json!({}));
+        {
+            let env = remote(&d, "0 9 * * *");
+            env.tick(NINE);
+            assert!(env.app().claim(NINE).claimed);
+        }
+        d.trusting_remote(true, triggers);
+        let env = d.start();
+        env.tick(NINE + 13 * HOUR);
+        assert!(d.stored_remote().get("claim").is_none());
+        assert_eq!(env.last_reason(), lost());
+    }
 }
 
 #[test]

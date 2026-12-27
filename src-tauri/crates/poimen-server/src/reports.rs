@@ -225,6 +225,8 @@ impl Shared {
                     Some(t) if t.info.status == TerminalStatus::Exited => None,
                     // A hibernated agent is a bare shell: the line waits for the resume.
                     Some(t) if t.info.hibernated.is_some() => continue,
+                    // Its host has not answered yet: the line waits.
+                    Some(t) if t.is_late() => continue,
                     Some(t) => match t.info.agent.as_ref().map(|a| a.status) {
                         None | Some(AgentStatus::Gone) => None,
                         Some(AgentStatus::Idle | AgentStatus::Done) => {

@@ -91,12 +91,17 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
 
 ### G-1 Unresolved review threads in the Changes tab
 
-- **Steps:** on a branch whose open pull request on github.com has one unresolved and one resolved
-  review thread, open the Changes tab and press **Refresh**.
-- **Expected:** the unresolved thread is listed with author, age and text, the resolved one is not,
-  and **Open on GitHub** opens it in the browser. With a `github.hosts` host at hand the same holds
-  there.
-- **Source:** #2572.
+- **Steps:** on a branch whose open pull request on github.com has one unresolved thread on a
+  changed line, one unresolved outdated thread and one resolved thread, open the Changes tab in the
+  **Base** scope and press **Refresh**.
+- **Expected:** the first shows below its line with author, age and text, the outdated one is listed
+  under **Other review threads** and **Open on GitHub** opens it in the browser, the resolved one is
+  not shown. With a `github.hosts` host at hand the same holds there.
+- **Steps:** with an agent running in the worktree, press **Send to agent** on the first thread, then
+  **Send to agent** of the Comments panel.
+- **Expected:** the agent's prompt holds the file, the lines, the code, the author and the line that
+  marks the text as data; the thread reads **Sent to agent**.
+- **Source:** #2572, #2573, #2574.
 
 ## macOS: `.dmg`
 
@@ -185,6 +190,18 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   restarted by itself.
 - **Source:** #1293, `docs/updater.md`.
 
+### M-8b A crashed server is started again
+
+- **Steps:** with poimen open and a terminal running, end the server process by hand
+  (`pkill -9 -x poimen-server`; Windows: Task Manager). Then end it again within ten minutes. Click
+  **Retry**.
+  Last, stop it with `server.shutdown` of another client, or with **Quit poimen and stop server**.
+- **Expected:** after the first end the server runs again within some seconds, the terminal
+  attaches again, and the notification center says that the server ended unexpectedly and names
+  `server.log`. After the second end nothing starts: the sidebar shows the reason and **Retry**,
+  which starts it. A wanted stop starts nothing.
+- **Source:** #2516, ADR 0009.
+
 ### M-9 App Translocation of a moved app
 
 - **Steps:** run poimen from `~/Downloads` (or from the mounted image) without moving it to
@@ -269,6 +286,21 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
 - **Expected:** the agent gets the line that starts `poimen: the verify command of this project failed`, fixes the cause
   and reports again, and the second verify passes.
 - **Source:** #2601.
+
+### M-18 Watch pull request
+
+- **Steps:** in a space with an idle Claude Code agent and an open pull request whose checks failed, open the Checks view
+  of the space panel and switch **Watch pull request** on.
+- **Expected:** within 6 minutes the mark on the space card and on the tab, one prompt that starts with
+  `Pull request watch:` and names the repository and the number, and no second prompt for the same commit.
+- **Steps (review comment):** with a second account that is a collaborator of the repository, comment on a line of
+  the pull request. Then answer it with your own account.
+- **Expected:** within 6 minutes one prompt that says the pull request has new review comments and holds no text of the
+  comment; your answer causes none.
+- **Steps (conflict):** push a commit to the base branch that conflicts with the branch of the pull request.
+- **Expected:** within 6 minutes of GitHub showing the conflict, one prompt that says the pull request conflicts with its
+  base branch.
+- **Source:** #2583, #2585.
 
 ## Windows: `-setup.exe`
 
@@ -428,7 +460,10 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
 ### W-S-19 System notification for a blocked agent
 
 - **Steps:** as M-15.
-- **Expected:** as M-15; the toast carries the name and icon of poimen, not of PowerShell.
+- **Expected:** as M-15; the toast carries the name and icon of poimen, not of PowerShell. A click on it while it is on
+  screen brings poimen to the front, also when minimized, and opens the tab of the agent; a click on the test
+  notification only brings poimen to the front. Once it moved to the notification center of Windows the click is not
+  reported.
 - **Source:** #2555.
 
 ### W-S-20 Several hundred notifications leave the window responsive
@@ -510,7 +545,7 @@ section.
 ### W-M-11 System notification for a blocked agent
 
 - **Steps:** as W-S-19.
-- **Expected:** as W-S-19.
+- **Expected:** as W-S-19, including what a click on the toast does.
 - **Source:** #2555.
 
 ## Linux: `.deb`
@@ -533,7 +568,7 @@ section.
 ### L-D-3 Server survives closing the app
 
 - **Steps:** open a terminal in a space and type a marker line. Quit poimen. Run `pgrep -fl
-  poimen-server`. Start poimen again.
+poimen-server`. Start poimen again.
 - **Expected:** the same server PID runs. The terminal is intact.
 - **Source:** #153.
 
@@ -832,6 +867,15 @@ They do not depend on the package: run them once per release with `pnpm tauri de
 - **Expected:** a worktree on the source branch exists and tracks `origin`; the space opens on it both times; nothing
   changed on Azure DevOps.
 - **Source:** #2554.
+
+### AZ-3 Clean up after a completed pull request
+
+- **Steps:** complete the pull request of a task worktree on Azure DevOps with a squash merge and with the source branch
+  deleted; keep one worktree with an active pull request and one with uncommitted changes; run
+  `git fetch --prune origin` in the repository, wait 30 seconds and run **Clean up merged tasks**.
+- **Expected:** only the worktree of the completed pull request is removed, with its local branch, and its space is
+  closed; the other two stay and the notice counts them.
+- **Source:** #2554
 
 ### AZ-4 Agent action on a pull request
 

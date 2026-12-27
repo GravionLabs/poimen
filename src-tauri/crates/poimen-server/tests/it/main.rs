@@ -7,6 +7,8 @@ mod server_dir;
 mod test_env;
 
 mod adopt;
+mod adopt_late;
+mod adopt_parallel;
 mod agent;
 mod agent_answer;
 mod agent_error_reset;
@@ -49,6 +51,7 @@ mod sandbox_access;
 mod schedule;
 mod scripts;
 mod server_dir_guard;
+mod setup_hold;
 mod slow_start;
 mod space_apply_layout;
 mod space_create;

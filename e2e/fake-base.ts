@@ -48,6 +48,7 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     app_channel: "stable",
     app_updates: true,
     ensure_backend: { state: "running", reason: null },
+    recover_server: { state: "ignored" },
     snapshot,
     get_settings: {},
     system_notify: true,
@@ -73,6 +74,9 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     repo_root: "/repo",
     schedules_list: { paused: false, schedules: [] },
     schedules_alerts: { alerts: [] },
+    pr_watch_list: { watches: [] },
+    pr_watch_set: { watches: [] },
+    pr_watch_ack: null,
     scripts_schedules_reconcile: null,
     scripts_list: {
       projectDir: null,

@@ -15,6 +15,7 @@ use poimen_protocol::{
 use super::*;
 use crate::agent_prompt::unsent_input;
 use crate::device_allow::Role;
+use poimen_protocol::prompt_text::is_format;
 
 /// The question of a report's next agent state: none unless `blocked`. A reported question keeps
 /// the id of the open one when it asks the same; a `blocked` report without one (a notification)
@@ -111,8 +112,7 @@ pub(crate) fn close_on_stale_dialog(
 /// hook checks the same; a report over the socket need not come from it.
 pub(crate) fn valid_question(q: &ReportedQuestion) -> bool {
     let clean = |s: &str| {
-        !s.chars().any(crate::agent_prompt::is_format)
-            && poimen_protocol::clean_message(s).as_deref() == Some(s)
+        !s.chars().any(is_format) && poimen_protocol::clean_message(s).as_deref() == Some(s)
     };
     let choices_fit = match q.kind {
         QuestionKind::Question => {
@@ -131,10 +131,7 @@ pub(crate) fn valid_question(q: &ReportedQuestion) -> bool {
 /// question does not offer; all of them without writing.
 /// Otherwise the key of the choice is written and the question is closed: one answer each.
 pub(super) fn agent_answer(shared: &Shared, role: &Role, p: AgentAnswer) -> ApiResult {
-    if p.choice
-        .chars()
-        .any(|c| c.is_control() || crate::agent_prompt::is_format(c))
-    {
+    if p.choice.chars().any(|c| c.is_control() || is_format(c)) {
         return Err(invalid(
             "the choice must not contain control or format characters",
         ));

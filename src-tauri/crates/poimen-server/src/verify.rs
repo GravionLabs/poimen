@@ -17,12 +17,13 @@ use poimen_core::project_verify::{
     VerifyCommand, VerifyPolicy, VerifyRun, verify_argv, verify_run,
 };
 use poimen_core::sandbox_roots;
+use poimen_protocol::prompt_text::is_format;
 use poimen_protocol::report::AgentReport;
 use poimen_protocol::verify::{TerminalVerify, Verify, VerifyStart, VerifyStarted, VerifyStatus};
 use poimen_protocol::{AgentStatus, ErrorCode, Event, Terminal, TerminalCreate, TerminalStatus};
 use serde_json::json;
 
-use crate::agent_prompt::{check_text, draft, is_format, refusal};
+use crate::agent_prompt::{check_text, draft, refusal};
 use crate::pty::PtyWriter;
 use crate::tab_ops::{drop_terminal, publish_all};
 use crate::terminal_start::Starting;

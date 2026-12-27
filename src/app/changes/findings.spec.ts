@@ -18,6 +18,7 @@ import {
   type Finding,
   type FindingsResult,
 } from "./findings";
+import type { ReviewThread } from "./review-threads";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -116,7 +117,10 @@ describe("finding helpers", () => {
       text: "[blocking] Title\n\nWhy.",
     });
     expect(findingComment(f({})).path).toBe("(general)");
-    expect(findingComment(f({ file: "a.ts" }))).toMatchObject({ start: 0, end: 0 });
+    expect(findingComment(f({ file: "a.ts" }))).toMatchObject({
+      start: 0,
+      end: 0,
+    });
   });
 });
 
@@ -128,7 +132,13 @@ describe("findings in the Changes tab", () => {
     files: [file("src/a.ts")],
   };
   const FOUND: Finding[] = [
-    f({ file: "src/a.ts", line: 1, severity: "blocking", title: "Inside", why: "In the diff." }),
+    f({
+      file: "src/a.ts",
+      line: 1,
+      severity: "blocking",
+      title: "Inside",
+      why: "In the diff.",
+    }),
     f({ file: "src/a.ts", line: 40, title: "Beyond", why: "After the end." }),
     f({ file: "docs/x.md", line: 2, title: "Elsewhere", why: "No diff." }),
     f({ title: "General", why: "No location." }),
@@ -137,14 +147,44 @@ describe("findings in the Changes tab", () => {
     state: "ok",
     head: "1111111aaaa",
     stale,
-    findings: { version: 1, sha: "2222222bbbb", source: "deliver", findings: FOUND },
+    findings: {
+      version: 1,
+      sha: "2222222bbbb",
+      source: "deliver",
+      findings: FOUND,
+    },
   });
   const panes = signal(new Map());
   let data = new Map<string, string>();
 
+  let threads: ReviewThread[] = [];
+  let prHead = "3333333cccc";
+  let newText = "two";
+
   async function render(result: FindingsResult | Error) {
+    tauri.answer("changes_pr_state", () => ({
+      provider: "github",
+      branch: "feat/x",
+      base: "main",
+      pushed: true,
+      existing: { number: 7, url: "https://github.com/o/n/pull/7" },
+      prBase: null,
+    }));
+    tauri.answer("changes_review_threads", () => ({
+      state: "ok",
+      number: 7,
+      prHead,
+      head: "3333333cccc",
+      stale: prHead !== "3333333cccc",
+      more: false,
+      threads,
+    }));
     tauri.answer("changes_list", () => LIST);
-    tauri.answer("changes_file", () => ({ state: "text", old: "one", new: "two" }));
+    tauri.answer("changes_file", () => ({
+      state: "text",
+      old: "one",
+      new: newText,
+    }));
     tauri.answer("changes_findings", () => {
       if (result instanceof Error) throw result;
       return result;
@@ -174,6 +214,9 @@ describe("findings in the Changes tab", () => {
   beforeEach(() => {
     tauri.reset();
     data = new Map();
+    threads = [];
+    prHead = "3333333cccc";
+    newText = "two";
   });
   afterEach(() => TestBed.resetTestingModule());
 
@@ -213,7 +256,11 @@ describe("findings in the Changes tab", () => {
     fx.detectChanges();
     const next = JSON.parse(data.get(UI_STATE_KEY)!).lineComments["/repo"].pending;
     expect(next).toHaveLength(2);
-    expect(next[1]).toMatchObject({ path: "src/a.ts", start: 40, text: expect.any(String) });
+    expect(next[1]).toMatchObject({
+      path: "src/a.ts",
+      start: 40,
+      text: expect.any(String),
+    });
   });
 
   it("notes stale findings", async () => {
@@ -224,7 +271,10 @@ describe("findings in the Changes tab", () => {
   });
 
   it("shows a note for an invalid file and still shows the diff", async () => {
-    const fx = await render({ state: "invalid", error: "findings[0]: line must be at least 1" });
+    const fx = await render({
+      state: "invalid",
+      error: "findings[0]: line must be at least 1",
+    });
     const root: HTMLElement = fx.nativeElement;
     expect(root.querySelector(".findings-note.invalid")!.textContent).toContain("line must be");
     expect(root.querySelector(".cm-mergeView")).not.toBeNull();
@@ -236,6 +286,84 @@ describe("findings in the Changes tab", () => {
     const root: HTMLElement = fx.nativeElement;
     expect(root.querySelector(".findings-note.invalid")!.textContent).toContain("boom");
     expect(root.querySelector(".cm-mergeView")).not.toBeNull();
+  });
+
+  const thread = (id: string, body: string, over: Partial<ReviewThread> = {}): ReviewThread => ({
+    id,
+    path: "src/a.ts",
+    line: 1,
+    startLine: null,
+    originalLine: 1,
+    side: "right",
+    outdated: false,
+    quote: "quoted by GitHub",
+    comments: [{ author: "octocat", body, createdAt: "2026-12-22T12:00:00Z", url: "" }],
+    ...over,
+  });
+  const textOf = (fx: { nativeElement: unknown }, selector: string) =>
+    (fx.nativeElement as HTMLElement).querySelector(selector)?.textContent ?? "";
+
+  it("shows a thread in the diff or in the panel, never in both", async () => {
+    const reply = {
+      author: null,
+      body: "Agreed.",
+      createdAt: "2026-12-23T12:00:00Z",
+      url: "",
+    };
+    const placed = thread("T1", "Placed thread.");
+    threads = [
+      { ...placed, comments: [...placed.comments, reply] },
+      thread("T2", "Old thread.", { outdated: true }),
+    ];
+    const fx = await render({ state: "none" });
+    const diff = textOf(fx, ".cm-mergeView");
+    const panelText = textOf(fx, "app-review-threads-panel");
+    expect(diff).toContain("review thread · Line 1");
+    expect(diff).toContain("@octocat · ");
+    expect(diff).toContain("Placed thread.");
+    expect(diff).toContain("@ghost · ");
+    expect(diff).toContain("Agreed.");
+    expect(diff).not.toContain("Old thread.");
+    expect(panelText).toContain("Old thread.");
+    expect(panelText).not.toContain("Placed thread.");
+    expect(textOf(fx, "[role=status]")).not.toContain("review threads are for");
+  });
+
+  it.each([
+    ["from its start line", { startLine: 1, line: 2 }, "Lines 1-2"],
+    ["at its end line when it starts below it", { startLine: 2, line: 1 }, "Line 1"],
+  ])("shows a range %s", async (_name, range, lines) => {
+    newText = "two\nthree";
+    threads = [thread("T1", "Ranged thread.", range)];
+    const fx = await render({ state: "none" });
+    const diff = textOf(fx, ".cm-mergeView");
+    expect(diff).toContain(`review thread · ${lines}`);
+    expect(diff).toContain("Ranged thread.");
+  });
+
+  it("sends a thread from its box with the thread's own quote", async () => {
+    threads = [thread("T1", "Placed thread.")];
+    const fx = await render({ state: "none" });
+    const root: HTMLElement = fx.nativeElement;
+    const send = () => root.querySelector<HTMLButtonElement>(".cm-finding-send")!;
+    send().click();
+    fx.detectChanges();
+    const pending = JSON.parse(data.get(UI_STATE_KEY)!).lineComments["/repo"].pending;
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
+      thread: "T1",
+      quote: "quoted by GitHub",
+    });
+    expect(send().textContent).toBe("Added to comments");
+    expect(send().disabled).toBe(true);
+  });
+
+  it("notes that the threads are for another commit than HEAD", async () => {
+    prHead = "4444444dddd";
+    const fx = await render({ state: "none" });
+    expect(textOf(fx, "[role=status]").trim()).toBe(
+      "These review threads are for 4444444, but HEAD is 3333333: their lines may have moved.",
+    );
   });
 
   it("shows nothing without a findings file", async () => {

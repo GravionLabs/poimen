@@ -30,7 +30,7 @@ import { paneKindIcon } from "./core/pane-kind";
 import { fixedSchemeName } from "./core/color-scheme";
 import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
-import { Attention, canMarkUnread, warningIds } from "./core/attention";
+import { Attention, canMarkUnread, paneMarks } from "./core/attention";
 import { Presence } from "./core/presence";
 import { injectGithubTab } from "./github/github-tab";
 import { AgentRuns } from "./github/agent-runs";
@@ -404,7 +404,7 @@ export class App {
       const viewed = this.viewedPanes();
       const statuses = new Map([...panes].map(([id, pane]) => [id, pane.agent_status] as const));
       untracked(() => {
-        const observed = this.attention.observe(statuses, viewed, Date.now(), warningIds(panes));
+        const observed = this.attention.observe(statuses, viewed, Date.now(), ...paneMarks(panes));
         this.agentRuns.observe(statuses);
         // A done agent the user looks at is acknowledged on the server (#1369).
         this.agentSeen.observe(panes, viewed);
@@ -414,7 +414,7 @@ export class App {
           (id) => this.tabTitle(id),
           Date.now(),
         );
-        this.alerts.report(observed, viewed);
+        this.alerts.report(observed, viewed, (id) => this.openPaneById(id));
       });
     });
     effect(() => {

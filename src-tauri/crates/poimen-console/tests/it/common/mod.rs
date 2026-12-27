@@ -4,7 +4,20 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use poimen_console::tui::Options;
 use ratatui::buffer::Buffer;
+
+/// A TUI on the local server without a home, mirrored to `screen`.
+pub fn tui_options(screen: &Arc<Mutex<Buffer>>) -> Options {
+    Options {
+        config: Default::default(),
+        home: None,
+        own_terminal: None,
+        machine: false,
+        mirror: Some(screen.clone()),
+        issues: None,
+    }
+}
 
 /// The mirrored screen as lines of text.
 pub fn screen_text(screen: &Arc<Mutex<Buffer>>) -> String {

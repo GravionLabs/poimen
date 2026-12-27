@@ -76,6 +76,34 @@ export interface RunAlert {
   message: string;
 }
 
+/** A prompt a pull request watch typed (`PrWatchNote` of `poimen-protocol`, #2586). */
+export interface PullWatchNote {
+  seq: number;
+  at_ms: number;
+  space_id: string;
+  space_name: string;
+  host: string;
+  /** `owner/name`. */
+  repo: string;
+  number: number;
+  event: "checks" | "conflict" | "review";
+  terminal_id: string;
+}
+
+/** What an entry about a prompt of a watch says, and its status. */
+function promptedAbout({
+  event,
+  number,
+  repo,
+}: PullWatchNote): Pick<NotificationEntry, "status" | "message"> {
+  const [status, what] = {
+    checks: ["error", `the checks of #${number} failed`],
+    conflict: ["blocked", `#${number} conflicts with its base`],
+    review: ["done", `new review comments on #${number}`],
+  }[event] as [NotificationEntry["status"], string];
+  return { status, message: `Agent prompted: ${what} (${repo})` };
+}
+
 /** The message of a status change, the same wording as the system notification. */
 export function notificationMessage(label: string, status: StatusChange["status"]): string {
   if (status === "error") return `${label} failed`;
@@ -227,6 +255,28 @@ export class NotificationCenter {
     this.entries.update((list) => prependCapped(list, added));
   }
 
+  /** The `seq` and time of the notes added, so a failed acknowledgement adds none twice. */
+  private readonly addedNotes = new Set<string>();
+
+  /** Records the prompts pull request watches typed (#2586), one entry each. */
+  recordPullWatch(notes: readonly PullWatchNote[]): void {
+    const added: NotificationEntry[] = [];
+    for (const note of [...notes].sort((a, b) => a.seq - b.seq)) {
+      const mark = `${note.seq}:${note.at_ms}`;
+      if (this.addedNotes.has(mark)) continue;
+      this.addedNotes.add(mark);
+      added.push({
+        id: this.nextId++,
+        paneId: note.terminal_id,
+        label: note.space_name,
+        ...promptedAbout(note),
+        time: note.at_ms,
+        read: false,
+      });
+    }
+    if (added.length > 0) this.entries.update((list) => prependCapped(list, added));
+  }
+
   /** The `seq` and time of the alerts added, so a failed acknowledgement adds none twice. */
   private readonly addedAlerts = new Set<string>();
 
@@ -320,7 +370,7 @@ export class NotificationCenter {
 
   /**
    * Records how a script run ended (#1094): `ok` is a finish or a cancel, the entry opens the pane
-   * that ran it. Quiet, like the other entries: no toast (AGENTS.md "Feedback").
+   * that ran it. Quiet, like the other entries: no toast (docs/STYLEGUIDE.md "Feedback").
    */
   recordScriptRun(paneId: string, name: string, end: { ok: boolean; text: string }, now: number) {
     const entry: NotificationEntry = {

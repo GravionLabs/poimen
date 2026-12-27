@@ -111,6 +111,17 @@ The Cargo package of the app is `poimen-app` (library `poimen_lib`).
 The product name, the identifier `dev.gravionlabs.poimen` and with them the config directory stay `poimen`.
 The RC overlay builds `poimen-rc` and `poimen-server-rc`.
 
+## Bug labels
+
+The labels `regression` and `critical` feed the 1.0 gate; [ADR 0043](docs/adr/0043-poimen-1-0-scope-and-release-gate-from-own-use.md) says which bugs count.
+
+- `regression`: the bug breaks something that an earlier release shipped.
+- `critical`: the bug blocks daily work or loses data.
+
+The maintainer who triages a bug, or an agent they ask to, sets both when the bug is first looked at, before work on it starts, and corrects them when the analysis of the cause changes an answer.
+Both bug forms ask the two questions; the answers set no label by themselves, and the reporter sets none.
+For a bug filed without a form, triage answers the questions itself.
+
 ## Releases
 
 - Work branches are cut from `release/next` and merge into it; the `Release branch` workflow keeps the release PR `release/next` → `main` open and current (`github-release` skill).
@@ -127,15 +138,16 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
 - The version comes from Conventional Commits (`versioning/determine-version` of GravionLabs/ci, `GitVersion.yml`): `fix:`/`perf:`/`revert:` → patch, `feat:` → minor, `type!:` or `BREAKING CHANGE:` → major.
   A release with only fixes is a patch, one with a `feat:` a minor.
 - While the version is 0.x, use **no** `!` and no `BREAKING CHANGE:` until 1.0 is intended: either one jumps the version to 1.0.0.
-- On the push to `main`, `.github/workflows/release.yml` runs the CI checks, determines the version, commits `CHANGELOG.md` (git-cliff, `cliff.toml`) to `main`, tags `v<version>` and creates the GitHub Release as a draft; once the installers are attached it publishes the release and then closes the delivered issues and shipped milestones.
-  The changelog commit is pushed with a token of the GitHub App GravionLabs CI (bypass actor of the `main` ruleset).
-- `release.yml` writes the released version into `package.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and `src-tauri/tauri.conf.json` and commits it (`chore(release): set version <v> [skip ci]`) before the changelog commit, so the tag points at manifests carrying the released version.
+- On the push to `main`, `.github/workflows/release.yml` runs the CI checks, determines the version, creates a draft release without a tag, builds all files into it and checksums them. Only then it commits the version and `CHANGELOG.md` (git-cliff, `cliff.toml`) to `main` in one commit, pushes it together with the tag `v<version>`, publishes the draft and closes the delivered issues and shipped milestones ([docs/releasing.md](docs/releasing.md), "Order of a release").
+  The release commit is pushed with a token of the GitHub App GravionLabs CI (bypass actor of the `main` ruleset).
+  A push that changes no file since the latest stable tag, as an empty release PR, releases nothing ([docs/releasing.md](docs/releasing.md), "A push without a change").
+- `release.yml` writes the released version into `package.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and `src-tauri/tauri.conf.json` in every build job (`scripts/release-stamp.mjs`) and commits the same files, with the protocol table and `CHANGELOG.md`, on top of the built commit (`docs: update CHANGELOG.md for v<v> [skip ci]`), so the tag points at manifests carrying the released version.
   Between releases they hold the previous release's version.
 - The status bar shows `frontend poimen <version>` (the Tauri app version from `tauri.conf.json`) and `backend poimen <version>` (poimen-server; `backend poimen ?` when unreachable or too old; warning colour and tooltip when the protocol differs from the supported one).
   The `tauri.conf.json` version, set by `release.yml`, is the source of truth.
   The app and the `poimen-*` crates inherit one workspace version, so both labels agree after a release (`src-tauri/tests/versions.rs` guards it).
   Local builds show the last released version.
-- The same run builds the installers after the release is created and attaches them to the GitHub release `v<version>`: Linux x64 (`.deb`, `.rpm`, `.AppImage`), macOS arm64 (`.dmg`; no Intel build) and Windows x64 (`.msi`, `.exe`).
+- The same run builds the installers before the tag exists and attaches them to the draft release `v<version>`: Linux x64 (`.deb`, `.rpm`, `.AppImage`), macOS arm64 (`.dmg`; no Intel build) and Windows x64 (`.msi`, `.exe`).
   Their names and the status bar carry the released version.
   The macOS app is signed and notarized when the Apple secrets exist ([#45](https://github.com/GravionLabs/poimen/issues/45), [docs/releasing.md](docs/releasing.md)); Windows installers are **not code-signed** yet and SmartScreen warns on first start.
   The `checksums` job then attaches `SHA256SUMS` over the installers and update archives and attests them with `actions/attest-build-provenance` (`scripts/release-checksums.sh`, #522); users verify a download with `gh attestation verify <file> --repo GravionLabs/poimen` (installation guide, "Verify the download").
@@ -143,10 +155,10 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
   A manual `workflow_dispatch` run of `release.yml` on a branch builds the same matrix as a `-beta<nnn>` version (see below) and uploads it as workflow artifacts, with no tag, release or commit; pull requests never build installers.
 - **Pre-release (RC).**
   Run `release.yml` with `workflow_dispatch` on `release/next`; the channel comes from the branch (`determine-version` of GravionLabs/ci, no input).
-  It gives `<next stable>-rc<nnn>` (`nnn` = commits since the last stable tag, zero-padded to three digits, so each commit has its own number), the run tags `v<version>` on `release/next`, creates a GitHub **pre-release** and attaches the installers: Linux `.deb`, `.AppImage`, macOS `.dmg`, Windows `-setup.exe`; no `.msi` (WiX needs a numeric version) and no `.rpm` (an RPM version allows no `-`).
+  It gives `<next stable>-rc<nnn>` (`nnn` = commits since the last stable tag, zero-padded to three digits, so each commit has its own number), the run builds into a draft, then tags `v<version>` on the built commit of `release/next` and publishes the draft as a GitHub **pre-release** with the installers: Linux `.deb`, `.AppImage`, macOS `.dmg`, Windows `-setup.exe`; no `.msi` (WiX needs a numeric version) and no `.rpm` (an RPM version allows no `-`).
   It commits nothing to `main` or `release/next`, does not touch `CHANGELOG.md` and closes no issues.
   GitVersion (`tag-prefix` in `GitVersion.yml`) and git-cliff (`tag_pattern` in `cliff.toml`) ignore `-rc` tags, so the next stable version and its changelog are the same with and without pre-releases.
-  A dispatch whose version is not above the latest stable tag stops before it tags anything: the branch lacks that release in its history (update it from `release/next`).
+  A dispatch whose version is not above the latest stable tag stops before the draft is created: the branch lacks that release in its history (update it from `release/next`).
   On any other branch the same dispatch gives `<next stable>-beta<nnn>` and uploads the Linux `.deb` and `.AppImage`, macOS `.dmg` and Windows `-setup.exe` as workflow artifacts (7 days); no tag, release or commit.
   Both are built for the channel `rc` (`POIMEN_CHANNEL=rc`, overlay `src-tauri/tauri.rc.conf.json`) and install as **Poimen RC** next to the stable app, with their own server (`poimen-server-rc`), settings (`~/.config/poimen-rc/`) and hooks; they never update themselves, and stable installs never get a pre-release as an update, see [docs/updater.md](docs/updater.md).
   A pre-release installs the CLI as `poimen-cli-rc` beside the "Poimen RC" app.

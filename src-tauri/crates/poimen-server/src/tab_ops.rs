@@ -9,7 +9,7 @@ use poimen_protocol::{
 };
 
 use crate::{
-    ApiResult, Inner, Shared, TerminalEntry, invalid, lock, not_found, require_name, scripts,
+    ApiResult, Inner, Shared, TerminalEntry, held, invalid, lock, not_found, require_name, scripts,
     start_terminal, tab_json, terminal_mut,
 };
 use poimen_protocol::{ErrorCode, Event, Terminal, TerminalStatus};
@@ -70,10 +70,15 @@ pub(crate) fn publish_all(shared: &Shared, events: Vec<Event>) {
 pub(crate) fn close_entry(shared: &Shared, entry: TerminalEntry) {
     shared.close_access(entry.access.as_ref());
     shared.verify_abandoned(&entry.info);
+    held::discard(entry.held.as_ref());
     scripts::terminal_ended(shared, &entry.info.id, shared.clock_ms());
     entry.stream.closed();
     if let Some(host) = entry.host {
         host.kill();
+    }
+    // A host that has not answered yet is ended when it does.
+    if let Some(late) = entry.hostless.and_then(|h| h.late) {
+        late.close();
     }
     // The terminal is gone: so is what it printed (#1196).
     shared.history.remove(&entry.info.id);

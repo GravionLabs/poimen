@@ -16,7 +16,7 @@ use std::time::Duration;
 // request is merged. Invariants: never a worktree with uncommitted or untracked changes, the main
 // worktree or the worktree of the focused space; never a protected branch (`main`, `master`,
 // `release/*`, the default branch of `origin`); a branch with commits on no remote branch only
-// when its pull request and a base of `origin` hold all of it (`Origin::holds`).
+// when the head of its pull request and a base of `origin` hold all of it (`Origin::holds`).
 // Nothing here forces: `git worktree remove` without `--force`; the branch goes with
 // `git branch -d`, or by the commit that was checked (`delete_branch`).
 // ---------------------------------------------------------------------------------------------
@@ -29,17 +29,19 @@ const DETACHED: &str = "kept: no branch, so no merged pull request can be matche
 pub fn cleanup_repo(root: &Path) -> Result<crate::github::Repo, String> {
     crate::github::repo_of(root).ok_or_else(|| {
         "the repository has no GitHub origin. Clean up merged tasks matches the merged pull \
-         requests of GitHub; a worktree can be removed from its space with \
-         `git worktree remove <path>`"
+         requests of GitHub and, on this computer, the completed ones of Azure DevOps; a \
+         worktree can be removed from its space with `git worktree remove <path>`"
             .to_owned()
     })
 }
 
-/// A merged pull request: its head branch and number.
+/// A merged pull request: its head branch, number and, when the host names it, head commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergedPr {
     pub branch: String,
     pub number: u64,
+    /// Azure DevOps names it; GitHub's is fetched from `origin` (`refs/pull/<number>/head`).
+    pub head: Option<String>,
 }
 
 /// Parses `gh pr list --json headRefName,number`. Every pull request is kept, also those with the
@@ -57,6 +59,7 @@ pub fn parse_merged_prs(json: &str) -> Result<Vec<MergedPr>, String> {
         out.push(MergedPr {
             branch: branch.to_owned(),
             number,
+            head: None,
         });
     }
     Ok(out)
@@ -415,7 +418,7 @@ pub fn cleanup(
         }
         match mode {
             CleanupMode::Builtin => {
-                match remove_builtin(&mut origin, &path, &branch, pr.number, default.as_deref()) {
+                match remove_builtin(&mut origin, &path, &branch, pr, default.as_deref()) {
                     Ok((branch_deleted, note)) => report.removed.push(Removed {
                         path: path.clone(),
                         branch: branch.clone(),
@@ -541,18 +544,33 @@ impl<'a> Origin<'a> {
         fetched
     }
 
+    /// The head commit of `pr`: the one it names, which must be in the repository (it is not
+    /// fetched), else the one of `origin` ([`Self::pull_head`]).
+    fn head_of(&self, pr: &MergedPr) -> Result<String, String> {
+        let number = pr.number;
+        let Some(head) = &pr.head else {
+            return self.pull_head(number).map_err(|e| {
+                format!("the head of pull request #{number} could not be fetched: {e}")
+            });
+        };
+        let commit = format!("{head}^{{commit}}");
+        git(self.root, &["rev-parse", "--verify", "--quiet", &commit]).map_err(|_| {
+            let short: String = head.chars().take(12).collect();
+            format!("the head of pull request #{number} (commit {short}) is not in this repository")
+        })
+    }
+
     /// Whether nothing of the branch at `commit` is lost with it: it has no commit that is not in
-    /// the head of merged pull request `number`, and `release/next` or the default branch of
+    /// the head of merged pull request `pr`, and `release/next` or the default branch of
     /// `origin`, fetched now, has its content (also after a squash merge). `Err` is why it stays.
     pub(crate) fn holds(
         &mut self,
-        number: u64,
+        pr: &MergedPr,
         commit: &str,
         default: Option<&str>,
     ) -> Result<(), String> {
-        let head = self
-            .pull_head(number)
-            .map_err(|e| format!("the head of pull request #{number} could not be fetched: {e}"))?;
+        let head = self.head_of(pr)?;
+        let number = pr.number;
         let root = self.root;
         let after = git(root, &["rev-list", "--count", commit, "--not", &head])
             .ok()
@@ -621,7 +639,7 @@ fn remove_builtin(
     origin: &mut Origin<'_>,
     path: &str,
     branch: &str,
-    number: u64,
+    pr: &MergedPr,
     default: Option<&str>,
 ) -> Result<(bool, Option<String>), String> {
     let root = origin.root;
@@ -643,7 +661,7 @@ fn remove_builtin(
     let deleted = match unpushed {
         Some(0) => git(root, &["branch", "-d", branch]).map(|_| ()),
         Some(_) => origin
-            .holds(number, &sha, default)
+            .holds(pr, &sha, default)
             .and_then(|()| delete_branch(root, branch, &sha)),
         None => return kept("its commits could not be checked".into()),
     };

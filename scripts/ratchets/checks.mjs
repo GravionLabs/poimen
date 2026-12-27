@@ -557,3 +557,93 @@ export function vendorDifferences(dir, installed) {
   }
   return found;
 }
+
+// A script test that no workflow runs is never run: each one is run by a workflow, matched by the `include` of
+// vitest.config.mts (`pnpm test`), or named here with the reason why neither shows it.
+export const SCRIPT_TEST_EXCEPTIONS = {
+  "scripts/srt/entry.test.mjs":
+    "the rust-server job of ci.yml runs it from a copy ($entry/entry.test.mjs) beside the sandbox package",
+};
+
+const SCRIPT_TEST = /^scripts\/.*\.test\.(mjs|mts|sh)$/;
+const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
+
+/** The shell lines of every `run:` of a workflow, without comments, with continued lines joined. */
+function runLines(text) {
+  const found = [];
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = /^(\s*(?:-\s+)?)run:\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    const block = /^([|>])[-+0-9]*\s*(#.*)?$/.exec(m[2]);
+    if (!block) {
+      found.push(m[2]);
+      continue;
+    }
+    const body = [];
+    while (i + 1 < lines.length) {
+      const next = lines[i + 1];
+      if (next.trim() !== "" && next.search(/\S/) <= m[1].length) break;
+      body.push(next.trim());
+      i += 1;
+    }
+    // A folded block (`>`) is one command line.
+    found.push(...(block[1] === ">" ? [body.join(" ")] : body));
+  }
+  return found
+    .map((line) => line.replace(/(^|\s)#.*$/, ""))
+    .join("\n")
+    .replace(/\\\n/g, " ")
+    .split("\n");
+}
+
+/** The script tests the commands of a workflow run: the arguments of `node`, `bash` or `sh`. */
+export function testsRunBy(text) {
+  const found = new Set();
+  for (const command of runLines(text).flatMap((line) => line.split(/&&|\|\||[;()]/))) {
+    // The alternatives of a value share no first character: overlapping ones backtrack exponentially.
+    const m = /^\s*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)*(?:node|bash|sh)\s+(.*)$/.exec(command);
+    if (!m) continue;
+    for (const word of m[1].split(/\s+/)) {
+      const file = word.replace(/^["']|["']$/g, "").replace(/^\.\//, "");
+      if (SCRIPT_TEST.test(file)) found.add(file);
+    }
+  }
+  return found;
+}
+
+/** The patterns of the first `include` list of a Vitest config, read as text: this check runs without packages. */
+export function vitestIncludes(text) {
+  const list = /\binclude:\s*\[([^\]]*)\]/.exec(text.replace(/^\s*\/\/.*$/gm, ""))?.[1] ?? "";
+  return [...list.matchAll(/(["'])(.*?)\1/g)].map((m) => m[2]);
+}
+
+/** A glob with `*` and `**` as a regular expression; any other glob syntax matches only itself. */
+function globPattern(glob) {
+  const source = glob.replace(/\*\*\/|\*\*|\*|[.+?^${}()|[\]\\]/g, (part) => {
+    if (part === "**/") return "(?:.*/)?";
+    if (part === "**") return ".*";
+    return part === "*" ? "[^/]*" : `\\${part}`;
+  });
+  return new RegExp(`^${source}$`);
+}
+
+export function scriptTests(root, files = tracked(root), exceptions = SCRIPT_TEST_EXCEPTIONS) {
+  const run = new Set(
+    files.filter((f) => WORKFLOW.test(f)).flatMap((f) => [...testsRunBy(read(root, f))]),
+  );
+  const config = "vitest.config.mts";
+  const included = files.includes(config)
+    ? vitestIncludes(read(root, config)).map(globPattern)
+    : [];
+  const map = new Map();
+  for (const file of files) {
+    if (!SCRIPT_TEST.test(file) || run.has(file) || Object.hasOwn(exceptions, file)) continue;
+    if (!included.some((re) => re.test(file))) map.set(`${file} is run by no workflow`, 1);
+  }
+  for (const [file, reason] of Object.entries(exceptions)) {
+    if (!files.includes(file)) map.set(`exception ${file} names no file`, 1);
+    else if (reason.trim() === "") map.set(`exception ${file} has no reason`, 1);
+  }
+  return map;
+}

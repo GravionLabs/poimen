@@ -13,6 +13,28 @@ const AT: &str = "2026-01-10T09:00:00Z";
 impl FakeGh {
     /// The paths of the event polls of `o/r`; `boss` can write to it, everyone else only read.
     pub(super) fn other(&self, path: &str) -> Option<Value> {
+        if let Some(pull) = self.pulls.lock().unwrap().get(path) {
+            return Some(pull.clone());
+        }
+        // A pull request of `pr_watch.rs` without review comments or reviews of its own, and the
+        // login of `gh`.
+        if path.starts_with("repos/o/r/pulls/")
+            && (path.contains("/comments?") || path.contains("/reviews?"))
+        {
+            return Some(json!([]));
+        }
+        if path == "user" {
+            return Some(json!({"login": "me"}));
+        }
+        // A commit of `pr_watch.rs` without checks of its own.
+        if path.starts_with("repos/o/r/commits/") {
+            if path.ends_with("/check-runs?per_page=100") {
+                return Some(json!({"total_count": 0, "check_runs": []}));
+            }
+            if path.ends_with("/status?per_page=100") {
+                return Some(json!({"state": "pending", "statuses": []}));
+            }
+        }
         if path.starts_with("repos/o/r/issues?state=all&sort=created&direction=desc&") {
             return Some(json!(*self.issues.lock().unwrap()));
         }

@@ -4,6 +4,7 @@
 //! `session` runs one attachment against any `Write` and input channel, `tty` is the real local
 //! terminal (raw mode, size), `tui` the TUI of `poimen` without arguments.
 
+pub mod agent_log;
 pub mod cli;
 pub mod commands;
 pub mod devices;
@@ -24,3 +25,4 @@ pub mod space_tab;
 mod test_env;
 pub mod tty;
 pub mod tui;
+pub mod wait;

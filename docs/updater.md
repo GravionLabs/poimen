@@ -67,7 +67,9 @@ signing of the macOS bundle (see [releasing.md](releasing.md)).
 - The private key and its password are the secrets `TAURI_SIGNING_PRIVATE_KEY` and
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. `release.yml` passes them to `GravionLabs/ci/tauri/installers`,
   which hands them to `tauri-action`; it signs the update packages and uploads `latest.json` with
-  the installers.
+  the installers into the draft release. The draft has no tag yet, but the URLs in `latest.json` are already
+  `releases/download/v<version>/`; `publish` creates the tag and makes the release public after all files were built
+  ([releasing.md](releasing.md), "Order of a release"), so an installed app never sees a partial release.
 - `src-tauri/tauri.bundle.conf.json` turns on `createUpdaterArtifacts`. Only `release.yml` passes it
   (`--config`), so local builds and `tauri dev` need no key.
 

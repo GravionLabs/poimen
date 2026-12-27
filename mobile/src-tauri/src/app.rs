@@ -69,6 +69,22 @@ pub enum PairOutcome {
     Refused,
 }
 
+/// The connection loop of a machine.
+struct Loop {
+    task: JoinHandle<()>,
+    /// Held while a report of the loop is taken; `false` once the loop was ended, so a report
+    /// under way on another thread brings back nothing of a removed machine.
+    live: Arc<Mutex<bool>>,
+}
+
+impl Loop {
+    /// Ends the loop; returns once no report of it is under way.
+    fn end(self) {
+        self.task.abort();
+        *lock(&self.live) = false;
+    }
+}
+
 pub struct App {
     keys: Arc<dyn DeviceKeyStore>,
     book: Mutex<MachineBook>,
@@ -79,11 +95,13 @@ pub struct App {
     seen: Mutex<HashMap<String, u64>>,
     replays: Mutex<HashMap<String, Replay>>,
     offers: Mutex<HashMap<String, PairingOffer>>,
-    loops: Mutex<HashMap<String, JoinHandle<()>>>,
+    /// Also held while a loop is started or a machine removed, so that a removed machine never
+    /// gets a loop.
+    loops: Mutex<HashMap<String, Loop>>,
     /// Where the views' calls to each machine's loop go.
     calls: Mutex<HashMap<String, mpsc::UnboundedSender<Call>>>,
     timing: Timing,
-    /// Called after a machine was added or its status changed.
+    /// Called after a machine was added or removed, or its status changed.
     changed: Box<dyn Fn() + Send + Sync>,
     /// Called with every list and event of a machine.
     data: Box<dyn Fn(MachineData) + Send + Sync>,
@@ -293,6 +311,29 @@ impl App {
         Ok(PairOutcome::Confirmed)
     }
 
+    /// Forgets the machine of `machine_id` on this phone: deletes it from the book, then ends its
+    /// connection and drops what the phone knew of it. Nothing is sent to the machine, which keeps
+    /// listing the phone, and the device key stays: it is the one of every pairing. When the book
+    /// cannot be written nothing changes. A machine that is not paired is no error.
+    pub fn remove(&self, machine_id: &str) -> Result<(), String> {
+        let mut loops = lock(&self.loops);
+        lock(&self.book)
+            .remove(machine_id)
+            .map_err(|e| format!("the machine could not be removed: {e}"))?;
+        if let Some(running) = loops.remove(machine_id) {
+            running.end();
+        }
+        lock(&self.calls).remove(machine_id);
+        lock(&self.statuses).remove(machine_id);
+        lock(&self.connections).remove(machine_id);
+        lock(&self.seen).remove(machine_id);
+        lock(&self.replays).remove(machine_id);
+        lock(&self.watch).forget(machine_id);
+        drop(loops);
+        (self.changed)();
+        Ok(())
+    }
+
     /// Types `text` as a prompt to the agent of `terminal_id` (`agent.prompt`); the server's
     /// result, or its refusal verbatim.
     pub async fn agent_prompt(&self, machine_id: &str, terminal_id: &str, text: &str) -> CallReply {
@@ -356,61 +397,80 @@ impl App {
         }
     }
 
-    /// Runs the connection loop of `machine`, replacing one that runs already.
+    /// Runs the connection loop of `machine`, replacing one that runs already; nothing for a
+    /// machine that was removed meanwhile.
     fn connect(self: &Arc<Self>, machine: PairedMachine, key: StaticKey) {
+        let mut loops = lock(&self.loops);
+        if lock(&self.book).get(&machine.machine_id).is_none() {
+            return;
+        }
+        // The old loop's reports end before the new one starts.
+        if let Some(old) = loops.remove(&machine.machine_id) {
+            old.end();
+        }
         let id = machine.machine_id.clone();
-        let name = machine.name.clone();
-        let app = Arc::downgrade(self);
-        let reported = id.clone();
-        let mut written = 0u64;
+        let live = Arc::new(Mutex::new(true));
+        let report = self.reporter(&machine, live.clone());
         let (calls, calls_rx) = mpsc::unbounded_channel();
         lock(&self.calls).insert(id.clone(), calls);
-        let task = tokio::spawn(supervise(
-            RelayDial { machine, key },
-            self.timing,
-            calls_rx,
-            move |report| {
-                let Some(app) = app.upgrade() else { return };
-                match report {
-                    Report::Status(status) => {
-                        if matches!(status, Status::Connected { .. }) {
-                            *lock(&app.connections).entry(reported.clone()).or_default() += 1;
-                        }
-                        lock(&app.statuses).insert(reported.clone(), status);
-                        (app.changed)();
+        let dial = RelayDial { machine, key };
+        let task = tokio::spawn(supervise(dial, self.timing, calls_rx, report));
+        loops.insert(id, Loop { task, live });
+    }
+
+    /// Takes the reports of the loop of `machine` for as long as `live` is set.
+    fn reporter(
+        self: &Arc<Self>,
+        machine: &PairedMachine,
+        live: Arc<Mutex<bool>>,
+    ) -> impl FnMut(Report) + Send + use<> {
+        let reported = machine.machine_id.clone();
+        let name = machine.name.clone();
+        let app = Arc::downgrade(self);
+        let mut written = 0u64;
+        move |report| {
+            let live = lock(&live);
+            if !*live {
+                return;
+            }
+            let Some(app) = app.upgrade() else { return };
+            match report {
+                Report::Status(status) => {
+                    if matches!(status, Status::Connected { .. }) {
+                        *lock(&app.connections).entry(reported.clone()).or_default() += 1;
                     }
-                    Report::Seen => {
-                        let now = now_ms();
-                        lock(&app.seen).insert(reported.clone(), now);
-                        if now.saturating_sub(written) >= SEEN_WRITE_MS {
-                            written = now;
-                            let _ = lock(&app.book).seen(&reported, now);
-                        }
-                    }
-                    Report::Data(data) => {
-                        app.watch(&reported, &name, &data);
-                        lock(&app.replays)
-                            .entry(reported.clone())
-                            .or_default()
-                            .record(&data);
-                        (app.data)(MachineData {
-                            machine_id: reported.clone(),
-                            data,
-                        });
+                    lock(&app.statuses).insert(reported.clone(), status);
+                    (app.changed)();
+                }
+                Report::Seen => {
+                    let now = now_ms();
+                    lock(&app.seen).insert(reported.clone(), now);
+                    if now.saturating_sub(written) >= SEEN_WRITE_MS {
+                        written = now;
+                        let _ = lock(&app.book).seen(&reported, now);
                     }
                 }
-            },
-        ));
-        if let Some(old) = lock(&self.loops).insert(id, task) {
-            old.abort();
+                Report::Data(data) => {
+                    app.watch(&reported, &name, &data);
+                    lock(&app.replays)
+                        .entry(reported.clone())
+                        .or_default()
+                        .record(&data);
+                    (app.data)(MachineData {
+                        machine_id: reported.clone(),
+                        data,
+                    });
+                }
+            }
         }
     }
 }
 
 impl Drop for App {
     fn drop(&mut self) {
-        for (_, task) in lock(&self.loops).drain() {
-            task.abort();
+        // Only aborted: the last `Arc` may be dropped inside a report, which holds `live`.
+        for (_, running) in lock(&self.loops).drain() {
+            running.task.abort();
         }
     }
 }

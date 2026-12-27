@@ -1,6 +1,7 @@
-//! `pr_worktree` for an Azure DevOps `origin`: the source branch, never `refs/pull/<nr>/head`.
+//! `pr_worktree` for an Azure DevOps `origin` (the source branch, never `refs/pull/<nr>/head`),
+//! and the fetch of a GitHub pull request beside other fetches.
 
-use super::tests::{Fixture, run};
+use super::tests::{Fixture, fetch_in_between, run};
 use super::{Worktree, pr_worktree};
 use std::path::PathBuf;
 
@@ -64,6 +65,79 @@ fn checks_out_the_source_branch_and_tracks_it() {
     assert!(!again.created);
     assert_eq!(again.path.replace('\\', "/"), wt.path.replace('\\', "/"));
     assert_eq!(run(&f.base.join("app-pr5"), &["rev-parse", "HEAD"]), sha);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_origin_that_hangs_is_an_error_that_names_the_command_and_the_limit() {
+    let f = azure();
+    crate::remote_git::tests::hang_origin(&f.repo);
+    let err = within_a_second(|| pr(&f, Some("feat/a"), TEMPLATE)).unwrap_err();
+    assert!(
+        err.ends_with("git fetch origin +refs/heads/feat/a:refs/remotes/origin/feat/a did not answer within 1 s"),
+        "{err}"
+    );
+    untouched(&f);
+}
+
+/// The request paths of the other kinds of worktree, each with the command that hangs.
+#[cfg(unix)]
+#[test]
+fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
+    let f = Fixture::new(false);
+    crate::remote_git::tests::hang_origin(&f.repo);
+    let repo = f.repo.to_str().unwrap();
+    let errors = within_a_second(|| {
+        [
+            (
+                "git fetch --quiet --no-tags origin -- refs/pull/1/head:",
+                pr_worktree(repo, 1, None, TEMPLATE).unwrap_err(),
+            ),
+            (
+                "git fetch origin",
+                crate::branch_worktree::for_branch(repo, "fresh", None, TEMPLATE).unwrap_err(),
+            ),
+            (
+                "git fetch --quiet --no-tags origin -- refs/pull/1/head:",
+                crate::branch_worktree::for_ref(repo, "refs/pull/1/head", TEMPLATE).unwrap_err(),
+            ),
+        ]
+    });
+    for (command, err) in errors {
+        // A fetch into a temporary ref names that ref after the command: only its start is fixed.
+        assert!(err.contains(command), "{err}");
+        assert!(err.ends_with(" did not answer within 1 s"), "{err}");
+    }
+    assert!(!f.base.join("app-fresh").exists());
+}
+
+/// The head of the pull request arrives, then `origin` hangs: without an answer about the head
+/// branch the worktree is not put on `pr/<nr>`.
+#[cfg(unix)]
+#[test]
+fn a_hanging_fetch_of_the_head_branch_is_an_error_and_not_a_fork() {
+    let f = Fixture::new(false);
+    f.fork_pull(1, "fork.txt");
+    let asked = f.base.join("asked");
+    let once = format!(
+        "test -e '{0}' && exec sleep 30; touch '{0}'; git-upload-pack",
+        asked.display()
+    );
+    run(&f.repo, &["config", "remote.origin.uploadpack", &once]);
+    let repo = f.repo.to_str().unwrap();
+    let err = within_a_second(|| pr_worktree(repo, 1, Some("main"), TEMPLATE)).unwrap_err();
+    assert!(
+        err.ends_with(
+            "git fetch origin +refs/heads/main:refs/remotes/origin/main did not answer within 1 s"
+        ),
+        "{err}"
+    );
+    assert!(!f.base.join("app-pr1").exists());
+}
+
+#[cfg(unix)]
+fn within_a_second<T>(f: impl FnOnce() -> T) -> T {
+    crate::remote_git::with_limit(std::time::Duration::from_secs(1), f)
 }
 
 #[test]
@@ -153,4 +227,44 @@ fn without_a_valid_branch_name_it_fails_and_creates_nothing() {
         );
     }
     untouched(&f);
+}
+
+/// A GitHub-like `origin` with pull requests 7 and 8; the commit of 7.
+fn two_pulls(f: &Fixture) -> String {
+    let seven = push(f, "seven", "main", "seven.txt");
+    push(f, "eight", "main", "eight.txt");
+    let seed = f.base.join("seed");
+    run(&seed, &["push", "origin", "seven:refs/pull/7/head"]);
+    run(&seed, &["push", "origin", "eight:refs/pull/8/head"]);
+    seven
+}
+
+fn github_pr(f: &Fixture) -> Result<Worktree, String> {
+    pr_worktree(f.repo.to_str().unwrap(), 7, None, TEMPLATE)
+}
+
+fn temporary_refs(f: &Fixture) -> String {
+    run(&f.repo, &["for-each-ref", "refs/poimen"])
+}
+
+#[test]
+fn a_fetch_of_another_pull_request_in_between_does_not_change_the_commit() {
+    let f = Fixture::new(false);
+    let seven = two_pulls(&f);
+    let ran = fetch_in_between(&f.repo, "refs/pull/8/head");
+    let wt = github_pr(&f).unwrap();
+    assert!(ran.exists(), "the second fetch ran");
+    assert_eq!(wt.branch, "pr/7");
+    assert_eq!(run(&f.base.join("app-pr7"), &["rev-parse", "HEAD"]), seven);
+    assert_eq!(temporary_refs(&f), "");
+}
+
+#[test]
+fn a_failure_after_the_fetch_leaves_no_temporary_ref() {
+    let f = Fixture::new(false);
+    two_pulls(&f);
+    std::fs::create_dir(f.base.join("app-pr7")).unwrap();
+    let err = github_pr(&f).unwrap_err();
+    assert!(err.contains("already exists"), "{err}");
+    assert_eq!(temporary_refs(&f), "");
 }

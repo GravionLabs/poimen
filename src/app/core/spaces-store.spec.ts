@@ -52,6 +52,45 @@ describe("SpacesStore", () => {
     vi.useRealTimers();
   });
 
+  it("keeps the pull requests of the newer read when an older one answers last", async () => {
+    const older = deferred<Record<string, { number: number }>>();
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1", { cwd: "/src/a" })));
+    tauri.answer("branch_pulls", () => older.promise);
+    await store.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    tauri.answer("snapshot", () =>
+      snapshot(pane("w1:p1", { cwd: "/src/a" }), pane("w1:p2", { cwd: "/src/b" })),
+    );
+    tauri.answer("branch_pulls", () => ({ "/src/a": { number: 1 }, "/src/b": { number: 2 } }));
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    older.resolve({ "/src/a": { number: 1 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(tauri.calls("branch_pulls")).toEqual([
+      { dirs: ["/src/a"] },
+      { dirs: ["/src/a", "/src/b"] },
+    ]);
+    expect([...store.pulls().keys()]).toEqual(["/src/a", "/src/b"]);
+  });
+
+  it("drops an older pull request answer after a newer read without directories", async () => {
+    const older = deferred<Record<string, { number: number }>>();
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1", { cwd: "/src/a" })));
+    tauri.answer("branch_pulls", () => older.promise);
+    await store.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    tauri.answer("snapshot", () => snapshot());
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    older.resolve({ "/src/a": { number: 1 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.pulls().size).toBe(0);
+  });
+
   it("starts empty", () => {
     expect(store.snapshot()).toEqual({ spaces: [], tabs: [], terminals: [] });
     expect(store.tree()).toEqual([]);
@@ -398,5 +437,72 @@ describe("SpacesStore", () => {
     tauri.answer("ensure_backend", () => ({ state: "running", reason: null }));
     await store.ensureBackend();
     expect(store.disconnected()).toBe("poimen not reachable: connection refused");
+  });
+});
+
+describe("SpacesStore and a crashed server", () => {
+  let injector: ReturnType<typeof Injector.create>;
+  let store: SpacesStore;
+  const lost = () =>
+    tauri.emit("backend", {
+      kind: "poimen.disconnected",
+      data: { reason: "gone" },
+    });
+  const connected = () => tauri.emit("backend", { kind: "poimen.connected", data: null });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    tauri.reset();
+    injector = Injector.create({ providers: [TauriBridge, SpacesStore] });
+    store = injector.get(SpacesStore);
+  });
+
+  afterEach(() => {
+    injector.destroy();
+    vi.useRealTimers();
+  });
+
+  it("counts no loss before the first connection of this run", async () => {
+    tauri.answer("snapshot", () => {
+      throw "connection refused";
+    });
+    await store.start();
+    lost();
+    expect(store.losses()).toBe(0);
+    connected();
+    lost();
+    expect(store.losses()).toBe(1);
+  });
+
+  it("counts a loss after a snapshot was read, also without a connected event", async () => {
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1")));
+    await store.start();
+    lost();
+    expect(store.losses()).toBe(1);
+  });
+
+  it("takes the server of a recovery without starting one", async () => {
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1")));
+    await store.start();
+    lost();
+    tauri.invoke.mockClear();
+    await store.recovered({ state: "started", reason: null });
+    connected();
+    expect(store.backend()?.state).toBe("started");
+    expect(store.disconnected()).toBeNull();
+    expect(tauri.calls("snapshot")).toHaveLength(1);
+    expect(tauri.calls("ensure_backend")).toHaveLength(0);
+  });
+
+  it("shows why a recovery stopped until a server answers again", async () => {
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1")));
+    await store.start();
+    lost();
+    store.recoveryStopped("it crashed twice");
+    expect(store.disconnected()).toBe("poimen was not started: it crashed twice");
+    connected();
+    expect(store.startFailure()).toBeNull();
+    lost();
+    expect(store.disconnected()).toBe("poimen connection lost, reconnecting: gone");
   });
 });

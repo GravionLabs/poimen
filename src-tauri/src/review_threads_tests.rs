@@ -73,6 +73,7 @@ fn parses_the_unresolved_threads_of_the_fixture() {
             original_line: Some(12),
             side: Side::Right,
             outdated: false,
+            quote: "let b = 2;".into(),
             comments: vec![
                 ThreadComment {
                     author: Some("octocat".into()),
@@ -93,6 +94,10 @@ fn parses_the_unresolved_threads_of_the_fixture() {
         (threads[1].start_line, threads[1].line),
         (Some(20), Some(22))
     );
+    assert_eq!(
+        threads[1].quote,
+        "const a = 1;\nconst b = 2;\nreturn a + b;"
+    );
     let old = &threads[2];
     assert_eq!(
         (old.outdated, old.line, old.original_line),
@@ -102,6 +107,41 @@ fn parses_the_unresolved_threads_of_the_fixture() {
     // The minimized comment of T6 is left out.
     assert_eq!(threads[4].comments.len(), 1);
     assert_eq!(threads[4].comments[0].body, "Still open.");
+}
+
+#[test]
+fn the_quote_is_the_tail_of_the_hunk_on_the_side_of_the_thread() {
+    let hunk = "@@ -1,4 +1,4 @@ fn f()\n one\n-old two\n-old three\n+new two\n+new three\n four";
+    for (side, lines, expected) in [
+        (Side::Right, 1, "four"),
+        (Side::Right, 3, "new two\nnew three\nfour"),
+        (Side::Left, 3, "old two\nold three\nfour"),
+        (Side::Right, 99, "one\nnew two\nnew three\nfour"),
+    ] {
+        assert_eq!(quote_of(hunk, side, lines), expected, "{side:?} {lines}");
+    }
+    let no_newline =
+        "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file";
+    assert_eq!(quote_of(no_newline, Side::Right, 2), "b");
+    assert_eq!(quote_of("", Side::Right, 1), "");
+}
+
+#[test]
+fn the_lines_of_the_quote_are_counted_in_the_original_commit() {
+    // Thread 2 of the fixture has three lines; each change leaves fewer or none.
+    let quote = |field: &str, value: Value| {
+        let mut answer = fixture();
+        answer["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"][1][field] = value;
+        threads(&answer).1.remove(1).quote
+    };
+    assert_eq!(quote("startDiffSide", json!("LEFT")), "return a + b;");
+    assert_eq!(quote("originalStartLine", Value::Null), "return a + b;");
+    assert_eq!(
+        quote("originalStartLine", json!(21)),
+        "const b = 2;\nreturn a + b;"
+    );
+    assert_eq!(quote("originalLine", Value::Null), "");
+    assert_eq!(quote("anchor", json!({ "nodes": [] })), "");
 }
 
 #[test]
@@ -183,7 +223,7 @@ fn the_wire_shape_is_camel_case_with_a_state_tag() {
     *nodes = json!([nodes[3].clone()]);
     assert_eq!(
         serde_json::to_string(&parse(&answer).unwrap()).unwrap(),
-        r#"{"state":"ok","number":7,"more":false,"threads":[{"id":"T4","path":"lib/list.ts","line":7,"startLine":null,"originalLine":7,"side":"left","outdated":false,"comments":[{"author":"octocat","body":"Why removed?","createdAt":"2026-12-20T10:05:00Z","url":"https://github.com/o/n/pull/7#discussion_r5"}]}]}"#
+        r#"{"state":"ok","number":7,"prHead":"0123456789abcdef0123456789abcdef01234567","head":"","stale":true,"more":false,"threads":[{"id":"T4","path":"lib/list.ts","line":7,"startLine":null,"originalLine":7,"side":"left","outdated":false,"quote":"gone();","comments":[{"author":"octocat","body":"Why removed?","createdAt":"2026-12-20T10:05:00Z","url":"https://github.com/o/n/pull/7#discussion_r5"}]}]}"#
     );
     assert_eq!(
         serde_json::to_string(&ThreadsResult::None).unwrap(),
@@ -210,6 +250,9 @@ fn the_call_goes_to_the_host_of_the_repository() {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].0, host);
         assert_eq!(calls[0].1[..2], ["api", "graphql"]);
+        let query = calls[0].1.join(" ");
+        assert!(query.contains("number state headRefOid "));
+        assert!(query.contains("originalStartLine diffSide startDiffSide anchor: comments(first: 1) { nodes { diffHunk } }"));
         assert!(calls[0].1.contains(&"number=7".to_owned()));
     }
 }
@@ -253,4 +296,47 @@ fn a_directory_without_a_github_origin_answers_none_without_a_gh_call() {
         Ok(ThreadsResult::None)
     );
     assert!(g.calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_answer_says_whether_head_is_the_head_of_the_pull_request() {
+    let dir = crate::test_dir::TestDir::new("poimen-threads-");
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["config", "commit.gpgsign", "false"],
+        &["remote", "add", "origin", "https://github.com/o/n.git"],
+        &["commit", "-q", "--allow-empty", "-m", "init"],
+    ] {
+        let out = crate::test_env::command("git", &*dir)
+            .arg("-C")
+            .arg(&*dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}");
+    }
+    let top = dir.to_str().unwrap();
+    let local = crate::git::run_bytes(top, &["rev-parse", "HEAD"]).unwrap();
+    let local = String::from_utf8(local).unwrap().trim().to_owned();
+    let read = |pr_head: &str| {
+        let mut answer = fixture();
+        answer["data"]["repository"]["pullRequest"]["headRefOid"] = json!(pr_head);
+        let g = Gh::answering(0, &answer.to_string(), "");
+        let cache = crate::test_dir::TestDir::new("poimen-threads-cache-");
+        let client = Client::new(&g, cache.to_path_buf());
+        match load(&client, top, 7, None).unwrap() {
+            ThreadsResult::Ok {
+                pr_head,
+                head,
+                stale,
+                ..
+            } => (pr_head, head, stale),
+            ThreadsResult::None => panic!("no threads"),
+        }
+    };
+    assert_eq!(read(&local), (local.clone(), local.clone(), false));
+    let other = "f".repeat(40);
+    assert_eq!(read(&other), (other.clone(), local.clone(), true));
 }

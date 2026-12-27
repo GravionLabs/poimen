@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { crateDeps, loadRules, plan, runSteps, select } from "./check-changed.mjs";
+import { crateDeps, lastGreen, loadRules, plan, runSteps, select } from "./check-changed.mjs";
 
 const rules = loadRules();
 const deps = crateDeps();
@@ -103,6 +103,19 @@ test("the root package.json selects both areas", () => {
   const s = sel("package.json");
   assert.equal(s.frontend, true);
   assert.equal(s.rust, true);
+});
+
+test("the scripts that rust-server tests against its binaries select the rust jobs", () => {
+  for (const f of [
+    "scripts/server-load.mjs",
+    "scripts/server-load.test.mjs",
+    "scripts/videos/console-env.sh",
+    "scripts/videos/console-env.test.sh",
+    "scripts/videos/demo-agent.sh",
+  ]) {
+    assert.equal(sel(f).rust, true, f);
+  }
+  assert.equal(sel("scripts/videos/console.sh").rust, false);
 });
 
 function fixture(t, files) {
@@ -248,7 +261,8 @@ test("verbose logs each step header and asks the runner to stream", () => {
   assert.deepEqual(flags, [true]);
 });
 
-// The release pull request (#2302): the `diff` step of the `changes` job in ci.yml, run on a real merge ref.
+// The `diff` step of the `changes` job in ci.yml, run on real commits: the release pull request (#2302) and a push to
+// a release branch (#2750).
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -270,11 +284,8 @@ function diffStep() {
   };
 }
 
-/**
- * The areas the step reports for a release pull request: `release/next` is the second parent of the checked out merge
- * commit, `main` (the first) has the commit that writes `onMain` on top of the common base.
- */
-function releaseAreas(t, onMain) {
+/** A repository on `main` with the path rules of this tree, and a `commit` that writes files and returns its SHA. */
+function gateRepo(t) {
   const copy = (file) => fs.readFileSync(path.join(repoRoot, file), "utf8");
   const gate = ["scripts/check-changed.mjs", "scripts/changed-paths.json"];
   const repo = fixture(t, {
@@ -297,28 +308,29 @@ function releaseAreas(t, onMain) {
   };
   git("init", "-q", "-b", "main");
   commit({});
-  git("switch", "-q", "-c", "release/next");
-  // What release/next adds against main must not count.
-  const head = commit({ "src/app/app.ts": "new", "src-tauri/src/lib.rs": "new" });
-  git("switch", "-q", "main");
-  const base = commit(onMain);
-  git("merge", "-q", "--no-ff", "--no-gpg-sign", "-m", "merge", head);
+  return { repo, git, commit };
+}
 
-  const temp = fixture(t, {});
+/** The outputs of the step in `repo` for the `github` context `values`; `gh` is the text of a fake `gh`. */
+function runDiffStep(t, repo, values, gh = "exit 1") {
+  const temp = fixture(t, { "bin/gh": `#!/bin/sh\n${gh}\n` });
+  fs.chmodSync(path.join(temp, "bin/gh"), 0o755);
   const output = path.join(temp, "output");
-  const values = {
-    "github.event_name": "pull_request",
-    "github.event.pull_request.base.sha": base,
-    "github.event.pull_request.head.sha": head,
-    "github.event.before": "",
-    "github.head_ref": "release/next",
-  };
+  const context = { "github.repository": "owner/repo", "github.token": "none", ...values };
   const step = diffStep();
-  const env = Object.fromEntries(step.env.map(([name, expression]) => [name, values[expression]]));
+  const env = Object.fromEntries(
+    step.env.map(([name, expression]) => [name, context[expression] ?? ""]),
+  );
   // GitHub runs a `run` step with `bash -e`.
   execFileSync("bash", ["-e", "-c", step.script], {
     cwd: repo,
-    env: { ...process.env, ...env, GITHUB_OUTPUT: output, RUNNER_TEMP: temp },
+    env: {
+      ...process.env,
+      ...env,
+      PATH: `${path.join(temp, "bin")}${path.delimiter}${process.env.PATH}`,
+      GITHUB_OUTPUT: output,
+      RUNNER_TEMP: temp,
+    },
     stdio: "pipe",
   });
   return Object.fromEntries(
@@ -330,7 +342,29 @@ function releaseAreas(t, onMain) {
   );
 }
 
+/**
+ * The areas the step reports for a release pull request: `release/next` is the second parent of the checked out merge
+ * commit, `main` (the first) has the commit that writes `onMain` on top of the common base.
+ */
+function releaseAreas(t, onMain) {
+  const { repo, git, commit } = gateRepo(t);
+  git("switch", "-q", "-c", "release/next");
+  // What release/next adds against main must not count.
+  const head = commit({ "src/app/app.ts": "new", "src-tauri/src/lib.rs": "new" });
+  git("switch", "-q", "main");
+  const base = commit(onMain);
+  git("merge", "-q", "--no-ff", "--no-gpg-sign", "-m", "merge", head);
+  return runDiffStep(t, repo, {
+    "github.event_name": "pull_request",
+    "github.event.pull_request.base.sha": base,
+    "github.event.pull_request.head.sha": head,
+    "github.head_ref": "release/next",
+    "github.ref": "refs/pull/1/merge",
+  });
+}
+
 const noArea = { frontend: "false", rust: "false", compat: "false", e2e: "false" };
+const everyArea = { frontend: "true", rust: "true", compat: "true", e2e: "true" };
 
 test("release PR: a Cargo lock or manifest only main changes runs the rust jobs", (t) => {
   for (const file of ["src-tauri/Cargo.lock", "src-tauri/Cargo.toml"]) {
@@ -356,10 +390,125 @@ test("release PR: a changelog commit on main runs no area", (t) => {
 
 test("release PR: a path rule script only main changes runs every area", (t) => {
   const script = fs.readFileSync(path.join(repoRoot, "scripts/check-changed.mjs"), "utf8");
-  assert.deepEqual(releaseAreas(t, { "scripts/check-changed.mjs": `${script}// main\n` }), {
-    frontend: "true",
-    rust: "true",
-    compat: "true",
-    e2e: "true",
+  assert.deepEqual(
+    releaseAreas(t, { "scripts/check-changed.mjs": `${script}// main\n` }),
+    everyArea,
+  );
+});
+
+const run = (sha, conclusion = "success", more = {}) => ({
+  head_sha: sha,
+  head_branch: "release/next",
+  event: "push",
+  conclusion,
+  ...more,
+});
+
+/** The areas of a push of the newest commit in `repo` to `ref`, when the API lists `runs`. */
+const pushAreas = (t, repo, runs, ref = "refs/heads/release/next") =>
+  runDiffStep(
+    t,
+    repo,
+    { "github.event_name": "push", "github.ref": ref },
+    `cat <<'EOF'\n${JSON.stringify({ workflow_runs: runs })}\nEOF`,
+  );
+
+test("the difference of a push starts at the newest ancestor with a green run", () => {
+  const commits = ["d", "c", "b", "a"];
+  assert.equal(lastGreen([run("a"), run("b"), run("d", null)], commits, "release/next"), "b");
+});
+
+test("only a green push or manual run of the same branch counts as tested", () => {
+  const start = (...runs) => lastGreen([...runs, run("a")], ["c", "b", "a"], "release/next");
+  for (const conclusion of ["cancelled", "failure", "timed_out", "skipped", null]) {
+    assert.equal(start(run("b", conclusion)), "a", String(conclusion));
+  }
+  // The run of the release pull request has the branch release/next too, but checks only what main adds.
+  assert.equal(start(run("b", "success", { event: "pull_request" })), "a");
+  assert.equal(start(run("b", "success", { head_branch: "release/old" })), "a");
+  assert.equal(start(run("not-an-ancestor")), "a");
+  assert.equal(start(run("b", "success", { event: "workflow_dispatch" })), "b");
+});
+
+test("push: of three pushes the second gets no run, the third runs what only the second changed", (t) => {
+  const { repo, commit } = gateRepo(t);
+  const first = commit({ "docs/a.md": "1" });
+  const second = commit({ "src/app/app.ts": "2" });
+  commit({ "docs/a.md": "3" });
+  const frontend = { ...noArea, frontend: "true", e2e: "true" };
+  assert.deepEqual(pushAreas(t, repo, [run(second, "cancelled"), run(first)]), frontend);
+  assert.deepEqual(pushAreas(t, repo, [run(second, "failure"), run(first)]), frontend);
+  // Once the second is green, only the docs are left.
+  assert.deepEqual(pushAreas(t, repo, [run(second), run(first)]), noArea);
+});
+
+test("push: a file moved out of an area runs that area", (t) => {
+  const { repo, git, commit } = gateRepo(t);
+  const first = commit({ "src-tauri/src/notes.rs": "the same text\n" });
+  fs.mkdirSync(path.join(repo, "docs"));
+  git("mv", "src-tauri/src/notes.rs", "docs/notes.rs");
+  commit({});
+  assert.deepEqual(pushAreas(t, repo, [run(first)]), { ...noArea, rust: "true" });
+});
+
+test("push: without a green ancestor, or when the runs cannot be read, every area runs", (t) => {
+  const { repo, commit } = gateRepo(t);
+  const first = commit({ "docs/a.md": "1" });
+  commit({ "docs/a.md": "2" });
+  assert.deepEqual(pushAreas(t, repo, [run(first, "cancelled")]), everyArea);
+  const push = { "github.event_name": "push", "github.ref": "refs/heads/release/next" };
+  const listed = JSON.stringify({ workflow_runs: [run(first)] });
+  assert.deepEqual(runDiffStep(t, repo, push, `echo '${listed}'; exit 1`), everyArea);
+  assert.deepEqual(runDiffStep(t, repo, push, "echo 'not json'"), everyArea);
+});
+
+test("push: a changed path rule since the green run runs every area", (t) => {
+  const { repo, commit } = gateRepo(t);
+  const first = commit({ "docs/a.md": "1" });
+  const script = fs.readFileSync(path.join(repoRoot, "scripts/check-changed.mjs"), "utf8");
+  commit({ "scripts/check-changed.mjs": `${script}// new\n` });
+  assert.deepEqual(pushAreas(t, repo, [run(first)]), everyArea);
+});
+
+test("a push to main and a manual run run every area, whatever was green", (t) => {
+  const { repo, commit } = gateRepo(t);
+  const green = run(commit({ "docs/a.md": "1" }));
+  assert.deepEqual(pushAreas(t, repo, [green], "refs/heads/main"), everyArea);
+  const manual = {
+    "github.event_name": "workflow_dispatch",
+    "github.ref": "refs/heads/release/next",
+  };
+  const gh = `echo '${JSON.stringify({ workflow_runs: [green] })}'`;
+  assert.deepEqual(runDiffStep(t, repo, manual, gh), everyArea);
+});
+
+/** The concurrency of ci.yml for a `github` context; its expressions are also valid JavaScript. */
+function concurrency(github) {
+  const text = fs.readFileSync(path.join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+  const [, group, cancel] = text.match(
+    /^concurrency:\n {2}group: (.+)\n {2}cancel-in-progress: (.+)$/m,
+  );
+  const evaluate = (expression) =>
+    new Function("github", "startsWith", `return ${expression}`)(github, (s, p) => s.startsWith(p));
+  return {
+    group: group.replace(/\$\{\{ (.+?) \}\}/g, (_, expression) => evaluate(expression)),
+    cancel: evaluate(cancel.slice(4, -3)),
+  };
+}
+
+test("runs of a release branch share one group that cancels nothing; the other groups stay", () => {
+  const of = (event_name, ref, sha, workflow = "CI") =>
+    concurrency({ event_name, ref, sha, workflow });
+  const next = { group: "ci-CI-refs/heads/release/next-branch", cancel: false };
+  assert.deepEqual(of("push", "refs/heads/release/next", "a"), next);
+  assert.deepEqual(of("push", "refs/heads/release/next", "b"), next);
+  assert.deepEqual(of("workflow_dispatch", "refs/heads/release/next", "b"), next);
+  assert.deepEqual(of("push", "refs/heads/main", "a", "Release"), {
+    group: "ci-Release-refs/heads/main-a",
+    cancel: false,
+  });
+  assert.deepEqual(of("pull_request", "refs/pull/1/merge", "a"), {
+    group: "ci-CI-refs/pull/1/merge-pr",
+    cancel: true,
   });
 });

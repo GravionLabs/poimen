@@ -29,6 +29,7 @@ mod emulator;
 mod file_write;
 mod finished;
 pub mod gemini;
+mod held;
 mod hex_color;
 mod hibernate;
 pub mod history;
@@ -80,7 +81,7 @@ use terminal_start::{start_terminal, terminal_create};
 mod tokens;
 use records::records_event;
 use tab_ops::{close_entry, publish_all};
-use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
+use tokens::{TokenEntry, terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
 mod transcript;
 use transcript::{Followed, agent_transcript};
@@ -99,6 +100,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use typing::type_commands;
 
+pub use adopt::late::AdoptTimes;
 pub use config::Config;
 pub use devices::DeviceLink;
 use emulator::Colors;
@@ -129,24 +131,6 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 use poimen_client::transport::{self, Conn, Entry, Listener};
 
-impl Config {
-    /// The paths of this user (`POIMEN_SOCKET`, `POIMEN_STATE_DIR` override the defaults) and
-    /// the scrollback (`POIMEN_SCROLLBACK`, lines, default [`DEFAULT_SCROLLBACK`]).
-    pub fn from_env() -> Self {
-        Self {
-            socket: proto::socket_path(),
-            state_file: state_file_path(),
-            history_dir: state_file_path().with_file_name("history"),
-            scrollback: std::env::var("POIMEN_SCROLLBACK")
-                .ok()
-                .and_then(|v| v.trim().parse().ok())
-                .unwrap_or(DEFAULT_SCROLLBACK),
-            home: std::env::home_dir().filter(|h| !h.as_os_str().is_empty()),
-            pty_host: PtyHost::beside_server(),
-        }
-    }
-}
-
 use lookups::{invalid, not_found, now_millis, require_name, tab_json, terminal_mut};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -155,11 +139,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 struct TerminalEntry {
     info: Terminal,
-    /// The terminal's host (endpoint, last `seq` read, connection); `None` once it has exited.
+    /// The terminal's host (endpoint, last `seq` read, connection); `None`: exited or late.
     host: Option<host::Handle>,
-    /// Set for a terminal that is only its history after its host was gone (#1195): the
-    /// endpoint the host had, kept so the next server finds the log again.
-    ended_endpoint: Option<PathBuf>,
+    /// Set while `host` is `None` and the terminal is still listed in `server.json`.
+    hostless: Option<adopt::late::Hostless>,
     /// The screen state and the attached clients; outlives the process.
     stream: Arc<TermStream>,
     /// `seq` of the last accepted agent report; older or equal reports are dropped.
@@ -191,23 +174,19 @@ struct TerminalEntry {
     question_reported_ms: Option<u64>,
     /// The latest agent session of this terminal (#1232), kept after `/clear` and `gone`.
     last_agent: Option<store::LastAgent>,
-}
-
-struct TokenEntry {
-    name: String,
-    source: String,
-    expires: Option<Instant>,
+    /// The command waiting for the setup of its space.
+    held: Option<held::HeldCommand>,
 }
 
 impl TerminalEntry {
     /// The entry as the terminal list keeps it; `None` once the terminal has exited (no host).
     fn stored(&self, now: Instant, now_ms: u64) -> Option<store::StoredTerminal> {
-        // A terminal that is only its history is listed again, so a second restart keeps it.
-        let (endpoint, seq) = match (&self.host, &self.ended_endpoint) {
+        // A history-only or late terminal is listed again, so a second restart keeps it.
+        let (endpoint, seq) = match (&self.host, &self.hostless) {
             (Some(host), _) if self.info.status != TerminalStatus::Exited => {
                 (host.endpoint().to_path_buf(), host.seq())
             }
-            (None, Some(endpoint)) => (endpoint.clone(), 0),
+            (None, Some(h)) => (h.endpoint.clone(), h.seq),
             _ => return None,
         };
         let tokens = self
@@ -256,6 +235,7 @@ impl TerminalEntry {
             account: self.info.account.clone(),
             sandbox: self.info.sandbox.clone(),
             last_agent: self.last_agent.clone(),
+            held: self.held.clone(),
             tokens,
         })
     }
@@ -376,6 +356,8 @@ struct Inner {
     layout: tabs::Layout,
     terminals: Vec<TerminalEntry>,
     schedules: scheduler::State,
+    /// The tries of the late hosts of this start.
+    late: Vec<Arc<adopt::late::Late>>,
 }
 
 pub(crate) struct Shared {
@@ -562,6 +544,11 @@ impl Server {
     /// [`StartError::AlreadyRunning`] when a server answers, [`StartError::StateInUse`] when one
     /// on another socket holds the state directory.
     pub fn bind(config: Config) -> Result<Self, StartError> {
+        Self::bind_with(config, AdoptTimes::default())
+    }
+
+    /// [`bind`](Self::bind) with other times for the adoption (tests shorten them).
+    pub fn bind_with(config: Config, times: AdoptTimes) -> Result<Self, StartError> {
         let locks = lock_file::acquire(&config.socket, &config.state_file)?;
         let stored = store::load_or_refuse(&config.state_file)?;
         match transport::inspect(&config.socket)? {
@@ -608,6 +595,7 @@ impl Server {
                 layout: stored.layout,
                 terminals: Vec::new(),
                 schedules: scheduler::State::load(stored.schedules),
+                late: Vec::new(),
             }),
             subscribers: Mutex::new(Vec::new()),
             subscriber_queue: AtomicUsize::new(subscribers::SUBSCRIBER_QUEUE),
@@ -661,7 +649,7 @@ impl Server {
             // only once its terminal is in the list.
             let mut guard = lock(&shared.inner);
             let inner = &mut *guard;
-            adopt::adopt_terminals(&shared, inner, stored.terminals);
+            adopt::adopt_terminals(&shared, inner, stored.terminals, times);
             // The leaves of terminals that did not come back, their splits and empty tabs go (#510).
             let live: Vec<tabs::Live<'_>> = inner
                 .terminals
@@ -807,7 +795,7 @@ fn dispatch_method(
         m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
-        m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
+        m if scheduler::handles(m) => scheduler::dispatch(shared, request),
         "file.write" => file_write::file_write(shared, parsed(request)?),
         m if m.starts_with("scripts.") => scripts::dispatch(shared, request),
         "space.list" => {

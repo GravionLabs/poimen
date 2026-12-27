@@ -12,6 +12,8 @@ use std::thread;
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
+use poimen_console::cli::Request;
+use poimen_console::commands;
 use poimen_console::mcp;
 use poimen_server::{Config, Server};
 use serde_json::{Value, json};
@@ -447,6 +449,19 @@ fn read_agent_returns_the_last_assistant_message_with_the_session() {
     );
     assert_eq!(r["structuredContent"]["message"], "All done.");
     assert_eq!(r["structuredContent"]["session"], "s-1");
+    // `poimen read --agent` gives the same message.
+    let read = |json| Request::Read {
+        terminal: f.terminal.clone(),
+        lines: None,
+        agent: true,
+        json,
+    };
+    for (json, text) in [(false, "All done.\n"), (true, "\"message\":\"All done.\"")] {
+        let mut out = Vec::new();
+        commands::run(&f.client, &read(json), commands::PROMPT_WAIT, &mut out).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains(text), "{out}");
+    }
     // A second read gives the same answer (it does not consume the transcript).
     let r = call(
         &f.client,

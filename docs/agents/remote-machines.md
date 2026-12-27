@@ -1,7 +1,7 @@
 # Remote machines
 
 Machines over SSH: `poimen-server stdio` on the machine, used by the app for spaces, files, runs and agent scripts.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic; the topic files name the ADRs of their topic.
 
 - `remote-machines/targets-and-install.md`: before you touch which systems are a target, or install and update of the server from the app.

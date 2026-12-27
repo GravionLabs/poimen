@@ -2,7 +2,7 @@
 
 What a useful test is.
 Read before you add or review a test.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 The mechanics (Vitest, `cargo nextest`, read-only live tests) are in the `ng-test`, `ts-test` and `rs-test` skills and in `AGENTS.md`.
 
 Every change ships with tests, and every test earns its place with three rules.
@@ -33,6 +33,10 @@ Every change ships with tests, and every test earns its place with three rules.
 | Timing | `thread::sleep(100ms)` and then asserting. Wait on a condition (a channel message, the event) with a timeout as the safety net. `pnpm ratchets` counts waits. | `setTimeout`/real timers in a spec. Use fake timers and advance them, or `await` the condition. |
 
 An exception is not a loophole: a constant that is a wire value or a user-visible contract (a protocol version, a shortcut default) is tested as a contract, with the literal written out, and the test says why it is frozen.
+
+## Accessibility scan
+
+The screens the UI tests scan are `SCREENS` in `e2e/a11y.ts`; `frontend/ui-e2e.md` has the rule for a new one.
 
 ## Test directories and processes
 
@@ -70,6 +74,8 @@ It fails on a new entry, a higher count, and a lower count until `pnpm ratchets 
 It also fails when the baseline file grew against the base branch; `--base <ref>` names another one.
 The other checks have no baseline: every violation fails.
 On a merge conflict in a baseline, keep the lower counts and run `pnpm ratchets --prune`.
+
+The `script-tests` check fails on a test under `scripts/` that nothing runs: a workflow counts only when a `run:` hands the file to `node`, `bash` or `sh`, so a test run through a `pnpm` script needs the direct call or an exception (`SCRIPT_TEST_EXCEPTIONS`).
 
 The usage rules of the UI style guide that count exceptions are the `raw-button`, `native-select`, `title-attributes` and `hand-built-rows` ratchets.
 For raw controls in templates ESLint is the check and `scripts/lint/helix-allow.json` the allowlist, so `raw-button` and `native-select` read only TypeScript.

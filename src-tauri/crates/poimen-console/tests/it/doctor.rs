@@ -222,11 +222,16 @@ fn the_bundle_holds_no_directory_or_name_and_is_private_and_never_overwritten() 
     // A log with a path in it, as the real ones can have.
     let log = f.state_file.with_file_name("server.log");
     std::fs::write(&log, format!("t server saved {}\n", f.state_file.display())).unwrap();
+    for name in ["agents.log", "agents.log.1"] {
+        let agents = f.state_file.with_file_name(name);
+        std::fs::write(agents, "{\"caller\":\"agent-log-marker\"}\n").unwrap();
+    }
     let i = inputs(&f, "installed");
     let hosts = f.dir.join("run").join("hosts");
     let value = bundle::build(&i, &f.state_file, &hosts, Some(&f.dir));
     let text = value.to_string();
     for leak in [
+        "agent-log-marker",
         f.dir.to_str().unwrap(),
         "project-secret",
         "work-secret",

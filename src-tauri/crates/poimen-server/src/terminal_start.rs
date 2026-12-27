@@ -238,7 +238,7 @@ pub(crate) fn start_terminal<'a>(
     inner.terminals.push(TerminalEntry {
         info: info.clone(),
         host: Some(host),
-        ended_endpoint: None,
+        hostless: None,
         stream,
         agent_seq: None,
         agent_persisted: None,
@@ -254,6 +254,7 @@ pub(crate) fn start_terminal<'a>(
         last_typed_ms: None,
         question_reported_ms: None,
         last_agent: None,
+        held: None,
     });
     shared.publish(Event::TerminalCreated {
         terminal: info.clone(),

@@ -106,6 +106,14 @@ A phone is paired with each machine on its own, so revoke it on **every machine*
 
 The relay's access token is not on the phone, so a lost phone gives nobody access to the relay. Change the token only when a machine's copy may have leaked: write a new one into the relay's token file, restart the relay and update the token file on every machine.
 
+## Remove a machine from the phone
+
+**Remove** next to a machine in the phone's list, after a confirmation, makes the phone forget that machine: it ends the connection and drops what it knew of its spaces and agents. Using the machine again needs a new pairing.
+
+Removing does **not** revoke the phone. Nothing is sent to the machine, which still lists the phone; revoke it there, in **Settings > Backend > Phones** or with `poimen devices revoke`. If you pair again without revoking, the phone connects at once, the machine keeps its earlier entry for it (with its approvals setting) and answers the confirmation with "this key is already paired".
+
+A machine that revoked the phone shows **This machine no longer accepts this phone** after a few attempts. The phone keeps trying until you remove the machine; pairing with it again works as before. The machine gives no reason, so a machine that holds too many sessions can show the same for a while.
+
 ## What a phone can and cannot do
 
 The server allows a phone a closed list of calls and refuses everything else.
@@ -114,7 +122,7 @@ The server allows a phone a closed list of calls and refuses everything else.
 | --- | --- |
 | See the spaces, their terminals and the agent status with its message | See terminal output, type into a terminal, attach or take control |
 | Answer an agent's open question with one of its choices | Start agents, shells or tasks |
-| Prompt an agent that is idle (no control characters, no leading `!` or `/`) | Change settings, grants or confirmations |
+| Prompt an agent that is idle (no control or invisible characters other than the joiner inside an emoji, no leading `!` or `/`) | Change settings, grants or confirmations |
 | Approve a permission request, only with **May approve permission requests** on | Stop terminals or read files |
 
 The app notifies when an agent turns **blocked** or **done**, but only while it runs or keeps its connection: on Android, a foreground service with an ongoing notification keeps the connection in the background when you allow it in the app's settings; on iOS, the app notifies while it is active or in its background time. A notification names the agent, its terminal, space and machine, never a message or a question. No push service is contacted. With the app closed, use [`notify`](/guide/installation#notifications-on-your-phone) to hear about a blocked or finished agent. A prompt or an answer still makes an agent act within its own permissions, so treat a paired phone like a key to your agents.

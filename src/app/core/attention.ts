@@ -20,6 +20,14 @@ export function warningIds(panes: ReadonlyMap<string, Terminal>): Set<string> {
   );
 }
 
+/** What `Attention.observe` needs of the panes beside their statuses: warnings and stale ids. */
+export function paneMarks(
+  panes: ReadonlyMap<string, Terminal>,
+): [warnings: Set<string>, stale: Set<string>] {
+  const stale = [...panes].filter(([, pane]) => pane.stale).map(([id]) => id);
+  return [warningIds(panes), new Set(stale)];
+}
+
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
   a.size === b.size && [...a].every((id) => b.has(id));
 
@@ -35,7 +43,8 @@ export interface StatusChange {
 /**
  * Unread and attention marks of agent panes. UI bookkeeping only (herdr owns pane state): a pane
  * that turns blocked while not viewed rings until viewed, one that finishes (done) while not
- * viewed counts as unread until viewed.
+ * viewed counts as unread until viewed. A stale pane (its machine is not connected) keeps its last
+ * known status and marks, so a connection break reports nothing again (#2660).
  */
 @Injectable({ providedIn: "root" })
 export class Attention {
@@ -68,14 +77,26 @@ export class Attention {
 
   /**
    * Folds a snapshot of pane statuses in; `viewed` are the panes whose tab is on screen. Returns
-   * the panes that turned blocked or done (panes seen for the first time do not count).
+   * the panes that turned blocked or done (panes seen for the first time do not count). The status
+   * of a `stale` pane is ignored; one never seen connected stays unseen.
    */
   observe(
-    statuses: ReadonlyMap<string, AgentStatus>,
+    reported: ReadonlyMap<string, AgentStatus>,
     viewed: ReadonlySet<string>,
     now: number = Date.now(),
-    warnings: ReadonlySet<string> = new Set(),
+    warned: ReadonlySet<string> = new Set(),
+    stale: ReadonlySet<string> = new Set(),
   ): StatusChange[] {
+    const statuses = new Map(
+      [...reported].map(([id, status]) => [
+        id,
+        stale.has(id) ? (this.previous?.get(id) ?? status) : status,
+      ]),
+    );
+    const warnings = new Set([
+      ...warned,
+      ...[...this.previousWarnings].filter((id) => stale.has(id)),
+    ]);
     const times = new Map(this._changedAt());
     for (const [id, status] of statuses) {
       if (!times.has(id) || (this.previous?.has(id) && this.previous.get(id) !== status))
@@ -124,7 +145,9 @@ export class Attention {
       }
     }
     this.previousViewed = new Set(viewed);
-    this.previous = new Map(statuses);
+    this.previous = new Map(
+      [...statuses].filter(([id]) => !stale.has(id) || this.previous?.has(id)),
+    );
     this.previousWarnings = new Set([...warnings].filter((id) => statuses.get(id) === "done"));
     if (changes.length) this.lastChanges.set(changes);
     if (!same(attention, this.attention())) this.attention.set(attention);

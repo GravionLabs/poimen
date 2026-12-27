@@ -8,14 +8,15 @@ use poimen_core::headless::cut;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::changes::validate;
+use crate::changes::{same_commit, validate};
+use crate::git::run_bytes;
 use crate::github::{Client, GhError, Repo, Runner, repo_of};
 
 /// Longest comment body handed to the frontend.
 const BODY_LIMIT: usize = 8 * 1024;
 const CUT_MARK: &str = "\n[... cut ...]";
 
-const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number state isCrossRepository reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { id isResolved isOutdated path line startLine originalLine diffSide comments(first: 30) { nodes { author { login } body createdAt url isMinimized } } } } } } }";
+const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number state headRefOid isCrossRepository reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide startDiffSide anchor: comments(first: 1) { nodes { diffHunk } } comments(first: 30) { nodes { author { login } body createdAt url isMinimized } } } } } } }";
 
 /// The answer of `changes_review_threads`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -23,8 +24,15 @@ const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { rep
 pub enum ThreadsResult {
     /// No threads to show: no GitHub repository, a closed pull request or one from a fork.
     None,
+    #[serde(rename_all = "camelCase")]
     Ok {
         number: u64,
+        /// The head commit of the pull request on GitHub; the lines of the threads are its lines.
+        pr_head: String,
+        /// The local `HEAD`; empty when it cannot be read.
+        head: String,
+        /// `head` is not the commit `pr_head`.
+        stale: bool,
         /// GitHub has more threads than the ones read.
         more: bool,
         threads: Vec<ReviewThread>,
@@ -48,6 +56,8 @@ pub struct ReviewThread {
     pub original_line: Option<u32>,
     pub side: Side,
     pub outdated: bool,
+    /// The code the thread was written on; empty when GitHub names none.
+    pub quote: String,
     pub comments: Vec<ThreadComment>,
 }
 
@@ -87,6 +97,36 @@ fn body_of(body: &str) -> String {
     }
 }
 
+/// The last `lines` lines of `side` in the diff hunk of a thread's first comment. The hunk belongs
+/// to the commit the comment was written on and ends at the commented line.
+fn quote_of(hunk: &str, side: Side, lines: u32) -> String {
+    let marker = match side {
+        Side::Left => '-',
+        Side::Right => '+',
+    };
+    let of_side: Vec<&str> = hunk
+        .lines()
+        .skip_while(|l| !l.starts_with("@@"))
+        .skip(1)
+        .filter_map(|l| l.strip_prefix([marker, ' ']))
+        .collect();
+    let first = of_side.len().saturating_sub(lines as usize);
+    of_side[first..].join("\n")
+}
+
+/// `quote_of` for one thread of the answer, with the number of lines counted in the original commit.
+fn quote_of_thread(node: &Value, side: Side) -> String {
+    let Some(end) = line(&node["originalLine"]) else {
+        return String::new();
+    };
+    let lines = match line(&node["originalStartLine"]) {
+        Some(start) if node["startDiffSide"] == node["diffSide"] => end.saturating_sub(start) + 1,
+        _ => 1,
+    };
+    let hunk = node["anchor"]["nodes"][0]["diffHunk"].as_str();
+    hunk.map_or_else(String::new, |hunk| quote_of(hunk, side, lines))
+}
+
 fn comment_of(node: &Value) -> Option<ThreadComment> {
     if node["isMinimized"].as_bool() == Some(true) {
         return None;
@@ -112,23 +152,25 @@ fn thread_of(node: &Value) -> Option<ReviewThread> {
     if comments.is_empty() {
         return None;
     }
+    let side = if node["diffSide"] == "LEFT" {
+        Side::Left
+    } else {
+        Side::Right
+    };
     Some(ReviewThread {
         id: node["id"].as_str()?.to_owned(),
         path: path.to_owned(),
         line: line(&node["line"]),
         start_line: line(&node["startLine"]),
         original_line: line(&node["originalLine"]),
-        side: if node["diffSide"] == "LEFT" {
-            Side::Left
-        } else {
-            Side::Right
-        },
+        side,
         outdated: node["isOutdated"].as_bool() == Some(true),
+        quote: quote_of_thread(node, side),
         comments,
     })
 }
 
-/// The threads of one answer of `QUERY`.
+/// The threads of one answer of `QUERY`, with no local `HEAD` yet, so stale.
 pub fn parse(answer: &Value) -> Result<ThreadsResult, GhError> {
     let node = &answer["data"]["repository"]["pullRequest"];
     let Some(number) = node["number"].as_u64() else {
@@ -146,6 +188,9 @@ pub fn parse(answer: &Value) -> Result<ThreadsResult, GhError> {
     let page = &node["reviewThreads"];
     Ok(ThreadsResult::Ok {
         number,
+        pr_head: text(&node["headRefOid"]),
+        head: String::new(),
+        stale: true,
         more: page["pageInfo"]["hasNextPage"].as_bool() == Some(true),
         threads: page["nodes"]
             .as_array()
@@ -172,10 +217,23 @@ pub fn load<R: Runner>(
     home: Option<&Path>,
 ) -> Result<ThreadsResult, GhError> {
     let top = validate(dir, home).map_err(|message| GhError::Other { message })?;
-    match repo_of(Path::new(&top)) {
-        Some(repo) => threads_of(client, &repo, number),
-        None => Ok(ThreadsResult::None),
+    let Some(repo) = repo_of(Path::new(&top)) else {
+        return Ok(ThreadsResult::None);
+    };
+    let mut result = threads_of(client, &repo, number)?;
+    if let ThreadsResult::Ok {
+        pr_head,
+        head,
+        stale,
+        ..
+    } = &mut result
+    {
+        *head = run_bytes(&top, &["rev-parse", "HEAD"])
+            .map(|b| String::from_utf8_lossy(&b).trim().to_owned())
+            .unwrap_or_default();
+        *stale = !same_commit(pr_head, head);
     }
+    Ok(result)
 }
 
 /// The unresolved review threads of pull request `number` of the repository of `dir`.

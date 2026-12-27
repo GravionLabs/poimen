@@ -68,6 +68,7 @@ fn pull(branch: &str, number: u64) -> MergedPr {
     MergedPr {
         branch: branch.into(),
         number,
+        head: None,
     }
 }
 
@@ -163,6 +164,88 @@ fn a_branch_with_a_change_the_base_does_not_have_is_kept() {
     );
 }
 
+/// Pull request `107` of task 7 as Azure DevOps names it: with its head, which `origin` has no
+/// ref for.
+fn named(head: &str) -> [MergedPr; 1] {
+    [MergedPr {
+        head: Some(head.into()),
+        ..pull("feat/7-x", 107)
+    }]
+}
+
+/// The worktree of task 7, squash-merged, without `refs/pull/107/head` in `origin`.
+fn squashed_without_pull_ref(f: &Fixture) -> (PathBuf, String) {
+    let (wt, sha) = f.task_pull(7);
+    f.squash(&sha, "release/next");
+    f.delete_remote_branch(7);
+    let origin = f.base.join("origin.git");
+    run(&origin, &["update-ref", "-d", "refs/pull/107/head"]);
+    (wt, sha)
+}
+
+#[test]
+fn a_squash_merged_branch_with_a_named_head_is_deleted_without_a_pull_ref() {
+    let f = Fixture::new(true);
+    let (wt, sha) = squashed_without_pull_ref(&f);
+    let report = f.clean(&named(&sha), &FakeBackend::default(), None);
+    assert_eq!(report.removed.len(), 1, "{report:?}");
+    assert_eq!(report.removed[0].note, None);
+    assert!(report.removed[0].branch_deleted);
+    assert!(!wt.exists());
+    assert!(!f.branches().contains("feat/7-x"));
+}
+
+#[test]
+fn a_named_head_that_is_not_in_the_repository_keeps_the_branch() {
+    let f = Fixture::new(true);
+    // `origin` has the pull ref: it is not asked for it.
+    let (wt, sha) = f.task_pull(7);
+    f.squash(&sha, "release/next");
+    f.delete_remote_branch(7);
+    let report = f.clean(
+        &named("0123456789abcdef0123456789abcdef01234567"),
+        &FakeBackend::default(),
+        None,
+    );
+    assert_eq!(
+        report.removed[0].note.as_deref(),
+        Some(
+            "branch kept: the head of pull request #107 (commit 0123456789ab) is not in this \
+             repository"
+        )
+    );
+    assert!(!wt.exists());
+    assert!(f.branches().contains("feat/7-x"));
+}
+
+#[test]
+fn a_commit_after_the_named_head_keeps_the_branch() {
+    let f = Fixture::new(true);
+    let (wt, sha) = squashed_without_pull_ref(&f);
+    std::fs::write(wt.join("later.txt"), "l").unwrap();
+    run(&wt, &["add", "."]);
+    run(&wt, &["commit", "-m", "later"]);
+    let report = f.clean(&named(&sha), &FakeBackend::default(), None);
+    assert_eq!(
+        report.removed[0].note.as_deref(),
+        Some("branch kept: 1 commit(s) after merged pull request #107, on no remote branch")
+    );
+    assert!(f.branches().contains("feat/7-x"));
+}
+
+#[test]
+fn a_named_head_whose_change_no_base_has_keeps_the_branch() {
+    let f = Fixture::new(true);
+    let (_, sha) = f.task_pull(7);
+    f.delete_remote_branch(7);
+    let report = f.clean(&named(&sha), &FakeBackend::default(), None);
+    assert_eq!(
+        report.removed[0].note.as_deref(),
+        Some("branch kept: it has a change that is not in the base")
+    );
+    assert!(f.branches().contains("feat/7-x"));
+}
+
 #[test]
 fn a_pull_request_head_that_cannot_be_fetched_keeps_the_branch_and_the_cleanup_goes_on() {
     let f = Fixture::new(true);
@@ -231,7 +314,8 @@ fn a_base_that_cannot_be_fetched_keeps_the_branch() {
 fn origin_has_a_time_limit_and_is_asked_for_a_base_once() {
     let f = Fixture::new(true);
     let (_, sha) = f.task_pull(7);
-    let slow = Origin::new(&f.repo, Duration::ZERO).holds(107, &sha, Some("main"));
+    let slow =
+        Origin::new(&f.repo, Duration::ZERO).holds(&pull("feat/7-x", 107), &sha, Some("main"));
     assert!(slow.unwrap_err().contains("did not answer in time"));
 
     let mut origin = Origin::new(&f.repo, Duration::from_secs(60));

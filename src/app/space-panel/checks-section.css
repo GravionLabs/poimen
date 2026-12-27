@@ -9,6 +9,13 @@
   padding: var(--h-space-1) var(--h-space-3);
 }
 
+.watch {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) var(--h-space-3);
+}
+
 .title,
 .name {
   flex: 1;

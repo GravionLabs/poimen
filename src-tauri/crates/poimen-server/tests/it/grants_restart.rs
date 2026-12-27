@@ -53,6 +53,21 @@ impl Env {
         }
     }
 
+    /// `(grant, event, reason)` of the lines of `agents.log` about a grant (#2524).
+    fn grant_log(&self) -> Vec<(String, String, String)> {
+        let log = self.state_file().with_file_name("agents.log");
+        std::fs::read_to_string(log)
+            .unwrap_or_default()
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .filter(|l| l["event"] != "grant_request")
+            .map(|l| {
+                let text = |k: &str| l[k].as_str().unwrap_or_default().to_owned();
+                (text("grant"), text("event"), text("reason"))
+            })
+            .collect()
+    }
+
     fn state_file(&self) -> PathBuf {
         self.dir.join("state").join("server.json")
     }
@@ -230,6 +245,10 @@ fn ended(reason: GrantEndReason, id: &str) -> GrantVerdict {
     }
 }
 
+fn end_line(id: &str, reason: &str) -> (String, String, String) {
+    (id.into(), "grant_end".into(), reason.into())
+}
+
 fn stop(client: &Client, down: &Receiver<()>) {
     client.shutdown_keeping_terminals().unwrap();
     down.recv_timeout(WAIT).unwrap();
@@ -299,6 +318,8 @@ fn a_revoked_grant_stays_revoked_after_a_restart() {
     let held = Some(id.as_str());
     let verdict = check_held(&b, &l.lead, &l.work, held);
     assert_eq!(verdict, ended(GrantEndReason::Revoked, &id));
+    let logged = env.grant_log();
+    assert_eq!(logged, [end_line(&id, "revoked")], "not logged again");
 }
 
 #[test]
@@ -328,6 +349,7 @@ fn a_grant_that_ran_out_during_the_downtime_is_not_restored() {
     );
     let verdict = check_held(&b, &l.lead, &l.work, Some(&id));
     assert_eq!(verdict, ended(GrantEndReason::Expired, &id), "and says why");
+    assert_eq!(env.grant_log(), [end_line(&id, "expired")]);
 }
 
 #[test]
@@ -337,12 +359,14 @@ fn a_grant_whose_lead_was_not_adopted_is_not_restored() {
     let l = lead(&a, &env);
     let id = grant(&a, &l);
     stop(&a, &a_down);
+    crate::adopt::forget_hosts(&env.state_file());
 
     let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert!(b.agent_grants().unwrap().grants.is_empty());
     assert_eq!(check(&b, &l.lead, &l.work), GrantVerdict::NeedsConfirmation);
     let verdict = check_held(&b, &l.lead, &l.work, Some(&id));
     assert_eq!(verdict, ended(GrantEndReason::LeadGone, &id));
+    assert_eq!(env.grant_log(), [end_line(&id, "lead_gone")]);
 }
 
 /// An ended grant is kept for a day past its end, then forgotten (#1454).
@@ -426,6 +450,38 @@ fn a_restored_grant_loses_the_spaces_that_are_gone() {
         GrantVerdict::Covered { grant: id }
     );
     assert_eq!(check(&b, &l.lead, &l.api), GrantVerdict::NeedsConfirmation);
+}
+
+/// An earlier version granted `create_space` (#2657): the stored grant comes back with its other
+/// tools, and no check of `create_space` is covered by it.
+#[test]
+fn a_restored_grant_that_lists_create_space_never_covers_it() {
+    let env = Env::new("create-space");
+    let (a, a_down) = start(&env.dir, &env.config(1, fake(true)));
+    let l = lead(&a, &env);
+    let id = grant(&a, &l);
+    stop(&a, &a_down);
+    let mut state = env.state();
+    state["grants"][0]["tools"] = json!(["prompt_agent", "create_space"]);
+    std::fs::write(env.state_file(), state.to_string()).unwrap();
+
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
+    assert_eq!(b.agent_grants().unwrap().grants.len(), 1);
+    assert_eq!(
+        check(&b, &l.lead, &l.work),
+        GrantVerdict::Covered { grant: id.clone() }
+    );
+    let create = AgentGrantCheck {
+        caller_terminal_id: l.lead.clone(),
+        action: AgentWriteAction::CreateSpace,
+        space_id: l.work.clone(),
+        grant: Some(id),
+        worktree: false,
+    };
+    assert_eq!(
+        b.check_agent_grant(&create).unwrap(),
+        GrantVerdict::NeedsConfirmation
+    );
 }
 
 /// A change of a stored grant at a time (ms since the epoch).
@@ -552,6 +608,9 @@ fn a_worktree_space_that_joined_a_grant_comes_back_after_a_restart() {
     let id = grant(&a, &l);
     let wt = worktree_space(&a, &env);
     add_worktree(&a, &l, &id, &wt).unwrap();
+    add_worktree(&a, &l, &id, &wt).unwrap();
+    let added = (id.clone(), "grant_space_added".into(), String::new());
+    assert_eq!(env.grant_log(), [added], "once");
     let state = env.state();
     assert_eq!(state["grants"][0]["spaces"][2], wt.as_str(), "{state}");
     stop(&a, &a_down);

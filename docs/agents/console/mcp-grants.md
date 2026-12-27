@@ -4,6 +4,7 @@ Read before you touch `request_grant`, `revoke_grant`, `record_run`, `read_run`,
 
 - The description of each orchestration tool names its use and its neighbors.
   When you add or change one, update the tool tables and "Orchestrating across repositories" in `site/guide/mcp.md`.
+- A tool that always asks is refused in the request and also skipped by `agent.grant_check`, not by the restore: dropping a stored grant of an earlier version would take its other tools from a running lead.
 - A covered worktree start is trusted only from a server of `GRANT_WORKTREE_PROTOCOL` or newer, else it asks.
 - A reused worktree stays covered only when something is open on it and all of that is in granted spaces.
   One the user opened, or one with nothing open, asks per call.

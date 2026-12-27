@@ -10,7 +10,9 @@
 //!
 //! The server only queues a record ([`History::output`], [`History::resize`]): a worker thread
 //! owns the files, so the PTY path never waits for the disk. A full queue drops the record and
-//! logs it once; a write error is logged once per terminal. Neither stops the terminal.
+//! logs it once. A failed write is logged once per terminal until a write succeeds again; the
+//! records of that terminal are dropped for a while before the next try, and the next one written
+//! follows a [`Record::Hole`]. Neither stops the terminal.
 //! Terminal output is on disk here: see the privacy rule in the ADR.
 
 use std::collections::{HashMap, HashSet};
@@ -20,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
+use std::time::{Duration, Instant};
 
 /// Start of every log file.
 pub const MAGIC: &[u8; 8] = b"PMNHIST1";
@@ -29,6 +32,9 @@ pub const DEFAULT_PER_TERMINAL: u64 = 8 * 1024 * 1024;
 pub const DEFAULT_TOTAL: u64 = 256 * 1024 * 1024;
 /// Records queued for the worker before new ones are dropped.
 const QUEUE: usize = 4096;
+/// Wait after a failed write before the log of that terminal is tried again: a try opens and
+/// scans the whole file, too much for every record while a disk stays full.
+const RETRY: Duration = Duration::from_secs(10);
 /// A longer payload is damage, not a record.
 const MAX_PAYLOAD: u32 = 16 * 1024 * 1024;
 const FRAME_HEAD: usize = 8;
@@ -51,7 +57,8 @@ pub enum Record {
     /// The host `seq` of the last output record logged so far (#1194).
     Seq(u64),
     Checkpoint(Checkpoint),
-    /// Records before this one were dropped (a full queue): the log is not complete here.
+    /// Records before this one were dropped (a full queue, the setting off, a failed write): the
+    /// log is not complete here.
     Hole,
 }
 
@@ -142,7 +149,7 @@ impl History {
             .spawn(move || {
                 for msg in rx {
                     match msg {
-                        Msg::Frame { id, frame } => worker.append(&id, &frame),
+                        Msg::Frame { id, frame } => worker.append(&id, &frame, Instant::now()),
                         Msg::Reset(id) => worker.reset(&id),
                         Msg::Flush(done) => {
                             let _ = done.send(());
@@ -485,11 +492,21 @@ struct Worker {
     log: PathBuf,
     open: HashMap<String, File>,
     sizes: HashMap<String, u64>,
+    /// Terminals whose shrink error is reported.
     reported: HashSet<String>,
+    /// Terminals whose last write failed, with the time of that try: records were dropped, so
+    /// the next write starts with a [`Record::Hole`].
+    failed: HashMap<String, Instant>,
     total: u64,
     ready: bool,
     /// Size of a log at which a shrink could not drop anything (a checkpoint has to stay).
     stuck: HashMap<String, u64>,
+    /// Makes every write fail like a full disk.
+    #[cfg(test)]
+    disk_full: bool,
+    /// How often a log was opened (and scanned).
+    #[cfg(test)]
+    opens: usize,
 }
 
 impl Worker {
@@ -515,31 +532,47 @@ impl Worker {
             open: HashMap::new(),
             sizes,
             reported: HashSet::new(),
+            failed: HashMap::new(),
             total,
             ready: false,
             stuck: HashMap::new(),
+            #[cfg(test)]
+            disk_full: false,
+            #[cfg(test)]
+            opens: 0,
         }
     }
 
-    /// Reports `error` for `id` once.
+    /// Reports a shrink `error` for `id` once.
     fn report(&mut self, id: &str, error: &std::io::Error) {
         if self.reported.insert(id.to_string()) {
-            crate::log::line(
-                &self.log,
-                "history",
-                &format!("terminal {id}: could not write its history: {error}"),
-            );
+            self.log_error(id, error);
         }
     }
 
-    fn append(&mut self, id: &str, frame: &[u8]) {
+    fn log_error(&self, id: &str, error: &std::io::Error) {
+        crate::log::line(
+            &self.log,
+            "history",
+            &format!("terminal {id}: could not write its history: {error}"),
+        );
+    }
+
+    fn append(&mut self, id: &str, frame: &[u8], now: Instant) {
         if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
             return;
         }
-        if let Err(e) = self.write(id, frame) {
-            self.report(id, &e);
+        let waiting = self.failed.get(id);
+        if waiting.is_some_and(|at| now.duration_since(*at) < RETRY) {
             return;
         }
+        if let Err(e) = self.write(id, frame) {
+            if self.failed.insert(id.to_string(), now).is_none() {
+                self.log_error(id, &e);
+            }
+            return;
+        }
+        self.failed.remove(id);
         let limits = self.live.limits();
         let size = self.sizes.get(id).copied().unwrap_or(0);
         let stuck = self
@@ -565,13 +598,17 @@ impl Worker {
         }
     }
 
-    fn write(&mut self, id: &str, frame: &[u8]) -> std::io::Result<()> {
+    fn write(&mut self, id: &str, record: &[u8]) -> std::io::Result<()> {
         let _writing = crate::sealed::writing(&self.dir)?;
         if !self.ready {
             prepare_dir(&self.dir)?;
             self.ready = true;
         }
         if !self.open.contains_key(id) {
+            #[cfg(test)]
+            {
+                self.opens += 1;
+            }
             let file = open_private(&self.dir.join(id))?;
             let mut len = file.metadata()?.len();
             if len > 0 {
@@ -599,8 +636,17 @@ impl Worker {
         if size == 0 {
             data.extend_from_slice(MAGIC);
         }
-        data.extend_from_slice(frame);
-        if let Err(e) = file.write_all(&data) {
+        if self.failed.contains_key(id) {
+            data.extend_from_slice(&frame(&[KIND_HOLE]));
+        }
+        data.extend_from_slice(record);
+        let written = file.write_all(&data);
+        #[cfg(test)]
+        let written = match self.disk_full {
+            true => Err(std::io::ErrorKind::StorageFull.into()),
+            false => written,
+        };
+        if let Err(e) = written {
             // Cut a partial write, so the records after it stay readable.
             let _ = std::fs::OpenOptions::new()
                 .write(true)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests scripts/videos/console-env.sh: run `bash scripts/videos/console-env.test.sh`.
-# Needs poimen-server, poimen-pty-host and poimen on PATH (the release binaries). It starts its own
+# Needs poimen-server, poimen-pty-host and poimen on PATH (release or debug; CI takes the debug build). It starts its own
 # server on a temporary socket and never connects to the user's.
 # The checks pass their values as positional arguments to bash -c, so the single quotes are intended.
 # shellcheck disable=SC2016

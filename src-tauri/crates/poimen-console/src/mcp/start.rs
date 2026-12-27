@@ -22,15 +22,28 @@ use super::worktree::{
 use super::{
     Env, Fail, agent_error, announce, authorize_as, harnesses_of, report, server_error, text_arg,
 };
-use super::{limit_gate, ready, start_cwd};
+use super::{limit_gate, ready, runs, start_cwd};
 
 /// How long `start_agent` waits for the agent's first report.
 const START_WAIT: Duration = Duration::from_secs(30);
 
-/// `start_agent {space?, harness, model?, prompt?, name?, cwd?, worktree?}`: a new terminal in the
+/// `start_agent {space?, harness, model?, prompt?, name?, cwd?, worktree?, new_space?}`: a new terminal in the
 /// space (the caller's by default) running the harness, in `cwd` (inside the space, #1771) or the
 /// space directory.
 pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
+    runs::only_keys(
+        args,
+        &[
+            "space",
+            "harness",
+            "model",
+            "prompt",
+            "name",
+            "cwd",
+            "worktree",
+            "new_space",
+        ],
+    )?;
     let id =
         text_arg(args, "harness").ok_or_else(|| Fail::Tool("missing argument `harness`".into()))?;
     let harnesses = harnesses_of(env);
@@ -182,7 +195,6 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
         }
         None => (space_id, None),
     };
-    let confirmed = allowed == Authorized::Confirmed;
     // A space made for this start does not outlive a failed start (the worktree stays).
     let drop_new_space = || {
         if made.as_ref().is_some_and(|m| m.space.is_some()) {
@@ -304,7 +316,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
                     AgentWriteAction::StartAgent,
                     Some(&terminal.id),
                     &text,
-                    confirmed,
+                    allowed.into(),
                 ),
             }
             let mut answer = json!({
@@ -424,5 +436,6 @@ fn announce_rule_start(
         text: text.to_owned(),
         confirmed: false,
         repository: Some(repository.to_owned()),
+        allowed_by: Some(Authorized::Rule.into()),
     });
 }

@@ -25,6 +25,7 @@ import { previewTitles } from "../file-preview/preview-model";
 import { FileTree, type OpenedFile } from "../file-tree/file-tree";
 import { fileLetter } from "../file-tree/file-tree-model";
 import type { FsChanged } from "../file-tree/file-watch";
+import { PrBases } from "../changes/pr-base";
 import { GitStatus } from "../file-tree/git-status";
 import { PaneEditorFile } from "./file-view";
 import {
@@ -70,7 +71,7 @@ export class PaneEditor {
   private readonly editor = inject(EditorTabs);
   private readonly externalEditor = inject(ExternalEditor);
   /** Shared with the tree, so the marks of the file tabs follow its reads. */
-  protected readonly git = new GitStatus(this.bridge);
+  protected readonly git = new GitStatus(this.bridge, inject(PrBases));
 
   protected readonly finding = signal(false);
   /** Where the focus was when quick open opened. */

@@ -126,7 +126,10 @@ fn main() -> ExitCode {
             if local
                 && !matches!(
                     cmd,
-                    Command::Doctor { .. } | Command::Integration(_) | Command::SandboxSetup
+                    Command::AgentLog(_)
+                        | Command::Doctor { .. }
+                        | Command::Integration(_)
+                        | Command::SandboxSetup
                 )
                 && !start_server() =>
         {
@@ -135,6 +138,12 @@ fn main() -> ExitCode {
         Ok(Command::Tui) => tui(&target),
         Ok(Command::Attach(a)) => attach(a, &target),
         Ok(Command::SessionRun(a)) => session_run(&a, &target),
+        Ok(Command::Wait(a)) => ExitCode::from(poimen_console::wait::run(
+            &target.client(),
+            &a,
+            &mut std::io::stdout(),
+            &mut std::io::stderr(),
+        )),
         Ok(Command::Mcp) => {
             let client = Client::new(poimen_protocol::terminal_socket_path());
             let terminal = std::env::var(poimen_protocol::ENV_TERMINAL_ID).ok();
@@ -167,6 +176,7 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Ok(Command::AgentLog(a)) => agent_log(&a),
         Ok(Command::Devices(c)) => devices(&c, &target),
         Ok(Command::Request(r)) => {
             let client = target.client();
@@ -182,6 +192,20 @@ fn main() -> ExitCode {
             poimen_console::note!("poimen: {e}\n{USAGE}");
             ExitCode::from(2)
         }
+    }
+}
+
+/// `poimen agent-log`: reads files only, so no server is needed or started.
+fn agent_log(args: &poimen_console::agent_log::AgentLogArgs) -> ExitCode {
+    let state_file = poimen_protocol::files::state_file_path();
+    let dir = state_file.parent().unwrap_or(std::path::Path::new("."));
+    let now = poimen_protocol::files::now_secs();
+    match poimen_console::agent_log::run(dir, args, now, &mut std::io::stdout().lock()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+            poimen_console::note!("poimen: {e}");
+            ExitCode::FAILURE
+        }
+        _ => ExitCode::SUCCESS,
     }
 }
 
@@ -313,6 +337,7 @@ fn tui(target: &Target) -> ExitCode {
         config: tui::config::load(home.as_deref()),
         home: home.map(|h| h.display().to_string()),
         own_terminal: target.own_terminal(),
+        machine: matches!(target, Target::Machine(_)),
         mirror: None,
         issues: None,
     };

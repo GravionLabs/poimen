@@ -28,6 +28,31 @@ describe("MachineList", () => {
     expect(statusLabel({ state: "connecting" })).toBe("Connecting…");
     expect(statusLabel({ state: "waiting", error: "x", retryInMs: 1500 })).toBe("Unreachable");
     expect(statusLabel({ state: "pairAgain" })).toBe("Pair again");
+    expect(statusLabel({ state: "notAccepted" })).toBe("This machine no longer accepts this phone");
+  });
+
+  it("offers Remove for a machine in every state", () => {
+    const states: Machine["status"][] = [
+      { state: "connected", version: "0.68.3" },
+      { state: "connecting" },
+      { state: "waiting", error: "x", retryInMs: 1000 },
+      { state: "pairAgain" },
+      { state: "notAccepted" },
+    ];
+    const fixture = TestBed.createComponent(MachineList);
+    const asked: string[] = [];
+    fixture.componentInstance.remove.subscribe((m) => asked.push(m.machineId));
+    fixture.componentRef.setInput(
+      "machines",
+      states.map((status) => machine(status.state, status)),
+    );
+    fixture.detectChanges();
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll(".machine")];
+    for (const row of rows) row.querySelector<HTMLButtonElement>(".head .remove")!.click();
+    expect(asked).toEqual(states.map((s) => s.state));
+    expect(rows[4].querySelector(".head")?.textContent).toContain(
+      "This machine no longer accepts this phone",
+    );
   });
 
   it("asks to pair again with a machine whose device key is lost", () => {

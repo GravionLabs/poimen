@@ -3,12 +3,14 @@
 //! keeps in `server.json` which due time it handled (written before the run starts, so none is
 //! handled twice), the last result and the runs. A missed run is caught up once within the grace
 //! time, two runs of a schedule never overlap, and the global pause and the runs per day limit
-//! hold. Only the user config is read: nothing of a project starts anything.
+//! hold. A clock that went back by more than 5 minutes sets the handled time back to now. Only the
+//! user config is read: nothing of a project starts anything.
 //!
 //! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
 //! (`scripts.rs`); `script_runs.rs` fires them (#1597). The scripts of remote machines are
 //! handed to an app at their due times (`remote.rs`, #1359). The GitHub triggers of bots are polled
-//! (`github.rs`, #1843), and so are the events of gh-aw workflows (`events.rs`, #2193).
+//! (`github.rs`, #1843), and so are the events of gh-aw workflows (`events.rs`, #2193) and the
+//! pull requests that spaces watch (`pr_watch.rs`, #2581). The requests are in `requests.rs`.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -23,30 +25,31 @@ use poimen_core::settings::config_path;
 use poimen_core::tasks::{self, Cmd, CommandSpec, TaskVars};
 use poimen_core::{git, gui_path, limit_gate};
 use poimen_protocol::{
-    ErrorCode, Request, ScheduleAckAlerts, ScheduleAlerts, ScheduleInfo, ScheduleList,
     ScheduleOutcome, ScheduleResult, ScheduleRun, TerminalCreate, TerminalStatus, TrustAnswer,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 mod alerts;
 mod conditional;
 mod events;
 mod github;
 mod inbox;
+mod pr_watch;
 mod remote;
+mod requests;
 mod sandboxing;
 mod script_runs;
 mod scripts;
 pub(crate) use alerts::Alerts;
 use alerts::Subject;
+pub(crate) use pr_watch::{Notes, StoredPrWatch};
+pub(crate) use requests::{dispatch, handles};
 use scripts::Registrations;
 pub(crate) use scripts::ScriptRegistration;
 
 use crate::space_build::{fill_space, open_space};
-use crate::{
-    ApiResult, Inner, Server, Shared, create, lock, parsed, pty, start_terminal, type_commands,
-};
+use crate::{Inner, Server, Shared, create, lock, pty, start_terminal, type_commands};
 
 /// How often the scheduler looks at the clock.
 pub(crate) const SWEEP: Duration = Duration::from_secs(1);
@@ -54,6 +57,9 @@ pub(crate) const SWEEP: Duration = Duration::from_secs(1);
 const PRECHECK_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const PRECHECK_POLL: Duration = Duration::from_millis(50);
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+/// A handled due time this far after the clock is still a small correction of it, not a clock
+/// that went back.
+const CLOCK_BACK_MS: u64 = 5 * 60 * 1000;
 /// The runs kept per schedule: at least a day's worth of the highest runs per day limit.
 const KEEP_RUNS: usize = 96;
 
@@ -121,6 +127,10 @@ pub(crate) struct Persisted {
     pub(crate) alerts: Alerts,
     /// The registered script schedules (#1096).
     pub(crate) scripts: Vec<ScriptRegistration>,
+    /// The watches of spaces on their pull requests (#2581).
+    pub(crate) pr_watches: Vec<StoredPrWatch>,
+    /// The notes of the prompts of the watches (#2586).
+    pub(crate) pr_watch_notes: Notes,
 }
 
 /// Schedules without alerts.
@@ -138,6 +148,9 @@ impl From<Vec<StoredSchedule>> for Persisted {
 pub(crate) struct State {
     /// By schedule key.
     entries: BTreeMap<String, StoredSchedule>,
+    /// Held for a whole sweep, so that the clock readings of sweeps are used in their order: an
+    /// older one applied last would look like a clock that went back.
+    sweeping: Arc<Mutex<()>>,
     /// The schedules whose precheck or start is under way; they count as running.
     starting: HashSet<String>,
     /// `server.shutdown` began: nothing starts any more.
@@ -160,6 +173,10 @@ pub(crate) struct State {
     answers: conditional::Answers,
     /// A poll of GitHub is under way.
     polling: bool,
+    /// By space id.
+    pr_watches: BTreeMap<String, StoredPrWatch>,
+    /// What the watches typed that no app has acknowledged yet.
+    pr_watch_notes: Notes,
 }
 
 impl State {
@@ -168,11 +185,14 @@ impl State {
             list,
             alerts,
             scripts,
+            pr_watches,
+            pr_watch_notes,
         } = stored;
         let (remote, scripts): (Vec<_>, Vec<_>) =
             scripts.into_iter().partition(|r| r.machine.is_some());
         Self {
             entries: list.into_iter().map(|s| (s.key.clone(), s)).collect(),
+            sweeping: Arc::default(),
             starting: HashSet::new(),
             halted: false,
             alerts,
@@ -190,6 +210,11 @@ impl State {
             gh: github::Gh::default(),
             answers: conditional::Answers::default(),
             polling: false,
+            pr_watches: pr_watches
+                .into_iter()
+                .map(|w| (w.space_id.clone(), w))
+                .collect(),
+            pr_watch_notes,
         }
     }
 
@@ -205,6 +230,8 @@ impl State {
                 .chain(self.remote.values())
                 .cloned()
                 .collect(),
+            pr_watches: self.pr_watches.values().cloned().collect(),
+            pr_watch_notes: self.pr_watch_notes.clone(),
         }
     }
 
@@ -349,11 +376,28 @@ impl Shared {
         (self.clock.read().unwrap_or_else(|e| e.into_inner()))()
     }
 
+    /// Whether `handled_ms` is more than [`CLOCK_BACK_MS`] after `now`, which is logged: the
+    /// clock was ahead and was corrected, and nothing would be due until it got there again. The
+    /// caller then sets it back to `now`.
+    fn clock_went_back(&self, handled_ms: u64, now: u64, key: impl FnOnce() -> String) -> bool {
+        if handled_ms <= now.saturating_add(CLOCK_BACK_MS) {
+            return false;
+        }
+        let key = key();
+        self.log(
+            "scheduler",
+            &format!("schedule {key}: the clock went back, due times count from now"),
+        );
+        true
+    }
+
     /// One pass of the scheduler at the current time of the clock.
     pub(crate) fn schedule_sweep(self: &Arc<Self>) {
         let Some(config) = configured(self.home.as_deref()) else {
             return;
         };
+        let sweeping = Arc::clone(&lock(&self.inner).schedules.sweeping);
+        let _sweeping = lock(&sweeping);
         let now = self.clock_ms();
         let mut due = Vec::new();
         {
@@ -389,6 +433,10 @@ impl Shared {
                         ..StoredSchedule::default()
                     }
                 });
+                if self.clock_went_back(entry.handled_ms, now, || s.key.clone()) {
+                    entry.handled_ms = now;
+                    changed = true;
+                }
                 if entry.off == s.enabled {
                     // Switched off or on: what was due meanwhile is not caught up.
                     entry.off = !s.enabled;
@@ -465,6 +513,7 @@ impl Shared {
         self.sweep_remote(&config, now);
         self.sweep_github(now);
         self.sweep_events(now);
+        self.sweep_pr_watch(now);
     }
 
     /// Prechecks and starts a due run, and records why when it does not start.
@@ -670,90 +719,6 @@ fn end_lost_runs(inner: &mut Inner, now: u64) -> bool {
         inner.schedules.ended(id, *code, now);
     }
     !lost.is_empty()
-}
-
-/// `schedule.list`: the schedules of the user config with what the server keeps of them, then
-/// the registered script schedules (#1096).
-fn list(shared: &Shared) -> ApiResult {
-    let config = configured(shared.home.as_deref()).unwrap_or_default();
-    let trusted = shared
-        .home
-        .as_deref()
-        .map(poimen_core::script_trust::trusted_scripts)
-        .unwrap_or_default();
-    let now = shared.clock_ms();
-    let registrations: Vec<ScriptRegistration> = lock(&shared.inner)
-        .schedules
-        .scripts
-        .values()
-        .cloned()
-        .collect();
-    // Read outside the lock: each lists by reading its file.
-    let scripts = registrations
-        .iter()
-        .flat_map(|r| scripts::infos(r, &config, &trusted, now));
-    let inner = lock(&shared.inner);
-    let remote = remote::infos(&inner.schedules.remote, &config, &trusted, now);
-    let schedules = config
-        .list
-        .iter()
-        .map(|s| {
-            let entry = inner.schedules.entries.get(&s.key);
-            let after = entry.map_or(now, |e| e.handled_ms.max(now));
-            ScheduleInfo {
-                key: s.key.clone(),
-                cron: s.cron.clone(),
-                timezone: s.timezone.clone(),
-                dir: s.dir.clone(),
-                mode: s.mode.clone(),
-                enabled: s.enabled,
-                next_ms: (s.enabled && !config.paused)
-                    .then(|| s.timing.next_after(after))
-                    .flatten(),
-                last: entry.and_then(|e| e.last.clone()),
-                runs: entry.map(|e| e.runs.clone()).unwrap_or_default(),
-                ..ScheduleInfo::default()
-            }
-        })
-        .chain(scripts)
-        .chain(remote)
-        .collect();
-    Ok(json!(ScheduleList {
-        paused: config.paused,
-        schedules,
-    }))
-}
-
-/// The `schedule.*` methods.
-pub(crate) fn dispatch(shared: &Shared, request: &Request) -> ApiResult {
-    match request.method.as_str() {
-        "schedule.list" => list(shared),
-        "schedule.alerts" => alerts(shared),
-        "schedule.ack_alerts" => ack_alerts(shared, parsed(request)?),
-        "schedule.register" => scripts::register(shared, parsed(request)?),
-        "schedule.unregister" => scripts::unregister(shared, parsed(request)?),
-        "schedule.claim" => remote::claim(shared, parsed(request)?),
-        "schedule.started" => remote::started(shared, parsed(request)?),
-        "schedule.ended" => remote::ended(shared, parsed(request)?),
-        other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
-    }
-}
-
-/// `schedule.alerts`: what no app has acknowledged yet.
-fn alerts(shared: &Shared) -> ApiResult {
-    let inner = lock(&shared.inner);
-    Ok(json!(ScheduleAlerts {
-        alerts: inner.schedules.alerts.list().to_vec(),
-    }))
-}
-
-/// `schedule.ack_alerts`: removes the alerts an app has shown.
-fn ack_alerts(shared: &Shared, params: ScheduleAckAlerts) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    if inner.schedules.alerts.ack(params.up_to) {
-        shared.persist(&inner);
-    }
-    Ok(json!({}))
 }
 
 impl Server {

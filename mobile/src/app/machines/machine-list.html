@@ -1,9 +1,35 @@
+@if (error(); as message) {
+<hx-message severity="error" class="start-error">
+  No data from the machines: {{ message }}
+</hx-message>
+<button
+  hx-button
+  type="button"
+  variant="outlined"
+  severity="secondary"
+  class="retry-start"
+  (click)="retryStart.emit()"
+>
+  Retry
+</button>
+}
 <ul class="machines" aria-label="Paired machines">
   @for (machine of list(); track machine.machineId) {
   <li class="machine">
     <div class="head">
       <h2 class="name">{{ machine.name }}</h2>
       <hx-tag [severity]="severity(machine.status)">{{ label(machine.status) }}</hx-tag>
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="danger"
+        class="remove"
+        [attr.aria-label]="'Remove ' + machine.name"
+        (click)="remove.emit(machine)"
+      >
+        Remove
+      </button>
     </div>
     @if (machine.status.state === "waiting") {
     <p class="detail seen">

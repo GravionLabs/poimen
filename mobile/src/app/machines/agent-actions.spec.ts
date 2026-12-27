@@ -2,7 +2,7 @@
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { AnswerResult, Bridge, Machine, PromptResult } from "../bridge";
+import { AnswerResult, Bridge, Machine, MachineData, PromptResult } from "../bridge";
 import { AgentActions } from "./agent-actions";
 import { Fleet } from "./fleet";
 import { Agent, Question, Terminal } from "./machine-model";
@@ -31,6 +31,11 @@ const NOT_ALLOWED = {
   message: "this device may not answer permission requests (allow_approvals is off)",
 };
 
+type Pending = {
+  resolve: (result: PromptResult) => void;
+  reject: (error: unknown) => void;
+};
+
 const terminal = (agent: Agent | undefined, id = "t1"): Terminal => ({
   id,
   space_id: "s1",
@@ -40,6 +45,8 @@ const terminal = (agent: Agent | undefined, id = "t1"): Terminal => ({
 });
 
 function setup(agent: Agent | undefined) {
+  /** Delivers a `terminal.list` of the machine, once the fleet listens. */
+  let listed: (ids: string[]) => void = () => undefined;
   const bridge = {
     agentAnswer: vi.fn((_m: string, _t: string, _q: string, _c: string): Promise<AnswerResult> =>
       Promise.resolve({ answered: true }),
@@ -47,13 +54,28 @@ function setup(agent: Agent | undefined) {
     agentPrompt: vi.fn((_m: string, _t: string, _text: string): Promise<PromptResult> =>
       Promise.resolve({ sent: true }),
     ),
+    machineData: vi.fn((): Promise<MachineData[]> => Promise.resolve([])),
+    onMachineData: vi.fn((received: (data: MachineData) => void) => {
+      listed = (ids) =>
+        received({
+          machineId: "studio",
+          kind: "answer",
+          method: "terminal.list",
+          result: { terminals: ids.map((id) => terminal({ status: "done" }, id)) },
+        });
+      return Promise.resolve(() => undefined);
+    }),
   };
   TestBed.configureTestingModule({ providers: [{ provide: Bridge, useValue: bridge }] });
-  const fixture = TestBed.createComponent(AgentActions);
-  fixture.componentRef.setInput("machineId", "studio");
-  fixture.componentRef.setInput("terminal", terminal(agent));
-  fixture.detectChanges();
-  const el = fixture.nativeElement as HTMLElement;
+  const render = (next: Agent | undefined) => {
+    const created = TestBed.createComponent(AgentActions);
+    created.componentRef.setInput("machineId", "studio");
+    created.componentRef.setInput("terminal", terminal(next));
+    created.detectChanges();
+    return created;
+  };
+  let fixture = render(agent);
+  let el = fixture.nativeElement as HTMLElement;
   const settle = async () => {
     await fixture.whenStable();
     fixture.detectChanges();
@@ -70,7 +92,32 @@ function setup(agent: Agent | undefined) {
     input.dispatchEvent(new Event("input"));
     fixture.detectChanges();
   };
-  return { fixture, el, bridge, settle, show, choices, feedback, typePrompt };
+  /** The connection drops: the view is destroyed. */
+  const drop = () => fixture.destroy();
+  /** The machine is connected again: a new view of the same terminal. */
+  const reconnect = (next: Agent | undefined) => {
+    fixture = render(next);
+    el = fixture.nativeElement as HTMLElement;
+  };
+  const field = () => el.querySelector<HTMLInputElement>(".prompt-text")?.value;
+  return {
+    get fixture() {
+      return fixture;
+    },
+    get el() {
+      return el;
+    },
+    bridge,
+    settle,
+    show,
+    choices,
+    feedback,
+    typePrompt,
+    drop,
+    reconnect,
+    field,
+    list: (ids: string[]) => listed(ids),
+  };
 }
 
 const click = (el: HTMLElement, selector: string, index = 0) =>
@@ -256,5 +303,107 @@ describe("AgentActions", () => {
     click(t.el, ".send");
     await t.settle();
     expect(t.feedback()).toBe("the prompt must not start with `!` or `/`");
+  });
+
+  it("keeps the draft of a terminal over a reconnect, until the terminal is gone", async () => {
+    const t = setup({ status: "done" });
+    await TestBed.inject(Fleet).start();
+    t.typePrompt("run the tests again");
+    t.drop();
+    t.list(["t1", "t2"]);
+    t.reconnect({ status: "done" });
+    expect(t.field()).toBe("run the tests again");
+
+    t.drop();
+    t.list(["t2"]);
+    t.reconnect({ status: "done" });
+    expect(t.field()).toBe("");
+  });
+
+  it.each([
+    {
+      name: "sent",
+      reply: (p: Pending) => p.resolve({ sent: true }),
+      shown: "Sent.",
+      draft: "",
+    },
+    {
+      name: "refused",
+      reply: (p: Pending) => p.resolve({ sent: false, refused: "working" }),
+      shown: "The agent is working on a turn; nothing was sent.",
+      draft: "go on",
+    },
+    {
+      name: "not known, connection ended",
+      reply: (p: Pending) =>
+        p.reject({ code: "connection_ended", message: "the connection ended" }),
+      shown: "Not known whether the prompt was sent: the connection dropped.",
+      draft: "go on",
+    },
+    {
+      name: "not known, no answer in time",
+      reply: (p: Pending) => p.reject({ code: "timeout", message: "no answer in time" }),
+      shown: "Not known whether the prompt was sent: the machine did not answer in time.",
+      draft: "go on",
+    },
+  ])(
+    "shows after a reconnect what became of a prompt sent before it: $name",
+    async ({ reply, shown, draft }) => {
+      const t = setup({ status: "done" });
+      const pending = {} as Pending;
+      t.bridge.agentPrompt.mockReturnValueOnce(
+        new Promise((resolve, reject) => Object.assign(pending, { resolve, reject })),
+      );
+      t.typePrompt("go on");
+      click(t.el, ".send");
+      t.drop();
+      // Still in flight when the view is back: the same prompt cannot be sent a second time.
+      t.reconnect({ status: "done" });
+      expect(t.el.querySelector<HTMLButtonElement>(".send")!.disabled).toBe(true);
+      await t.fixture.componentInstance.send();
+      reply(pending);
+      await t.settle();
+      expect(t.feedback()).toBe(shown);
+      expect(t.field()).toBe(draft);
+      expect(t.bridge.agentPrompt).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("shows a prompt's result of before the drop though the agent moved on, until the next action", async () => {
+    const t = setup({ status: "done" });
+    t.bridge.agentPrompt.mockResolvedValueOnce({ sent: false, refused: "draft" });
+    t.typePrompt("go on");
+    click(t.el, ".send");
+    await t.settle();
+    t.drop();
+    t.reconnect({ status: "idle" });
+    expect(t.feedback()).toBe("The input box on the machine holds unsent text; nothing was sent.");
+
+    click(t.el, ".send");
+    await t.settle();
+    expect(t.feedback()).toBe("Sent.");
+  });
+
+  it("keeps an unknown result while the agent's state changes, and does not send again", async () => {
+    const t = setup({ status: "done" });
+    t.bridge.agentPrompt.mockRejectedValueOnce({ code: "connection_ended", message: "ended" });
+    t.typePrompt("go on");
+    click(t.el, ".send");
+    await t.settle();
+    t.show({ status: "working" });
+    expect(t.feedback()).toBe("Not known whether the prompt was sent: the connection dropped.");
+    expect(t.bridge.agentPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what was typed while a prompt was in flight", async () => {
+    const t = setup({ status: "done" });
+    let resolve: (result: PromptResult) => void = () => undefined;
+    t.bridge.agentPrompt.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    t.typePrompt("go on");
+    click(t.el, ".send");
+    t.typePrompt("then commit");
+    resolve({ sent: true });
+    await t.settle();
+    expect(t.field()).toBe("then commit");
   });
 });

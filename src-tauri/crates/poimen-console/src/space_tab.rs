@@ -1,4 +1,4 @@
-//! `poimen space ...` and `poimen tab ...` (#1172): only `space.*`, `tab.*` and `terminal.*`
+//! `poimen space ...`, `poimen tab ...` (#1172) and `poimen close`: only `space.*`, `tab.*` and `terminal.*`
 //! requests of `poimen-client`. Spaces and tabs are found by id, else by exact name.
 
 use std::io::Write;
@@ -13,7 +13,7 @@ use poimen_client::protocol::{
 use crate::cli::{Request, TrustFlag};
 use crate::commands::{Failure, find_space};
 
-/// Runs a space or tab request; any other request is not this module's.
+/// Runs a space, tab or close request; any other request is not this module's.
 pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<(), Failure> {
     match request {
         Request::SpaceNew { dir, name, trust } => {
@@ -27,7 +27,7 @@ pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<()
         Request::SpaceClose { space, yes } => {
             let space = find_space(client, space)?;
             if !yes {
-                refuse_running(client, &space.name, "space", Some(&space.id), None)?;
+                refuse_running(client, &space.name, "space", Some(&space.id), |_| true)?;
             }
             client.close_space(&space.id)?;
             Ok(())
@@ -45,7 +45,9 @@ pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<()
         Request::TabClose { tab, yes } => {
             let tab = find_tab(client, tab)?;
             if !yes {
-                refuse_running(client, &tab.name, "tab", None, Some(&tab))?;
+                refuse_running(client, &tab.name, "tab", None, |t| {
+                    tab.root.contains_terminal(&t.id)
+                })?;
             }
             client.close_tab(&tab.tab_id)?;
             Ok(())
@@ -71,7 +73,19 @@ pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<()
             client.focus_tab(&tab.tab_id, terminal.as_deref())?;
             Ok(())
         }
-        _ => unreachable!("not a space or tab request"),
+        Request::Close { terminal, yes } => {
+            let t = client
+                .list_terminals(None)?
+                .into_iter()
+                .find(|t| &t.id == terminal)
+                .ok_or_else(|| Failure(format!("terminal {terminal} not found")))?;
+            if !yes {
+                refuse_running(client, &t.name, "terminal", None, |other| other.id == t.id)?;
+            }
+            client.close_terminal(&t.id)?;
+            Ok(())
+        }
+        _ => unreachable!("not a space, tab or close request"),
     }
 }
 
@@ -82,16 +96,22 @@ fn space_new(
     trust: Option<TrustFlag>,
     out: &mut dyn Write,
 ) -> Result<(), Failure> {
-    let path = Path::new(dir)
-        .canonicalize()
-        .ok()
-        .filter(|p| p.is_dir())
-        .ok_or_else(|| Failure(format!("{dir} is not an existing directory")))?;
-    let cwd = path.display().to_string();
-    let name = name.map(str::to_owned).unwrap_or_else(|| {
-        path.file_name()
-            .map_or_else(|| cwd.clone(), |n| n.to_string_lossy().into_owned())
-    });
+    // A machine's directory is sent as given: only its server can check it.
+    let (cwd, last) = if client.is_connector() {
+        (dir.to_owned(), last_part(dir).map(str::to_owned))
+    } else {
+        let path = Path::new(dir)
+            .canonicalize()
+            .ok()
+            .filter(|p| p.is_dir())
+            .ok_or_else(|| Failure(format!("{dir} is not an existing directory")))?;
+        let last = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        (path.display().to_string(), last)
+    };
+    let name = name
+        .map(str::to_owned)
+        .or(last)
+        .unwrap_or_else(|| cwd.clone());
     let mut params = SpaceCreate::with_layout(name, cwd);
     let mut sent_answer = false;
     loop {
@@ -119,6 +139,37 @@ fn space_new(
             }
         }
     }
+}
+
+/// Whether `dir` is absolute on a Unix or a Windows machine: the console does not know which
+/// of the two the machine runs.
+pub(crate) fn is_absolute_anywhere(dir: &str) -> bool {
+    dir.starts_with('/') || is_windows_path(dir)
+}
+
+/// A drive (`C:\`, `C:/`) or UNC (`\\host`) path.
+fn is_windows_path(dir: &str) -> bool {
+    let b = dir.as_bytes();
+    dir.starts_with(r"\\")
+        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b"\\/".contains(&b[2]))
+}
+
+/// The last part of a machine's path; `None` for a root or a path that ends in `..`.
+fn last_part(dir: &str) -> Option<&str> {
+    // A backslash is part of a name on Unix.
+    let windows = is_windows_path(dir);
+    let mut parts = dir
+        .split(|c| c == '/' || (windows && c == '\\'))
+        .filter(|p| !p.is_empty() && *p != ".");
+    let first = parts.next()?;
+    let last = parts.next_back();
+    // The drive of a Windows path is not a name.
+    let last = if windows && !dir.starts_with(r"\\") {
+        last?
+    } else {
+        last.unwrap_or(first)
+    };
+    (last != "..").then_some(last)
 }
 
 /// The message of a refused `space new`: the commands and the hash, and how to answer.
@@ -193,19 +244,20 @@ fn find_tab(client: &Client, key: &str) -> Result<Tab, Failure> {
     }
 }
 
-/// Refuses a close while a terminal of the space (`space_id`) or of the tab runs an agent.
+/// Refuses a close while a terminal of the space (`space_id`, else all) that `closing` picks runs
+/// an agent.
 fn refuse_running(
     client: &Client,
     name: &str,
     kind: &str,
     space_id: Option<&str>,
-    tab: Option<&Tab>,
+    closing: impl Fn(&Terminal) -> bool,
 ) -> Result<(), Failure> {
     let running: Vec<Terminal> = client
         .list_terminals(space_id)?
         .into_iter()
         .filter(|t| t.status == TerminalStatus::Running && t.agent.is_some())
-        .filter(|t| tab.is_none_or(|tab| tab.root.contains_terminal(&t.id)))
+        .filter(|t| closing(t))
         .collect();
     if running.is_empty() {
         return Ok(());
