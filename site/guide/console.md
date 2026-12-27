@@ -260,9 +260,9 @@ Waits until the first of the terminals is `done`, `error`, `blocked` or `gone`, 
 | Code | Outcome |
 | :-- | :-- |
 | 0 | `done` |
-| 1 | The server refused the request, or an argument is no terminal id. |
+| 1 | No server could be started, or the `--machine` one does not answer; the server refused the request, or an argument is no terminal id. |
 | 4 | `error` |
-| 5 | The connection to the server was lost, or there is none. |
+| 5 | The connection to the server was lost, or, inside a poimen terminal, no server answers. |
 | 7 | `blocked`: the agent waits for an answer. |
 | 8 | `gone`: the terminal was closed, its process exited, or no agent runs in it. |
 | 9 | Nothing happened within `--timeout`. `--json` prints `{"terminal": null, "status": "timeout"}`. |
@@ -362,11 +362,11 @@ Makes `srt`, the engine of the agent sandbox, available on this machine: it uses
 | Code | `session run` | `open` | `wait` | All other commands |
 | :-- | :-- | :-- | :-- | :-- |
 | 0 | The session ended with `done`. | The system took the link. | `done` | Done. |
-| 1 | No server, or the `--machine` one does not answer. | — | The server refused the request, or an argument is no terminal id. | The request failed: no server, unknown terminal or space, a refused prompt or close, a doctor error; for `attach` and the TUI also a signal or a connection the server ended. |
+| 1 | No server, or the `--machine` one does not answer. | — | No server could be started, or the `--machine` one does not answer; the server refused the request, or an argument is no terminal id. | The request failed: no server, unknown terminal or space, a refused prompt or close, a doctor error; for `attach` and the TUI also a signal or a connection the server ended. |
 | 2 | Usage error. | Usage error or a refused link. | Usage error. | Usage error: unknown command or option, a missing argument, an unknown skill topic. |
 | 3 | The start failed: unknown harness or space, a harness without hooks, the agent did not start or take the prompt. | The system could not open the link. | — | — |
 | 4 | The session ended with `error` or `gone`. | — | `error` | — |
-| 5 | The connection to the server was lost. | — | The connection to the server was lost, or there is none. | — |
+| 5 | The connection to the server was lost. | — | The connection to the server was lost, or, inside a poimen terminal, no server answers. | — |
 | 6 | Permission refused: not in a poimen terminal, or the start was not allowed. | — | — | — |
 | 7 | — | — | `blocked` | — |
 | 8 | — | — | `gone` | — |
