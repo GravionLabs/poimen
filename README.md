@@ -61,6 +61,7 @@ More in the [TUI guide](https://gravionlabs.github.io/poimen/guide/tui), the [co
 
 Build, checks and the release flow: [CONTRIBUTING.md](CONTRIBUTING.md).
 Architecture decisions: [docs/adr/](docs/adr/).
+What comes when: the [milestones](https://github.com/GravionLabs/poimen/milestones) and the [open Epics](https://github.com/GravionLabs/poimen/issues?q=is%3Aissue%20state%3Aopen%20label%3Aepic).
 
 *Poimen* (ποιμήν) is Greek for shepherd: `poimen-server` keeps the herd, poimen is the window you watch it through.
 
