@@ -157,7 +157,7 @@ poimen space rename <space> <name>
 poimen space close <space> [--yes]
 ```
 
-`new` makes a space for a directory, with the layout the app would build, and prints its id (the name defaults to the directory's name). When the project file has commands you have not trusted, nothing is made: the command exits with 1 and prints the commands and their hash. Run it again with `--trust` to run them (stored for that content, as in the app) or `--without-commands` to build the panes without them. `close` ends the space's terminals; it asks nothing but is refused while one of them runs an agent, unless you pass `--yes`. `<space>` is an id or an exact name.
+`new` makes a space for a directory, with the layout the app would build, and prints its id (the name defaults to the directory's name). With [`--machine`](#remote-machines-machine-and-poimen-machines), `<dir>` is a directory on the machine: give an absolute path (a relative one is a usage error). It is sent as you typed it, and the machine's server checks it and reads its project file. When the project file has commands you have not trusted, nothing is made: the command exits with 1 and prints the commands and their hash. Run it again with `--trust` to run them (stored for that content, as in the app) or `--without-commands` to build the panes without them. `close` ends the space's terminals; it asks nothing but is refused while one of them runs an agent, unless you pass `--yes`. `<space>` is an id or an exact name.
 
 ### `poimen tab`
 

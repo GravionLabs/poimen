@@ -272,6 +272,14 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             Command::Machines { .. } => {
                 return Err("`poimen machines` lists the machines; it takes no --machine".into());
             }
+            Command::Request(Request::SpaceNew { ref dir, .. })
+                if !crate::space_tab::is_absolute_anywhere(dir) =>
+            {
+                return Err(format!(
+                    "`poimen --machine space new` needs an absolute path on the machine, \
+                     not `{dir}`"
+                ));
+            }
             _ => {}
         }
     }
