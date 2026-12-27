@@ -64,6 +64,7 @@ pub mod rate_limit_event;
 pub mod relay;
 pub mod release_download;
 pub mod remote;
+pub mod remote_git;
 pub mod repo_list;
 pub mod repos;
 pub mod row_tokens;

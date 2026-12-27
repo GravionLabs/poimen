@@ -1,6 +1,7 @@
 //! A commit fetched from `origin` under a ref of its own. `FETCH_HEAD` is one file per repository:
 //! another fetch between writing and reading it names another commit.
 
+use crate::remote_git;
 use crate::worktree::{git, git_ok};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,7 +29,7 @@ impl FetchedRef {
         };
         let refspec = format!("{source}:{}", fetched.name);
         // `--no-tags`: a fetch that stores a ref would otherwise bring tags along.
-        git(
+        remote_git::git(
             root,
             &["fetch", "--quiet", "--no-tags", "origin", "--", &refspec],
         )?;

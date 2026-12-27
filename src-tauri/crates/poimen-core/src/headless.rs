@@ -35,7 +35,7 @@ fn batch_refusal(call: &PrintCall, program: &Path, windows: bool) -> Option<Stri
 
 /// Kills the process `pid` and what it started (its own process group on Unix, `taskkill /T` on
 /// Windows).
-fn kill_tree(pid: u32) {
+pub(crate) fn kill_tree(pid: u32) {
     #[cfg(unix)]
     let _ = gui_path::command("kill")
         .args(["-KILL", "--", &format!("-{pid}")])
