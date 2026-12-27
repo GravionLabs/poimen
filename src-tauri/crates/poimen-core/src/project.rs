@@ -42,6 +42,8 @@ pub struct Preset {
     pub layout: Layout,
     /// The tabs the preset builds: its one `panes[]` tab, or the `tabs[]` it names (#655).
     pub tabs: TabLayout,
+    /// The file gave `tabs[]`, not `panes[]`: only `space.apply_layout` builds those.
+    pub has_tabs: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -442,7 +444,12 @@ pub fn parse(file: &str, text: &str, platform: &str) -> Loaded {
                     }
                 };
                 match parse_preset(raw) {
-                    Ok((layout, tabs)) => out.config.presets.push(Preset { name, layout, tabs }),
+                    Ok((layout, tabs)) => out.config.presets.push(Preset {
+                        name,
+                        layout,
+                        tabs,
+                        has_tabs: raw.get("tabs").is_some(),
+                    }),
                     Err(e) => warn(&mut out, &key, format!("\"{name}\": {e}")),
                 }
             }

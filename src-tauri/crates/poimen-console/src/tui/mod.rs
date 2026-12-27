@@ -1006,8 +1006,8 @@ fn run_entry(
         decision.as_ref(),
     );
     match result {
-        Ok(actions::EntryResult::Done { terminal }) => {
-            started(app, "done");
+        Ok(actions::EntryResult::Done { terminal, note }) => {
+            started(app, format!("done{note}"));
             show_terminal(app, client, tx, terminal);
         }
         Ok(actions::EntryResult::Agent(command)) => {
