@@ -229,6 +229,8 @@ export interface Terminal extends SessionLink, Pausable, Asking {
   focused?: boolean;
   /** The machine of a remote terminal (#280). */
   machine?: string;
+  /** Set while that machine is not connected: `agent_status` is not what the agent does. */
+  stale?: boolean;
   /** The sandbox profile the agent runs under (poimen backend, ADR 0044): `worktree` or `offline`. */
   sandbox?: string;
   /** The account the agent was started with (poimen backend, ADR 0031, #1351). */
@@ -303,10 +305,8 @@ function qualifyTree(machine: string, tree: TabTree): TabTree {
       };
 }
 
-/**
- * A snapshot read from `machine` with every id qualified and `machine` set on each record. With
- * `stale` the machine is not reachable: its agents report `unknown`, so no old status rings.
- */
+/** A snapshot read from `machine` with every id qualified and `machine` set on each record. With
+ * `stale` (not reachable) its agents report `unknown`, and its terminals are marked `stale`. */
 export function qualifySnapshot(machine: string, snapshot: Snapshot, stale = false): Snapshot {
   return {
     spaces: snapshot.spaces.map((s) => ({
@@ -332,7 +332,7 @@ export function qualifySnapshot(machine: string, snapshot: Snapshot, stale = fal
       terminal_id: qualifyId(machine, p.terminal_id),
       tab_id: qualifyId(machine, p.tab_id),
       space_id: qualifyId(machine, p.space_id),
-      ...(stale ? { agent_status: "unknown" as const, paused: undefined } : {}),
+      ...(stale ? { agent_status: "unknown" as const, paused: undefined, stale } : {}),
     })),
   };
 }
