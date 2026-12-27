@@ -92,6 +92,21 @@ poimen limits --json | jq -e '.accounts[] | select(.account == "default") | .gat
 
 `gated` is `"unknown"` without a reading from the last 30 minutes. The server reads an account while one of its agents runs or the app or the TUI is open. It reads this machine only (no `--machine`).
 
+### `poimen agent-log`
+
+```sh
+poimen agent-log [--since <time or duration>] [--caller <terminal>] [--space <id or name>] [--json]
+```
+
+Prints [the agent log](/guide/mcp#the-agent-log) of this computer, the older `agents.log.1` first: which agent wrote where through `poimen mcp`, the confirmations and the grants. It reads the files in the server's state directory and needs no running server, so it takes no `--machine`.
+
+- `--since`: how long ago (`30s`, `15m`, `2h`, `7d`) or a time in UTC (`2026-12-27` or `2026-12-27T13:05:00Z`).
+- `--caller`: the lines of one terminal, by its id.
+- `--space`: the lines that name a space, by its id or name.
+- `--json`: the lines as they are in the file, one JSON object each.
+
+A line it cannot read is skipped. Without a log it prints nothing.
+
 ### `poimen devices`
 
 ```sh

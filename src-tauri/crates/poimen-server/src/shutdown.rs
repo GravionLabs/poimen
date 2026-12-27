@@ -68,6 +68,7 @@ pub(crate) fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiRes
             late.wait();
         }
         shared.history.flush();
+        shared.log_forgotten_questions();
         // Nothing is written once the lock is free: what still runs finds the directory sealed.
         crate::sealed::seal(&shared.state_file);
         // Not on Windows: a named pipe has no file, and it goes with the process.

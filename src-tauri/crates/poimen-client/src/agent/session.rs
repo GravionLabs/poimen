@@ -16,6 +16,7 @@ use poimen_core::{harness, settings};
 use poimen_protocol::{
     AgentConfirm, AgentGrantCheck, AgentStatus, AgentWorktreeRuleAsk, AgentWriteAction,
     ConfirmReason, ConfirmResult, GRANT_WORKTREE_PROTOCOL, GrantVerdict, Placement, TerminalCreate,
+    WriteAllowance,
 };
 use serde_json::Value;
 
@@ -89,6 +90,18 @@ pub enum Authorized {
     /// A start in another space, or a new space, the user's setting allows (ADR 0034); nobody was
     /// asked.
     CrossSpace,
+}
+
+impl From<Authorized> for WriteAllowance {
+    fn from(allowed: Authorized) -> Self {
+        match allowed {
+            Authorized::Free => Self::OwnSpace,
+            Authorized::Confirmed => Self::Dialog,
+            Authorized::Covered { grant } => Self::Grant { id: grant },
+            Authorized::Rule => Self::WorktreeRule,
+            Authorized::CrossSpace => Self::CrossSpaceSetting,
+        }
+    }
 }
 
 /// Allows a write into `space_id` for the agent in `caller`: freely in the caller's own space
@@ -489,7 +502,7 @@ pub fn run_session(
     })?;
     let command_line = argv.join(" ");
     let under = sandbox_line(client, ctx, program)?;
-    let confirmed = authorize_write(
+    let allowed = authorize_write_as(
         client,
         ctx.caller,
         &WriteAsk {
@@ -567,8 +580,9 @@ pub fn run_session(
             space_id: space_id.clone(),
             terminal_id: Some(terminal.id.clone()),
             text: command_line,
-            confirmed,
+            confirmed: allowed == Authorized::Confirmed,
             repository: None,
+            allowed_by: Some(allowed.into()),
         });
     }
     on_event(SessionEvent::Started {

@@ -2,6 +2,7 @@
 
 use poimen_protocol::{AttachMode, Placement, SplitDirection};
 
+mod agent_log;
 mod devices;
 mod integration;
 mod layout;
@@ -63,6 +64,11 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       4 error or gone, 5 connection lost, 6 permission refused,
                                       130 SIGINT, 143 SIGTERM
   machines [--json]                   the machines of config.json and whether their server answers
+  agent-log [--since <time|duration>] [--caller <terminal>] [--space <id|name>] [--json]
+                                      what agents wrote through mcp and who or what allowed it,
+                                      with confirmations and grants (agents.log of this machine).
+                                      --since: 30s, 15m, 2h, 7d, 2026-12-27 or
+                                      2026-12-27T13:05:00Z (UTC); --json: the lines as they are
   devices pair [--relay <url>]        pairs a phone: prints a QR code, waits for the phone and asks
                                       y/N with its check code. --relay defaults to `relay.url`
   devices list [--json]               the paired phones
@@ -96,7 +102,7 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       Detach with Ctrl+B d (Ctrl+B Ctrl+B sends Ctrl+B)
 
 --machine <name> before any command (or alone, for the TUI) uses the poimen-server of a machine
-of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, devices, sandbox, open and integration stay local.
+of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, agent-log, devices, sandbox, open and integration stay local.
 Inside a poimen terminal the server comes from POIMEN_SOCKET, else the default socket.
 Guide: https://gravionlabs.github.io/poimen/guide/console"#;
 
@@ -211,6 +217,8 @@ pub enum Command {
     Machines {
         json: bool,
     },
+    /// `poimen agent-log` (#2524).
+    AgentLog(crate::agent_log::AgentLogArgs),
     /// `poimen devices pair|list|revoke|approvals`.
     Devices(DevicesCommand),
     /// `poimen limits [--json]` (#1513).
@@ -273,6 +281,9 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             }
             Command::Limits { .. } => {
                 return Err("`poimen limits` reads this machine only".into());
+            }
+            Command::AgentLog(_) => {
+                return Err("`poimen agent-log` reads this machine only".into());
             }
             Command::Devices(_) => {
                 return Err(
@@ -340,6 +351,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             no_more(&pos, 0)?;
             Ok(Command::Machines { json })
         }
+        "agent-log" => agent_log::parse(rest),
         "devices" => devices::parse(rest),
         "integration" => integration::parse(rest),
         "limits" => {

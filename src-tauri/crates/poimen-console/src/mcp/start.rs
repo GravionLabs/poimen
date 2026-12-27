@@ -195,7 +195,6 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
         }
         None => (space_id, None),
     };
-    let confirmed = allowed == Authorized::Confirmed;
     // A space made for this start does not outlive a failed start (the worktree stays).
     let drop_new_space = || {
         if made.as_ref().is_some_and(|m| m.space.is_some()) {
@@ -317,7 +316,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
                     AgentWriteAction::StartAgent,
                     Some(&terminal.id),
                     &text,
-                    confirmed,
+                    allowed.into(),
                 ),
             }
             let mut answer = json!({
@@ -437,5 +436,6 @@ fn announce_rule_start(
         text: text.to_owned(),
         confirmed: false,
         repository: Some(repository.to_owned()),
+        allowed_by: Some(Authorized::Rule.into()),
     });
 }

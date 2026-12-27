@@ -2,6 +2,9 @@
 //! `tests/` would link the whole crate again. A new test file gets its `mod` line here.
 
 #[cfg(unix)]
+#[path = "support/agents_log.rs"]
+mod agents_log;
+#[cfg(unix)]
 mod common;
 #[cfg(unix)]
 #[path = "support/mcp_session.rs"]
@@ -17,6 +20,7 @@ mod server_dir;
 #[path = "../../../../test-support/test_env.rs"]
 mod test_env;
 
+mod agent_log;
 mod attach;
 mod commands;
 mod commands_space_tab;

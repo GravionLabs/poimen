@@ -300,6 +300,33 @@ fn an_allowed_start_needs_no_dialog_in_any_space_and_its_caller_prompts_and_stop
     }
     no_question(&seen);
     assert!(f.client.agent_grants().unwrap().grants.is_empty());
+    let writes = crate::agents_log::of(&f.guard, "write");
+    let reasons: Vec<_> = writes.iter().map(|l| &l["allowed_by"]).collect();
+    assert_eq!(
+        reasons,
+        [
+            "worktree_rule",
+            "own_space",
+            "own_space",
+            "worktree_rule",
+            "own_terminal",
+            "own_terminal"
+        ]
+    );
+}
+
+/// The lines of the question about worktree starts, as their answers (#2524).
+fn rule_answers(f: &Fixture) -> Vec<String> {
+    crate::agents_log::of(&f.guard, "confirmation")
+        .iter()
+        .filter(|l| l["question"] == "worktree_rule")
+        .map(|l| {
+            assert_eq!(l["action"], "start_agent");
+            assert_eq!(l["caller"], f.lead.as_str());
+            assert!(l["text_len"].as_u64().unwrap() > 0, "{l}");
+            l["answer"].as_str().unwrap().to_owned()
+        })
+        .collect()
 }
 
 #[test]
@@ -458,6 +485,7 @@ fn the_first_start_asks_once_and_a_yes_saves_the_setting_and_the_limit() {
     assert_eq!(asked.rule[0].1, 4, "the default limit is shown");
     assert!(asked.confirm.is_empty(), "{asked:?}");
     assert_eq!(setting(&f), (WorktreeStartMode::Allow, 7));
+    assert_eq!(rule_answers(&f), ["approved"]);
     let (r, asked) = with_app(&f, None, false, || start(&f, &f.lead, &f.own, "w2"));
     started(&r);
     assert!(
@@ -500,6 +528,7 @@ fn a_no_is_saved_and_the_starts_ask_per_call() {
     started(&r);
     assert_eq!((asked.rule.len(), asked.confirm.len()), (1, 1), "{asked:?}");
     assert_eq!(setting(&f), (WorktreeStartMode::Ask, 4));
+    assert_eq!(rule_answers(&f), ["declined"]);
     asks_per_call(&f);
 }
 
@@ -510,6 +539,7 @@ fn no_answer_is_saved_as_a_no() {
     started(&r);
     assert_eq!((asked.rule.len(), asked.confirm.len()), (1, 1), "{asked:?}");
     assert_eq!(setting(&f), (WorktreeStartMode::Ask, 4));
+    assert_eq!(rule_answers(&f), ["timeout"]);
 }
 
 #[test]
@@ -517,6 +547,7 @@ fn without_an_app_nobody_was_asked_and_nothing_is_saved() {
     let f = fixture("no-app", "{}");
     refused(&start(&f, &f.lead, &f.own, "w1"), "poimen is not open");
     assert_eq!(setting(&f), (WorktreeStartMode::Unset, 4));
+    assert_eq!(rule_answers(&f), ["no_app"]);
 }
 
 #[test]
