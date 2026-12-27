@@ -361,6 +361,16 @@ impl Shared {
             let state = &mut inner.schedules;
             let (mut changed, mut fresh) = (false, false);
             for reg in state.remote.values_mut() {
+                if self.clock_went_back(reg.handled_ms, now, || reg.key()) {
+                    reg.handled_ms = now;
+                    // A due time only the wrong clock reached: it is due when the clock gets there.
+                    reg.pending_ms = reg.pending_ms.filter(|&due| due <= now);
+                    // Its age counts from now: a lost claim would be young for as long.
+                    if let Some(claim) = &mut reg.claim {
+                        claim.claimed_ms = claim.claimed_ms.min(now);
+                    }
+                    changed = true;
+                }
                 // Before the due times, also while switched off or paused.
                 changed |= reg.give_up_lost(&mut state.alerts, now);
                 let untrusted = reg.untrusted(&trusted);

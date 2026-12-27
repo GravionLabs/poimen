@@ -7,10 +7,13 @@
 //! `schedule/remote.rs` (#1359); the GitHub triggers of bots are in `schedule/github.rs` (#1843),
 //! the event triggers of gh-aw workflows in `schedule/events.rs` (#2193), the watches of spaces on
 //! their pull requests in `schedule/pr_watch.rs` (#2581), the prompts they type in
-//! `schedule/pr_watch_prompt.rs` and `schedule/pr_watch_review.rs` (#2585).
+//! `schedule/pr_watch_prompt.rs` and `schedule/pr_watch_review.rs` (#2585); a clock that went back
+//! is in `schedule/clock.rs` (#2667).
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "schedule/clock.rs"]
+mod clock;
 #[path = "schedule/events.rs"]
 mod events;
 #[path = "schedule/github.rs"]
