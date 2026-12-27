@@ -67,6 +67,79 @@ fn checks_out_the_source_branch_and_tracks_it() {
     assert_eq!(run(&f.base.join("app-pr5"), &["rev-parse", "HEAD"]), sha);
 }
 
+#[cfg(unix)]
+#[test]
+fn an_origin_that_hangs_is_an_error_that_names_the_command_and_the_limit() {
+    let f = azure();
+    crate::remote_git::tests::hang_origin(&f.repo);
+    let err = within_a_second(|| pr(&f, Some("feat/a"), TEMPLATE)).unwrap_err();
+    assert!(
+        err.ends_with("git fetch origin +refs/heads/feat/a:refs/remotes/origin/feat/a did not answer within 1 s"),
+        "{err}"
+    );
+    untouched(&f);
+}
+
+/// The request paths of the other kinds of worktree, each with the command that hangs.
+#[cfg(unix)]
+#[test]
+fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
+    let f = Fixture::new(false);
+    crate::remote_git::tests::hang_origin(&f.repo);
+    let repo = f.repo.to_str().unwrap();
+    let errors = within_a_second(|| {
+        [
+            (
+                "git fetch --quiet --no-tags origin -- refs/pull/1/head:",
+                pr_worktree(repo, 1, None, TEMPLATE).unwrap_err(),
+            ),
+            (
+                "git fetch origin",
+                crate::branch_worktree::for_branch(repo, "fresh", None, TEMPLATE).unwrap_err(),
+            ),
+            (
+                "git fetch --quiet --no-tags origin -- refs/pull/1/head:",
+                crate::branch_worktree::for_ref(repo, "refs/pull/1/head", TEMPLATE).unwrap_err(),
+            ),
+        ]
+    });
+    for (command, err) in errors {
+        // A fetch into a temporary ref names that ref after the command: only its start is fixed.
+        assert!(err.contains(command), "{err}");
+        assert!(err.ends_with(" did not answer within 1 s"), "{err}");
+    }
+    assert!(!f.base.join("app-fresh").exists());
+}
+
+/// The head of the pull request arrives, then `origin` hangs: without an answer about the head
+/// branch the worktree is not put on `pr/<nr>`.
+#[cfg(unix)]
+#[test]
+fn a_hanging_fetch_of_the_head_branch_is_an_error_and_not_a_fork() {
+    let f = Fixture::new(false);
+    f.fork_pull(1, "fork.txt");
+    let asked = f.base.join("asked");
+    let once = format!(
+        "test -e '{0}' && exec sleep 30; touch '{0}'; git-upload-pack",
+        asked.display()
+    );
+    run(&f.repo, &["config", "remote.origin.uploadpack", &once]);
+    let repo = f.repo.to_str().unwrap();
+    let err = within_a_second(|| pr_worktree(repo, 1, Some("main"), TEMPLATE)).unwrap_err();
+    assert!(
+        err.ends_with(
+            "git fetch origin +refs/heads/main:refs/remotes/origin/main did not answer within 1 s"
+        ),
+        "{err}"
+    );
+    assert!(!f.base.join("app-pr1").exists());
+}
+
+#[cfg(unix)]
+fn within_a_second<T>(f: impl FnOnce() -> T) -> T {
+    crate::remote_git::with_limit(std::time::Duration::from_secs(1), f)
+}
+
 #[test]
 fn places_it_where_the_worktree_folder_says() {
     let f = azure();

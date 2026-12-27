@@ -369,7 +369,7 @@ fn resolve_base(root: &Path, base: Option<&str>) -> Result<String, String> {
         return Ok(base.to_owned());
     }
     if git_ok(root, &["remote", "get-url", "origin"]) {
-        git(root, &["fetch", "origin"])?;
+        crate::remote_git::git(root, &["fetch", "origin"])?;
         let head = git(
             root,
             &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],

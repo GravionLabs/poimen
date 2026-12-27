@@ -385,6 +385,20 @@ fn an_untrusted_teardown_keeps_it_and_no_teardown_passes() {
     assert!(why.contains("not trusted"), "{why}");
 }
 
+#[cfg(unix)]
+#[test]
+fn an_origin_that_hangs_is_an_error_within_the_limit() {
+    let f = Fixture::new();
+    crate::remote_git::tests::hang_origin(&f.wt);
+    let why =
+        crate::remote_git::with_limit(Duration::from_secs(1), || check_finished(&f.check(None)))
+            .unwrap_err();
+    assert_eq!(
+        why,
+        "origin could not be asked: git ls-remote --heads origin did not answer within 1 s"
+    );
+}
+
 /// A git that hangs must not read as "another worktree" or "detached": both let a record or the
 /// worktree go.
 #[cfg(unix)]

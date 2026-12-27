@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::project;
+use crate::remote_git;
 use crate::sandbox_roots::{TEARDOWN_NOT_RUN, could_write};
 use crate::worktree::{
     canonical, git, git_ok, is_protected, listed_path, parse_worktrees, remove_worktree,
@@ -233,7 +234,7 @@ pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
     let Some(branch) = check.branch.filter(|_| current.is_some()) else {
         return Ok(());
     };
-    let heads = git(path, &["ls-remote", "--heads", "origin"])
+    let heads = remote_git::git(path, &["ls-remote", "--heads", "origin"])
         .map_err(|e| format!("origin could not be asked: {e}"))?;
     let on_remote: Vec<&str> = heads
         .lines()
@@ -256,7 +257,7 @@ pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
                 continue;
             }
             let spec = format!("+refs/heads/{base}:refs/remotes/origin/{base}");
-            git(path, &["fetch", "--no-tags", "origin", &spec])
+            remote_git::git(path, &["fetch", "--no-tags", "origin", &spec])
                 .map_err(|e| format!("origin/{base} could not be fetched: {e}"))?;
             let tracking = format!("refs/remotes/origin/{base}");
             if git_ok(path, &["merge-base", "--is-ancestor", &head, &tracking])
