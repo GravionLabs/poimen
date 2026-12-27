@@ -1,11 +1,13 @@
 import { signal } from "@angular/core";
 import type { ChangeList } from "../changes/changes";
+import { baseArgs, type PrBases } from "../changes/pr-base";
 import type { TauriBridge } from "../core/tauri";
 import { NO_MARKS, gitMarks, type GitMarks } from "./file-tree-model";
 
 /**
- * The git marks of one root from `changes_list` against the base branch, the source of the Changes
- * tab. One read runs at a time; asking during it reads once more afterwards.
+ * The git marks of one root from `changes_list`, the source of the Changes tab, against the same
+ * base: that of the branch's pull request, else the base branch. One read runs at a time; asking
+ * during it reads once more afterwards.
  */
 export class GitStatus {
   private readonly read = signal<{ root: string; marks: GitMarks; prefix: string } | null>(null);
@@ -13,7 +15,10 @@ export class GitStatus {
   private running = false;
   private again = false;
 
-  constructor(private readonly bridge: TauriBridge) {}
+  constructor(
+    private readonly bridge: TauriBridge,
+    private readonly prBases: PrBases,
+  ) {}
 
   /** The marks of `root`; none until they arrived and outside a repository. */
   marks(root: string): GitMarks {
@@ -42,7 +47,13 @@ export class GitStatus {
       let below = "";
       try {
         const [list, prefix] = await Promise.all([
-          this.bridge.invoke<ChangeList>("changes_list", { dir, scope: "base" }),
+          this.prBases.of(dir).then((base) =>
+            this.bridge.invoke<ChangeList>("changes_list", {
+              dir,
+              scope: "base",
+              ...baseArgs(base),
+            }),
+          ),
           this.bridge.invoke<string>("repo_prefix", { dir }),
         ]);
         below = prefix ?? "";

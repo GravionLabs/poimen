@@ -124,6 +124,15 @@ describe("space panel: changes", () => {
     expect(row("new.png").textContent).toContain("bin");
   });
 
+  it("compares a stacked pull request with its base branch", async () => {
+    tauri.answer("repo_info", () => ({ "/repo/sub": { branch: "feat/b", worktree: false } }));
+    tauri.answer("changes_pr_state", () => ({ branch: "feat/b", prBase: "feat/a" }));
+    await render();
+    expect(tauri.calls("changes_list")).toEqual([
+      { dir: "/repo/sub", scope: "base", prBase: "feat/a" },
+    ]);
+  });
+
   it("opens the file's diff in the Changes tab of the directory on a click", async () => {
     const { row, tabs } = await render();
     row("src/a.ts").click();

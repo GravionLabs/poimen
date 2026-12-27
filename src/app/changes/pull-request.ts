@@ -4,6 +4,7 @@ import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubPulls } from "../github/pulls";
 import { Changes } from "./changes";
+import { PrBases } from "./pr-base";
 
 /** Where the pull request lives, by the repository's `origin` (#1001). */
 export type PullProvider = "github" | "azure-devops";
@@ -70,6 +71,7 @@ export class CreatePullRequest {
   private readonly tabs = inject(EditorTabs);
   private readonly ui = inject(UiState);
   private readonly pulls = inject(GithubPulls);
+  private readonly prBases = inject(PrBases);
 
   readonly state = signal<PullState | null>(null);
   readonly dialog = signal<PullDialog | null>(null);
@@ -92,7 +94,7 @@ export class CreatePullRequest {
     if (!dir) return;
     const run = ++this.run;
     try {
-      const state = await this.bridge.invoke<PullState>("changes_pr_state", { dir });
+      const state = await this.prBases.read(dir);
       if (run !== this.run) return;
       this.state.set(state);
       this.usePrBase(state.prBase ?? null);
