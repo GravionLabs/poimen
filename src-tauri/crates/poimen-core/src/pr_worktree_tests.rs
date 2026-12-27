@@ -1,6 +1,7 @@
-//! `pr_worktree` for an Azure DevOps `origin`: the source branch, never `refs/pull/<nr>/head`.
+//! `pr_worktree` for an Azure DevOps `origin` (the source branch, never `refs/pull/<nr>/head`),
+//! and the fetch of a GitHub pull request beside other fetches.
 
-use super::tests::{Fixture, run};
+use super::tests::{Fixture, fetch_in_between, run};
 use super::{Worktree, pr_worktree};
 use std::path::PathBuf;
 
@@ -153,4 +154,44 @@ fn without_a_valid_branch_name_it_fails_and_creates_nothing() {
         );
     }
     untouched(&f);
+}
+
+/// A GitHub-like `origin` with pull requests 7 and 8; the commit of 7.
+fn two_pulls(f: &Fixture) -> String {
+    let seven = push(f, "seven", "main", "seven.txt");
+    push(f, "eight", "main", "eight.txt");
+    let seed = f.base.join("seed");
+    run(&seed, &["push", "origin", "seven:refs/pull/7/head"]);
+    run(&seed, &["push", "origin", "eight:refs/pull/8/head"]);
+    seven
+}
+
+fn github_pr(f: &Fixture) -> Result<Worktree, String> {
+    pr_worktree(f.repo.to_str().unwrap(), 7, None, TEMPLATE)
+}
+
+fn temporary_refs(f: &Fixture) -> String {
+    run(&f.repo, &["for-each-ref", "refs/poimen"])
+}
+
+#[test]
+fn a_fetch_of_another_pull_request_in_between_does_not_change_the_commit() {
+    let f = Fixture::new(false);
+    let seven = two_pulls(&f);
+    let ran = fetch_in_between(&f.repo, "refs/pull/8/head");
+    let wt = github_pr(&f).unwrap();
+    assert!(ran.exists(), "the second fetch ran");
+    assert_eq!(wt.branch, "pr/7");
+    assert_eq!(run(&f.base.join("app-pr7"), &["rev-parse", "HEAD"]), seven);
+    assert_eq!(temporary_refs(&f), "");
+}
+
+#[test]
+fn a_failure_after_the_fetch_leaves_no_temporary_ref() {
+    let f = Fixture::new(false);
+    two_pulls(&f);
+    std::fs::create_dir(f.base.join("app-pr7")).unwrap();
+    let err = github_pr(&f).unwrap_err();
+    assert!(err.contains("already exists"), "{err}");
+    assert_eq!(temporary_refs(&f), "");
 }

@@ -82,16 +82,22 @@ fn space_new(
     trust: Option<TrustFlag>,
     out: &mut dyn Write,
 ) -> Result<(), Failure> {
-    let path = Path::new(dir)
-        .canonicalize()
-        .ok()
-        .filter(|p| p.is_dir())
-        .ok_or_else(|| Failure(format!("{dir} is not an existing directory")))?;
-    let cwd = path.display().to_string();
-    let name = name.map(str::to_owned).unwrap_or_else(|| {
-        path.file_name()
-            .map_or_else(|| cwd.clone(), |n| n.to_string_lossy().into_owned())
-    });
+    // A machine's directory is sent as given: only its server can check it.
+    let (cwd, last) = if client.is_connector() {
+        (dir.to_owned(), last_part(dir).map(str::to_owned))
+    } else {
+        let path = Path::new(dir)
+            .canonicalize()
+            .ok()
+            .filter(|p| p.is_dir())
+            .ok_or_else(|| Failure(format!("{dir} is not an existing directory")))?;
+        let last = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        (path.display().to_string(), last)
+    };
+    let name = name
+        .map(str::to_owned)
+        .or(last)
+        .unwrap_or_else(|| cwd.clone());
     let mut params = SpaceCreate::with_layout(name, cwd);
     let mut sent_answer = false;
     loop {
@@ -119,6 +125,37 @@ fn space_new(
             }
         }
     }
+}
+
+/// Whether `dir` is absolute on a Unix or a Windows machine: the console does not know which
+/// of the two the machine runs.
+pub(crate) fn is_absolute_anywhere(dir: &str) -> bool {
+    dir.starts_with('/') || is_windows_path(dir)
+}
+
+/// A drive (`C:\`, `C:/`) or UNC (`\\host`) path.
+fn is_windows_path(dir: &str) -> bool {
+    let b = dir.as_bytes();
+    dir.starts_with(r"\\")
+        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b"\\/".contains(&b[2]))
+}
+
+/// The last part of a machine's path; `None` for a root or a path that ends in `..`.
+fn last_part(dir: &str) -> Option<&str> {
+    // A backslash is part of a name on Unix.
+    let windows = is_windows_path(dir);
+    let mut parts = dir
+        .split(|c| c == '/' || (windows && c == '\\'))
+        .filter(|p| !p.is_empty() && *p != ".");
+    let first = parts.next()?;
+    let last = parts.next_back();
+    // The drive of a Windows path is not a name.
+    let last = if windows && !dir.starts_with(r"\\") {
+        last?
+    } else {
+        last.unwrap_or(first)
+    };
+    (last != "..").then_some(last)
 }
 
 /// The message of a refused `space new`: the commands and the hash, and how to answer.
