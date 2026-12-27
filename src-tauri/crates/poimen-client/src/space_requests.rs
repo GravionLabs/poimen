@@ -2,10 +2,16 @@
 //! lane and rank of a space. A server that predates `space.set_status` answers `unknown_method`
 //! ([`ClientError::is_unknown_method`]).
 
-use crate::{Client, ClientError, to_value};
+use crate::{Client, ClientError, Endpoint, to_value};
 use poimen_protocol::{ErrorCode, Space, SpaceRename, SpaceSetStatus};
 
 impl Client {
+    /// Whether the server is reached through a connector (another machine), so that its file
+    /// system is not this process's.
+    pub fn is_connector(&self) -> bool {
+        matches!(self.endpoint, Endpoint::Connector(_))
+    }
+
     pub fn rename_space(&self, space_id: &str, name: &str) -> Result<Space, ClientError> {
         let params = to_value(&SpaceRename {
             space_id: space_id.into(),
