@@ -143,6 +143,22 @@ fn a_due_time_pending_from_the_wrong_clock_is_dropped() {
 }
 
 #[test]
+fn a_claim_from_the_wrong_clock_is_given_up_12_hours_after_the_correction() {
+    let d = Dirs::new();
+    d.trusting_remote(true, json!({}));
+    let env = d.start();
+    env.tick(BEFORE);
+    env.register_remote(EVERY_10).unwrap();
+    env.tick(BEFORE + DAY);
+    // The app that claims is never heard of again.
+    assert!(env.app().claim(AHEAD_DUE).claimed);
+
+    env.tick(BACK);
+    env.tick(BACK + 12 * HOUR);
+    assert_eq!(env.only().pending_ms, Some(BACK + 12 * HOUR - 9 * MINUTE));
+}
+
+#[test]
 fn a_clock_that_went_back_by_5_minutes_or_less_starts_nothing_twice() {
     let d = Dirs::new();
     d.config(json!([d.schedule(EVERY_10)]), json!({}));
