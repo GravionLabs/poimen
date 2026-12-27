@@ -1,6 +1,6 @@
 # ADR 0040: Scripted runs, agent scripts, triggered runs and gh-aw
 
-- Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
+- Status: Accepted (owner decision 2026-12-27); "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
 - Amended: 2026-12-26 (#2581: the pull request watch; #2582: its prompt about failed checks; #2585: its prompts about conflicts and review comments); 2026-12-27 (#2667: a system clock that went back)
 - Issues: #2144, #2217

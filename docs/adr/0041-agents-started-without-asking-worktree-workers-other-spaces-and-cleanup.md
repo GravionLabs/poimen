@@ -1,6 +1,6 @@
 # ADR 0041: Agents started without asking: worktree workers, other spaces and cleanup
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-27)
 - Date: 2026-12-17
 - Issues: #2145
 - Supersedes: [ADR 0025](0025-worktree-workers-open-in-the-calling-space.md)
@@ -11,6 +11,7 @@
 - Builds on: [ADR 0012](0012-mcp-server-for-agent-sessions.md)
 - Builds on: [ADR 0014](0014-hibernate-idle-agents.md)
 - Builds on: [ADR 0021](0021-mcp-2026-07-28-and-its-extensions.md)
+- Not built: `request_grant` with `resume: <run id>` (a grant moved to a lead in another terminal), and the action "stop agents started under this grant" of the app.
 
 This ADR consolidates the decisions in force in the ADRs it supersedes. It decides nothing new.
 
