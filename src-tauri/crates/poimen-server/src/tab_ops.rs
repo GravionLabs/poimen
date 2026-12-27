@@ -76,6 +76,10 @@ pub(crate) fn close_entry(shared: &Shared, entry: TerminalEntry) {
     if let Some(host) = entry.host {
         host.kill();
     }
+    // A host that has not answered yet is ended when it does.
+    if let Some(late) = entry.hostless.and_then(|h| h.late) {
+        late.close();
+    }
     // The terminal is gone: so is what it printed (#1196).
     shared.history.remove(&entry.info.id);
     shared.publish(Event::TerminalClosed {

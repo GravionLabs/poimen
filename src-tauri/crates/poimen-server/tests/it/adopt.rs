@@ -25,14 +25,14 @@ use poimen_client::transport::{Conn, Listener};
 use poimen_server::{Config, PtyHost};
 use serde_json::{Value, json};
 
-const WAIT: Duration = Duration::from_secs(10);
+pub(crate) const WAIT: Duration = Duration::from_secs(10);
 
-struct Env {
-    dir: ServerDir,
+pub(crate) struct Env {
+    pub(crate) dir: ServerDir,
 }
 
 impl Env {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let dir = ServerDir::new(&format!("poimen-adopt-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
@@ -40,7 +40,7 @@ impl Env {
 
     /// The config of server number `n`: a socket of its own (the first server keeps its lock in
     /// this process), the one state file all of them share.
-    fn config(&self, n: u32, pty_host: PtyHost) -> Config {
+    pub(crate) fn config(&self, n: u32, pty_host: PtyHost) -> Config {
         Config {
             socket: self.dir.join(format!("run{n}")).join("server.sock"),
             state_file: self.state_file(),
@@ -51,15 +51,15 @@ impl Env {
         }
     }
 
-    fn state_file(&self) -> PathBuf {
+    pub(crate) fn state_file(&self) -> PathBuf {
         self.dir.join("state").join("server.json")
     }
 
-    fn state(&self) -> Value {
+    pub(crate) fn state(&self) -> Value {
         serde_json::from_str(&std::fs::read_to_string(self.state_file()).unwrap()).unwrap()
     }
 
-    fn work(&self) -> String {
+    pub(crate) fn work(&self) -> String {
         let work = self.dir.join("work");
         if cfg!(windows) {
             work.display().to_string()
@@ -69,8 +69,22 @@ impl Env {
     }
 }
 
+/// The hosts of the stored terminals are gone, as after a reboot: their endpoints are removed, and
+/// `server.json` names one where nothing listens. Removing alone is not enough on Windows, where a
+/// fake host's pipe lasts as long as one of its connections, which counts as busy and so as late.
+pub(crate) fn forget_hosts(state_file: &Path) {
+    let text = std::fs::read_to_string(state_file).unwrap();
+    let mut state: Value = serde_json::from_str(&text).unwrap();
+    for terminal in state["terminals"].as_array_mut().unwrap() {
+        let endpoint = PathBuf::from(terminal["endpoint"].as_str().unwrap());
+        let _ = std::fs::remove_file(&endpoint);
+        terminal["endpoint"] = json!(endpoint.with_file_name("gone"));
+    }
+    std::fs::write(state_file, state.to_string()).unwrap();
+}
+
 /// Binds and serves a server; the receiver gets a value once a `server.shutdown` is done.
-fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
+pub(crate) fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
     let server = ServerDir::bind_after_restart(config);
     let (tx, rx) = mpsc::channel();
     // Stands in for the process exit of the binary; the test process lives on.
@@ -81,12 +95,12 @@ fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
     (Client::new(&config.socket), rx)
 }
 
-fn screen(client: &Client, id: &str) -> String {
+pub(crate) fn screen(client: &Client, id: &str) -> String {
     let a = client.attach(id, AttachMode::Observe, false).unwrap();
     String::from_utf8_lossy(&decode_bytes(&a.info.snapshot).unwrap()).into_owned()
 }
 
-fn wait_for_screen(client: &Client, id: &str, needle: &str) -> String {
+pub(crate) fn wait_for_screen(client: &Client, id: &str, needle: &str) -> String {
     let deadline = Instant::now() + WAIT;
     loop {
         let s = screen(client, id);
@@ -107,14 +121,18 @@ fn report_agent(client: &Client, id: &str, seq: u64, status: AgentStatus) -> Val
 }
 
 /// One connection of the fake host.
-struct Peer {
-    conn: Conn,
+pub(crate) struct Peer {
+    pub(crate) conn: Conn,
     lines: BufReader<Conn>,
 }
 
 impl Peer {
-    fn accept(listener: &Listener, seq: u64, endpoint: &Path) -> Peer {
-        let conn = listener.accept().unwrap();
+    pub(crate) fn accept(listener: &Listener, seq: u64, endpoint: &Path) -> Peer {
+        Peer::greet(listener.accept().unwrap(), seq, endpoint)
+    }
+
+    /// Says `hello` on an accepted connection.
+    pub(crate) fn greet(conn: Conn, seq: u64, endpoint: &Path) -> Peer {
         let mut peer = Peer {
             lines: BufReader::new(conn.clone()),
             conn,
@@ -131,18 +149,18 @@ impl Peer {
         peer
     }
 
-    fn send(&mut self, message: &HostMessage) {
+    pub(crate) fn send(&mut self, message: &HostMessage) {
         let _ = (&self.conn).write_all(&to_line(message));
     }
 
-    fn output(&mut self, seq: u64, text: &str) {
+    pub(crate) fn output(&mut self, seq: u64, text: &str) {
         self.send(&HostMessage::Output {
             seq,
             bytes: encode_bytes(text.as_bytes()),
         });
     }
 
-    fn read(&mut self) -> Option<ClientMessage> {
+    pub(crate) fn read(&mut self) -> Option<ClientMessage> {
         let mut line = String::new();
         match self.lines.read_line(&mut line) {
             Ok(0) | Err(_) => None,
@@ -153,7 +171,7 @@ impl Peer {
 
 /// A fake host per terminal: binds the endpoint like the real one and runs `script` with the
 /// listener and the start line; what the script reports goes to the receiver.
-fn fake(
+pub(crate) fn fake(
     script: impl Fn(Listener, HostStart, Sender<String>) + Send + Sync + 'static,
 ) -> (PtyHost, Receiver<String>) {
     let (tx, rx) = mpsc::channel();
@@ -173,7 +191,7 @@ fn fake(
 }
 
 /// A host the second server must not start: adopted terminals already have theirs.
-fn no_new_host() -> PtyHost {
+pub(crate) fn no_new_host() -> PtyHost {
     PtyHost::launch(|_: &HostStart| Err("no host is started on adoption".into()))
 }
 
@@ -681,7 +699,6 @@ fn host_gone_after_a_shutdown(name: &str) -> (Env, String, PathBuf) {
         peer.output(1, "early ");
         peer.output(2, "middle\r\n");
         while peer.read().is_some() {}
-        // The listener goes with the script: nobody answers at the endpoint any more.
     });
     let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
@@ -696,8 +713,7 @@ fn host_gone_after_a_shutdown(name: &str) -> (Env, String, PathBuf) {
     wait_for_screen(&a, &id, "middle");
     a.shutdown_keeping_terminals().unwrap();
     a_down.recv_timeout(WAIT).unwrap();
-    let endpoint = env.state()["terminals"][0]["endpoint"].clone();
-    let _ = std::fs::remove_file(endpoint.as_str().unwrap());
+    forget_hosts(&env.state_file());
     let log = env.state_file().with_file_name("history").join(&id);
     (env, id, log)
 }

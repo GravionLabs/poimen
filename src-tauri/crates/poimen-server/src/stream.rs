@@ -438,6 +438,22 @@ impl TermStream {
         self.broadcast(&mut st, &line);
     }
 
+    /// Empties the screen and scrollback, also of the attached clients. Unlike output it gives no
+    /// signal and is not logged, so it may be called with the server's `inner` lock held.
+    pub fn clear(&self) {
+        const CLEAR: &[u8] = b"\x1bc\x1b[3J";
+        let mut st = self.lock();
+        st.emulator.feed(CLEAR);
+        st.emulator.take_signals();
+        st.seq += 1;
+        let line = line_of(&Event::TerminalOutput {
+            terminal_id: self.terminal_id.clone(),
+            seq: st.seq,
+            data: encode_bytes(CLEAR),
+        });
+        self.broadcast(&mut st, &line);
+    }
+
     /// The process ended: tell the clients and end their streams.
     pub fn exited(&self, exit_code: Option<u32>) {
         let mut st = self.lock();
@@ -475,8 +491,11 @@ impl TermStream {
     /// without a record, as if the server went away, so its client attaches to the next server.
     pub fn release(&self) {
         let mut st = self.lock();
-        // A checkpoint of the grid, so the next server rebuilds without a replay (#1194).
-        self.checkpoint_locked(&mut st);
+        // A checkpoint of the grid, so the next server rebuilds without a replay (#1194). Not of
+        // a grid that never got anything (a late host without a usable log): the log stays.
+        if st.seq > 0 || st.host_seq > 0 {
+            self.checkpoint_locked(&mut st);
+        }
         if let Some(history) = self.history() {
             history.flush();
         }

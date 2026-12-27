@@ -123,7 +123,7 @@ impl Shared {
         entry.osc = None;
         entry.sync_hook_agent();
         entry.host = Some(spawned);
-        entry.ended_endpoint = None;
+        entry.hostless = None;
         let hibernated = entry.info.hibernated.clone();
         self.log(
             "server",

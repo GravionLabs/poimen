@@ -2,23 +2,29 @@
 
 use super::*;
 
+pub(crate) mod late;
 pub(crate) mod rebuild;
+
+use late::{AdoptTimes, Hostless};
 
 /// Adopts the hosts of the terminal list a previous server wrote (ADR 0009, "Server update"):
 /// connects to every one at once, then rebuilds each grid from its ring and restores name, size,
 /// agent status and tokens. A terminal keeps its id, so tabs and splits still point to it. A host
-/// that does not answer (or a terminal whose space is gone) is dropped with a line on stderr.
+/// whose `hello` is only late is listed as running and tried again ([`late`]). A host that is gone
+/// (or a terminal whose space is gone) is dropped with a line on stderr.
 pub(super) fn adopt_terminals(
     shared: &Arc<Shared>,
     inner: &mut Inner,
     stored: Vec<store::StoredTerminal>,
+    times: AdoptTimes,
 ) {
+    let started = Instant::now();
     let reached: Vec<_> = thread::scope(|scope| {
         let pending: Vec<_> = stored
             .into_iter()
             .map(|t| {
                 let (endpoint, seq) = (t.endpoint.clone(), t.seq);
-                let reach = scope.spawn(move || host::reach(&endpoint, seq, host::ADOPT_TIMEOUT));
+                let reach = scope.spawn(move || host::reach(&endpoint, seq, times.hello));
                 (t, reach)
             })
             .collect();
@@ -27,22 +33,14 @@ pub(super) fn adopt_terminals(
             .map(|(t, reach)| {
                 let reached = reach
                     .join()
-                    .unwrap_or_else(|_| Err("the connect failed".into()));
+                    .unwrap_or_else(|_| Err(std::io::Error::other("the connect failed")));
                 (t, reached)
             })
             .collect()
     });
     for (t, reached) in reached {
         let dropped = |why: &str| {
-            shared.log(
-                "server",
-                &format!(
-                    "dropping terminal {} ({}): {why}; host log kept in {}",
-                    t.id,
-                    t.endpoint.display(),
-                    log::host_path(&t.endpoint).display()
-                ),
-            );
+            log_dropped(shared, &t, why);
         };
         if inner.terminals.iter().any(|e| e.info.id == t.id) {
             dropped("listed twice");
@@ -50,6 +48,10 @@ pub(super) fn adopt_terminals(
         }
         let reached = match reached {
             Ok(reached) => reached,
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+                late::retry(shared, inner, t, times, started);
+                continue;
+            }
             Err(e) => {
                 // Nothing to type into, also not once it is started again from its history.
                 held::discard(t.held.as_ref());
@@ -97,6 +99,18 @@ pub(super) fn adopt_terminals(
     crate::scripts::restored(shared, inner);
     shared.restore_sandboxes(inner);
     shared.restore_access(inner);
+}
+
+fn log_dropped(shared: &Shared, t: &store::StoredTerminal, why: &str) {
+    shared.log(
+        "server",
+        &format!(
+            "dropping terminal {} ({}): {why}; host log kept in {}",
+            t.id,
+            t.endpoint.display(),
+            log::host_path(&t.endpoint).display()
+        ),
+    );
 }
 
 /// The entry of a terminal whose host is gone but whose history log holds something (#1195):
@@ -160,7 +174,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
             from_history: true,
         },
         host: None,
-        ended_endpoint: Some(t.endpoint.clone()),
+        hostless: Some(Hostless::ended(t.endpoint.clone())),
         stream,
         agent_seq: t.agent_seq,
         agent_persisted: None,
@@ -222,14 +236,31 @@ fn adopted(
             0
         }
     };
+    let mut entry = running(t, stream);
+    (entry.info.cols, entry.info.rows) = (cols, rows);
+    follow(shared, &mut entry, reached, read_from);
+    entry
+}
+
+/// Reads the reached host of `entry` into its stream, from the record after `read_from`.
+fn follow(shared: &Arc<Shared>, entry: &mut TerminalEntry, reached: host::Reached, read_from: u64) {
     let handle = host::adopt(
         reached,
         &log::path(&shared.state_file),
         read_from,
-        output_to(&stream),
-        exit_to(shared, &t.id),
+        output_to(&entry.stream),
+        exit_to(shared, &entry.info.id),
     );
-    stream.set_writer(handle.writer());
+    entry.stream.set_writer(handle.writer());
+    entry.info.host_version = Some(handle.version().to_string());
+    entry.info.host_bundled_version = Some(host::bundled_version());
+    entry.host = Some(handle);
+    entry.hostless = None;
+}
+
+/// The entry of a stored terminal that runs, without its host yet ([`follow`]).
+fn running(t: store::StoredTerminal, stream: Arc<TermStream>) -> TerminalEntry {
+    let (cols, rows) = (t.cols.max(1), t.rows.max(1));
     let (now, now_ms) = (Instant::now(), now_millis());
     let records = records::Records::from(t.records.clone());
     let view = records.view(t.agent.as_ref());
@@ -265,8 +296,8 @@ fn adopted(
             agent: t.agent.clone(),
             tokens: visible,
             survives_restart: true,
-            host_version: Some(handle.version().to_string()),
-            host_bundled_version: Some(host::bundled_version()),
+            host_version: None,
+            host_bundled_version: None,
             records: view,
             hibernated: t.hibernated,
             started_by: t.started_by,
@@ -293,8 +324,8 @@ fn adopted(
             status_history: Vec::new(),
             from_history: false,
         },
-        host: Some(handle),
-        ended_endpoint: None,
+        host: None,
+        hostless: None,
         stream,
         agent_seq: t.agent_seq,
         agent_persisted: None,

@@ -25,6 +25,10 @@ pub(super) fn running_host<'a>(
     entry: &'a mut TerminalEntry,
     id: &str,
 ) -> Result<&'a mut host::Handle, (ErrorCode, String)> {
+    if entry.is_late() {
+        let why = format!("terminal {id}: its host has not answered yet");
+        return Err((ErrorCode::Internal, why));
+    }
     let from_history = entry.info.from_history;
     entry.host.as_mut().ok_or_else(|| {
         let why = if from_history {
