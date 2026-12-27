@@ -114,6 +114,14 @@ within the hour and "Re-run failed jobs" can follow at once. `scripts/workflow-t
 job) fails on a job without one. The stable release (a push to `main`) has its own concurrency group, and the dispatches
 of a branch share another: a dispatch never cancels a pending stable release. A run in progress is never canceled.
 
+## A push without a change
+
+A push to `main` whose tree equals the tree of the highest stable tag releases nothing, as when an empty release pull
+request is merged (`release/next` holds nothing that `main` lacks). The workflow `Release` runs the checks and ends
+green: no version or changelog commit, no tag, no GitHub release, no installers and no push to `release/next`. The
+summary of the run says that there was nothing to release. `scripts/release-needed.mjs` decides this; when it cannot
+read a tag or a tree, the run fails. rc and beta runs are not affected.
+
 ## A tag without a published release
 
 A stable run can leave its tag behind with no published release: the run timed out or failed before the draft was
@@ -122,6 +130,9 @@ attached, or the draft was deleted. Then:
 1. If the run is still there, use "Re-run failed jobs" on it; the tag and the draft are reused.
 2. If no release can be finished, do not dispatch on `main` (refused). Record the version as skipped: one line in its
    section of `CHANGELOG.md` and one line in the list below. The tag stays, and its changes ship in the next version.
+
+Merging an empty release pull request does not repair such a tag: it releases nothing when `main` still has the tree of
+the tag.
 
 Versions recorded as skipped:
 

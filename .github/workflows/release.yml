@@ -5,6 +5,8 @@
 #   and commits it to main ([skip ci]), tags v<version> and creates the GitHub Release as a draft. Then the installers
 #   (Linux x64, macOS arm64, Windows x64) are built from the tag and attached to the draft, the `publish` job makes it
 #   public, and only then are the delivered issues and shipped milestones closed. The macOS app is signed and notarized when the Apple secrets exist (#45, docs/releasing.md) and the Windows installer is not signed; the `checksums` job attaches SHA256SUMS and attests them (#522).
+#   A push whose tree equals the tree of the latest stable tag releases nothing (scripts/release-needed.mjs): the
+#   release job ends without a version, and every job that builds or carries something is skipped.
 #
 # workflow_dispatch: the channel comes from the branch (determine-version of GravionLabs/ci, input `channel: auto`).
 #   A version that is not above the latest stable tag is refused (scripts/release-check-version.mjs).
@@ -86,7 +88,16 @@ jobs:
           fetch-depth: 0 # required by GitVersion
           token: ${{ steps.app-token.outputs.token }} # pushes the version commit past the main ruleset
 
+      # An empty release pull request changes no file: without this every push to main releases a new patch version.
+      # The pushed commit is compared, not main, which may have moved.
+      - name: Check for changes to release
+        id: check
+        env:
+          SHA: ${{ github.sha }}
+        run: node scripts/release-needed.mjs "$SHA"
+
       - name: Determine version
+        if: ${{ steps.check.outputs.changed == 'true' }}
         id: version
         uses: GravionLabs/ci/versioning/determine-version@v1
         with:
@@ -95,6 +106,7 @@ jobs:
       # The status bar shows the Tauri app version (tauri.conf.json), so the released version is written into the
       # manifests and committed to main before gh-release adds the changelog commit and tags that HEAD.
       - name: Set version in manifests
+        if: ${{ steps.check.outputs.changed == 'true' }}
         env:
           VERSION: ${{ steps.version.outputs.semver }}
         run: |
@@ -120,6 +132,7 @@ jobs:
       # close-delivered then closes the issues and milestones.
       # A token of its own: one is valid for an hour, and gh-release may wait out a rate limit.
       - name: Create CI app token for the release
+        if: ${{ steps.check.outputs.changed == 'true' }}
         id: release-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
@@ -132,6 +145,7 @@ jobs:
           permission-pull-requests: read
 
       - name: Create GitHub Release
+        if: ${{ steps.check.outputs.changed == 'true' }}
         uses: GravionLabs/ci/versioning/gh-release@v1
         with:
           version: ${{ steps.version.outputs.semver }}
@@ -145,6 +159,7 @@ jobs:
 
       # The installers are uploaded to this release (tauri-action releaseId).
       - name: Find the release id
+        if: ${{ steps.check.outputs.changed == 'true' }}
         id: release-id
         env:
           GH_TOKEN: ${{ github.token }}
@@ -167,6 +182,7 @@ jobs:
     name: Carry the version to release/next
     timeout-minutes: 10
     needs: release
+    if: ${{ needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
     environment: ci-app
     permissions:
@@ -264,8 +280,8 @@ jobs:
     name: Installers ${{ matrix.target }}
     timeout-minutes: 60 # the longest good run is 24 minutes
     needs: [test, release, prerelease]
-    # release runs on the push, prerelease on a dispatch; the one that runs must have succeeded.
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    # release runs on the push, prerelease on a dispatch; the one that runs must have succeeded and set a version.
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
@@ -419,7 +435,7 @@ jobs:
     name: Server ${{ matrix.target }}
     timeout-minutes: 20 # the longest good run is 7 minutes
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write # upload the assets to the release
@@ -501,7 +517,7 @@ jobs:
     name: Server aarch64-apple-darwin
     timeout-minutes: 20
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: macos-latest
     environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
@@ -595,7 +611,7 @@ jobs:
     name: CLI ${{ matrix.target }}
     timeout-minutes: 20 # the longest good run is 6 minutes
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write # upload the assets to the release
@@ -685,7 +701,7 @@ jobs:
     name: srt (${{ matrix.platforms }})
     timeout-minutes: 15 # the longest good run is 2 minutes; the macOS notarization waits on Apple
     needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
     environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
     permissions:
