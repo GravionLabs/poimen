@@ -28,5 +28,5 @@ Read before you touch the Flow tab of the bottom panel or a Flow editor tab, its
 - Do not set the distances closer than the package's: the way points of its lines count on them.
 - `hx-flow` makes every node a focusable button; `flow-node-role.ts` takes that from the nodes that open nothing.
 - The global `@foblex/flow` theme is not part of the build (`flow-theme.spec.ts`): its selectors beat some of the package's.
-  `flow-view.css` still overrides or adds these: the text size of the app; the package's toolbar, hidden for the one of the view; the pointer cursor, only on a node that opens something; a closed terminal, faded; the box, nodes and view of the minimap, which the package does not style.
+  `flow-view.css` still overrides or adds these: the text size of the app; the package's toolbar, hidden for the one of the view; the pointer cursor, only on a node that opens something; the color of the kind word, the tone mixed to 55% with the text color and the plain text color for a neutral kind, because the plain tone misses AA as small text on some color schemes (`flow-theme.spec.ts`); a closed terminal, faded; the box, nodes and view of the minimap, which the package does not style.
   The rules are flat on purpose: Angular does not scope CSS nested under `::ng-deep`, and the rules then do nothing.
