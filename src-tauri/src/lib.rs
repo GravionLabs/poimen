@@ -299,6 +299,7 @@ pub fn run() {
                     });
                 });
             }
+            schedules::remote::start_retries(&handle);
             std::thread::spawn(move || {
                 backend.watch(&|event| {
                     schedules::remote::on_local_event(&handle, event);
