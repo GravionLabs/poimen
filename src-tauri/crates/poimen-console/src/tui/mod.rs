@@ -14,8 +14,8 @@
 //! stopped.
 //!
 //! The command palette (prefix, then `:`) lists what prefix keys do not cover: new, rename and
-//! close of spaces and terminals, the entries of the project file and starting a task from an
-//! issue; `palette` is its state and drawing, `actions` what it does against the server, the
+//! close of spaces and terminals, the entries of the project file (not on the server of a
+//! machine) and starting a task from an issue; `palette` is its state and drawing, `actions` what it does against the server, the
 //! disk and `gh`. A project file that is not trusted yet is asked about in the palette (hash and
 //! commands) and the request is sent again with the answer.
 //!
@@ -35,6 +35,7 @@ mod events;
 pub mod fuzzy;
 pub mod grid;
 pub mod input;
+mod options;
 pub mod palette;
 mod palette_input;
 pub mod recent;
@@ -45,11 +46,11 @@ pub mod sidebar;
 pub mod tree;
 pub mod view;
 
+pub use options::{Options, Outcome};
 use palette_input::started;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -64,7 +65,6 @@ use poimen_core::project::Entry as ProjectEntry;
 use poimen_core::trust::Decision;
 use ratatui::Terminal;
 use ratatui::backend::Backend;
-use ratatui::buffer::Buffer;
 
 use crate::session::Error;
 use attention::{Attention, Change, Entry, Kind, Log, epoch_ms};
@@ -78,28 +78,6 @@ use tree::Dir;
 
 /// How often the stop flag is looked at while nothing happens.
 const TICK: Duration = Duration::from_millis(100);
-
-pub struct Options {
-    pub config: Config,
-    /// The home directory, shown as `~` in paths.
-    pub home: Option<String>,
-    /// The terminal the TUI itself runs in (`POIMEN_TERMINAL_ID`): never attached to.
-    pub own_terminal: Option<String>,
-    /// Receives a copy of every drawn frame (tests read the screen through it).
-    pub mirror: Option<Arc<Mutex<Buffer>>>,
-    /// Where the task picker reads issues from; `None`: `gh` (cached under the home directory).
-    pub issues: Option<actions::IssueSource>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// The detach key; every terminal keeps running.
-    Detached,
-    /// `stop` was set (a signal).
-    Interrupted,
-    /// The event connection to the server ended.
-    ServerGone(String),
-}
 
 enum Msg {
     Input(InputEvent),
@@ -161,6 +139,8 @@ pub struct App {
     pub palette: Palette,
     pub home: Option<String>,
     pub own_terminal: Option<String>,
+    /// [`Options::machine`].
+    machine: bool,
     pub model: Model,
     repo_cache: sidebar::RepoCache,
     pub rows: Vec<Row>,
@@ -195,6 +175,7 @@ impl App {
             config: opts.config.clone(),
             home: opts.home.clone(),
             own_terminal: opts.own_terminal.clone(),
+            machine: opts.machine,
             model: Model::default(),
             repo_cache: sidebar::RepoCache::default(),
             rows: Vec::new(),

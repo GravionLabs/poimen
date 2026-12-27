@@ -319,6 +319,7 @@ fn tui(target: &Target) -> ExitCode {
         config: tui::config::load(home.as_deref()),
         home: home.map(|h| h.display().to_string()),
         own_terminal: target.own_terminal(),
+        machine: matches!(target, Target::Machine(_)),
         mirror: None,
         issues: None,
     };
