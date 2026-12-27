@@ -14,8 +14,8 @@
 //! stopped.
 //!
 //! The command palette (prefix, then `:`) lists what prefix keys do not cover: new, rename and
-//! close of spaces and terminals, the entries of the project file (not on the server of a
-//! machine) and starting a task from an issue; `palette` is its state and drawing, `actions` what it does against the server, the
+//! close of spaces and terminals, and (not on the server of a machine) the entries of the project
+//! file and starting a task from an issue; `palette` is its state and drawing, `actions` what it does against the server, the
 //! disk and `gh`. A project file that is not trusted yet is asked about in the palette (hash and
 //! commands) and the request is sent again with the answer.
 //!

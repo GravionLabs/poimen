@@ -14,14 +14,15 @@ use poimen_core::github::OpenIssue;
 use poimen_core::project::{Entries, Entry, Target};
 use poimen_core::worktree::Issue;
 
-use super::fuzzy::fuzzy_match;
 use super::recent::Used;
 
 mod dirs;
+mod rank;
 mod view;
 
 use dirs::common_prefix;
 pub use dirs::{complete_dirs, expand_home, space_name_of};
+pub use rank::{filter, rank};
 pub use view::{Lines, draw};
 
 /// What an entry of the list does.
@@ -67,6 +68,8 @@ pub struct Context {
     pub space: bool,
     /// A terminal is focused.
     pub terminal: bool,
+    /// The server is that of a machine: a task start would act on this disk, so none is offered.
+    pub machine: bool,
     /// The names in the project file of the focused space's repository.
     pub project: Entries,
 }
@@ -88,7 +91,9 @@ pub fn items(ctx: &Context) -> Vec<Item> {
         out.push(item("Terminal: Close", Action::CloseTerminal));
     }
     if ctx.space {
-        out.push(item("Task: Start from issue", Action::StartTask));
+        if !ctx.machine {
+            out.push(item("Task: Start from issue", Action::StartTask));
+        }
         for c in &ctx.project.commands {
             let target = match c.target {
                 Target::Agent => " (agent)",
@@ -109,42 +114,6 @@ pub fn items(ctx: &Context) -> Vec<Item> {
         }
     }
     out
-}
-
-/// The entries that match `query`, best first, as indices of `items` with the matched characters
-/// of their labels. `recent` (keys, last used first) breaks ties of the score, so it orders the
-/// whole list without a query; the order of `items` breaks the rest.
-pub fn rank(items: &[Item], query: &str, recent: &[String]) -> Vec<(usize, Vec<usize>)> {
-    let mut found: Vec<(f64, usize, usize, Vec<usize>)> = items
-        .iter()
-        .enumerate()
-        .filter_map(|(i, item)| {
-            let m = fuzzy_match(query, &item.label)?;
-            let key = item.action.key();
-            let age = recent.iter().position(|k| *k == key).unwrap_or(usize::MAX);
-            Some((m.score, age, i, m.positions))
-        })
-        .collect();
-    found.sort_by(|a, b| {
-        b.0.total_cmp(&a.0)
-            .then_with(|| (a.1, a.2).cmp(&(b.1, b.2)))
-    });
-    found.into_iter().map(|(_, _, i, p)| (i, p)).collect()
-}
-
-/// The issue search: indices of `labels` that match `query`: every whitespace-separated word of the query is a
-/// case-insensitive substring of the label. An empty query matches everything. Order is kept.
-pub fn filter(labels: &[String], query: &str) -> Vec<usize> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    labels
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| {
-            let l = l.to_lowercase();
-            words.iter().all(|w| l.contains(w))
-        })
-        .map(|(i, _)| i)
-        .collect()
 }
 
 /// What the user answered to the trust question.
@@ -684,6 +653,7 @@ mod tests {
         Context {
             space: true,
             terminal: true,
+            machine: false,
             project: Entries {
                 commands: vec![
                     CommandInfo {
@@ -769,6 +739,7 @@ mod tests {
         Context {
             space: true,
             terminal: false,
+            machine: false,
             project: Entries {
                 commands: names
                     .iter()

@@ -65,7 +65,7 @@ Prefix `:` opens a list of the actions that have no key of their own. Type to fi
 | `Space: Rename`, `Space: Close` | Rename or close the focused space (closing asks first). |
 | `Tab: New` | A new tab in the focused space. |
 | `Terminal: Rename`, `Terminal: Close` | Rename or close the focused terminal (closing asks first). |
-| `Task: Start from issue` | Reads the open issues of the space's GitHub repository through `gh`, lets you filter and pick one and, when there are several, a task mode. Then it creates the task worktree and a space on it that runs the mode's command, like the [task picker](/guide/github) of the app. |
+| `Task: Start from issue` | Reads the open issues of the space's GitHub repository through `gh`, lets you filter and pick one and, when there are several, a task mode. Then it creates the task worktree and a space on it that runs the mode's command, like the [task picker](/guide/github) of the app. Local server only, not with `--machine`. |
 | `Project: <name>` | Runs a command of the space's [project file](/guide/spaces) (`(agent)` marks an agent command). Local server only, not with `--machine`. |
 | `Preset: <name>` | Opens a preset of the project file in new tabs, as in the app: one tab for `panes[]`, one per entry (nested ones included) for `tabs[]`. Local server only, not with `--machine`. |
 

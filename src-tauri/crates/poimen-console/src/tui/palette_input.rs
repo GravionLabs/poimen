@@ -18,6 +18,7 @@ pub(super) fn open(app: &mut App) {
     let ctx = palette::Context {
         space: space.is_some(),
         terminal: app.selected.is_some(),
+        machine: app.machine,
         // The directory of a space of a machine is not on this disk: a file found at the same
         // path here would type its commands into a terminal there.
         project: space

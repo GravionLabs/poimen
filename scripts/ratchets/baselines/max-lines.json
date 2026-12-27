@@ -1,7 +1,7 @@
 {
   "src-tauri/crates/poimen-client/src/lib.rs": 1195,
   "src-tauri/crates/poimen-console/src/tui/mod.rs": 1157,
-  "src-tauri/crates/poimen-console/src/tui/palette.rs": 1094,
+  "src-tauri/crates/poimen-console/src/tui/palette.rs": 1065,
   "src-tauri/crates/poimen-console/src/tui/sidebar.rs": 884,
   "src-tauri/crates/poimen-console/tests/it/tui.rs": 911,
   "src-tauri/crates/poimen-core/src/github.rs": 1319,
