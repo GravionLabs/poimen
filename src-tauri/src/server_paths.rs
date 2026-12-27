@@ -1,7 +1,7 @@
 //! Where the poimen-server of this build keeps its socket and its log (the Server settings page),
-//! and the message of a server that did not come up (#967): a `server.json` of a newer version
-//! makes the server refuse to start and say so in `server.log`; the app shows that line, else the
-//! path of the log.
+//! and the message of a server that did not come up (#967): a `server.json` of a newer version,
+//! or one it cannot read, makes the server refuse to start and say so in `server.log`; the app
+//! shows that line, else the path of the log.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};

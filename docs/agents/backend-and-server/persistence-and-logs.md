@@ -7,7 +7,8 @@ Read before you touch `server.json`, its backup or the server and host logs.
 - `tab.*` and `space.changed` events are published under the same lock as the terminal change.
 - A save is synced and keeps `server.json.bak`.
   The backup is a hard link (a copy where links fail) and the new file is renamed over `server.json`, so a process that reads `server.json` meanwhile (the schedule tests' runner copies it) never finds it missing; moving it aside first left such a gap.
-  A load falls back to the backup, sets an unreadable file aside, and refuses a newer `version` instead of dropping what it does not know.
+  A load falls back to the backup, sets a damaged file aside, and refuses a newer `version` instead of dropping what it does not know.
+  A read error says nothing about the content (permissions, too many open files, a network home not there yet), so it refuses the start instead of setting a good file aside or starting empty; the backup is read before a damaged file is moved, so a refusal leaves both as they were.
 - An entry that does not parse costs only itself (grants: all of them, since a part could be wider than what was given).
   The file is then copied aside, not moved: a start that fails before its first save would otherwise fall back to the older backup.
   A terminal whose space was dropped keeps a bare space under the same id, because adoption kills the process of a terminal without a space.
