@@ -294,12 +294,10 @@ fn a_terminal_whose_host_is_gone_at_the_restart_drops_its_held_command() {
     assert_eq!(held.env.holds(), Vec::<Value>::new());
     assert!(!marker.exists());
     assert!(!held.env.repo("dev-ran").exists());
-    // Kept as its history at most; a second attach starts no command.
-    for terminal in client.list_terminals(None).unwrap() {
-        if terminal.id == held.root {
-            assert!(terminal.from_history);
-        }
-    }
+    // Kept as its history, which no command is held for.
+    let terminals = client.list_terminals(None).unwrap();
+    let root = terminals.iter().find(|t| t.id == held.root);
+    assert!(root.expect("kept with its history").from_history);
 }
 
 #[test]
