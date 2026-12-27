@@ -21,6 +21,15 @@ pub enum AgentWriteAction {
     CreateSpace,
 }
 
+impl AgentWriteAction {
+    /// Whether a scoped grant can cover the write (ADR 0041): `write_terminal` and
+    /// `create_space` ask per call.
+    #[must_use]
+    pub fn grantable(self) -> bool {
+        !matches!(self, Self::WriteTerminal | Self::CreateSpace)
+    }
+}
+
 /// Params of `agent.confirm` (#615): an agent (the terminal `caller_terminal_id`) wants to write
 /// into `space_id`, which is not its own space. The server asks the connected app and answers
 /// when the user did, or after `wait_ms` (default and cap [`CONFIRM_WAIT_MS`]).

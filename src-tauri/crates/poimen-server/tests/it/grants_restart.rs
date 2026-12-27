@@ -452,6 +452,38 @@ fn a_restored_grant_loses_the_spaces_that_are_gone() {
     assert_eq!(check(&b, &l.lead, &l.api), GrantVerdict::NeedsConfirmation);
 }
 
+/// An earlier version granted `create_space` (#2657): the stored grant comes back with its other
+/// tools, and no check of `create_space` is covered by it.
+#[test]
+fn a_restored_grant_that_lists_create_space_never_covers_it() {
+    let env = Env::new("create-space");
+    let (a, a_down) = start(&env.dir, &env.config(1, fake(true)));
+    let l = lead(&a, &env);
+    let id = grant(&a, &l);
+    stop(&a, &a_down);
+    let mut state = env.state();
+    state["grants"][0]["tools"] = json!(["prompt_agent", "create_space"]);
+    std::fs::write(env.state_file(), state.to_string()).unwrap();
+
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
+    assert_eq!(b.agent_grants().unwrap().grants.len(), 1);
+    assert_eq!(
+        check(&b, &l.lead, &l.work),
+        GrantVerdict::Covered { grant: id.clone() }
+    );
+    let create = AgentGrantCheck {
+        caller_terminal_id: l.lead.clone(),
+        action: AgentWriteAction::CreateSpace,
+        space_id: l.work.clone(),
+        grant: Some(id),
+        worktree: false,
+    };
+    assert_eq!(
+        b.check_agent_grant(&create).unwrap(),
+        GrantVerdict::NeedsConfirmation
+    );
+}
+
 /// A change of a stored grant at a time (ms since the epoch).
 type Edit = fn(&mut Value, u64);
 
