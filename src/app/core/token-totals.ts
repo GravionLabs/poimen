@@ -175,10 +175,7 @@ export class TokenTotalsService {
     }
     // Dropped or replaced while the request ran: the backend watch of the new one wins.
     if (this.followed.get(id) !== entry) return;
-    if (following) {
-      entry.wait = undefined;
-      return;
-    }
+    if (following) return;
     this.set(id, undefined);
     if (failed) {
       // Asked again on the next change of the panes (a machine may be back).

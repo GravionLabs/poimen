@@ -65,6 +65,7 @@ describe("token totals", () => {
       ],
     });
     return {
+      destroy: () => injector.destroy(),
       service: injector.get(TokenTotalsService),
       invoke,
       emit: (r: unknown) => listener?.(r),
@@ -151,6 +152,14 @@ describe("token totals", () => {
       expect(asks(invoke)).toBe(1);
       await service.follow(pane);
       expect(asks(invoke)).toBe(2);
+    });
+
+    it("is not asked again after the service is destroyed", async () => {
+      const { service, invoke, destroy } = setup(() => false);
+      await service.follow(pane);
+      destroy();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(asks(invoke)).toBe(1);
     });
 
     it("schedules nothing for an answer that arrives after the pane left", async () => {
