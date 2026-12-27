@@ -357,19 +357,22 @@ Makes `srt`, the engine of the agent sandbox, available on this machine: it uses
 
 ### Exit codes
 
-`session run`, `open` and [`wait`](#poimen-wait) have codes of their own; those of `wait` are in its section. `—` marks a code a command does not return.
+`session run`, `open` and [`wait`](#poimen-wait) have codes of their own. `—` marks a code a command does not return.
 
-| Code | `session run` | `open` | All other commands |
-| :-- | :-- | :-- | :-- |
-| 0 | The session ended with `done`. | The system took the link. | Done. |
-| 1 | No server, or the `--machine` one does not answer. | — | The request failed: no server, unknown terminal or space, a refused prompt or close, a doctor error; for `attach` and the TUI also a signal or a connection the server ended. |
-| 2 | Usage error. | Usage error or a refused link. | Usage error: unknown command or option, a missing argument, an unknown skill topic. |
-| 3 | The start failed: unknown harness or space, a harness without hooks, the agent did not start or take the prompt. | The system could not open the link. | — |
-| 4 | The session ended with `error` or `gone`. | — | — |
-| 5 | The connection to the server was lost. | — | — |
-| 6 | Permission refused: not in a poimen terminal, or the start was not allowed. | — | — |
-| 130 | SIGINT ended the wait. | — | — |
-| 143 | SIGTERM ended the wait. | — | — |
+| Code | `session run` | `open` | `wait` | All other commands |
+| :-- | :-- | :-- | :-- | :-- |
+| 0 | The session ended with `done`. | The system took the link. | `done` | Done. |
+| 1 | No server, or the `--machine` one does not answer. | — | The server refused the request, or an argument is no terminal id. | The request failed: no server, unknown terminal or space, a refused prompt or close, a doctor error; for `attach` and the TUI also a signal or a connection the server ended. |
+| 2 | Usage error. | Usage error or a refused link. | Usage error. | Usage error: unknown command or option, a missing argument, an unknown skill topic. |
+| 3 | The start failed: unknown harness or space, a harness without hooks, the agent did not start or take the prompt. | The system could not open the link. | — | — |
+| 4 | The session ended with `error` or `gone`. | — | `error` | — |
+| 5 | The connection to the server was lost. | — | The connection to the server was lost, or there is none. | — |
+| 6 | Permission refused: not in a poimen terminal, or the start was not allowed. | — | — | — |
+| 7 | — | — | `blocked` | — |
+| 8 | — | — | `gone` | — |
+| 9 | — | — | Nothing happened within `--timeout`. | — |
+| 130 | SIGINT ended the wait. | — | — | — |
+| 143 | SIGTERM ended the wait. | — | — | — |
 
 The reason of a failure is on stderr; after a command line that cannot be parsed, the usage follows.
 

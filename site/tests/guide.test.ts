@@ -55,7 +55,11 @@ describe("the exit codes of the console page", () => {
     expect(listed(2)).toEqual(named("open"));
   });
 
+  it("lists for `wait` the codes of the help", () => {
+    expect(listed(3)).toEqual(named("wait"));
+  });
+
   it("lists for the other commands done, failed and usage", () => {
-    expect(listed(3)).toEqual([0, 1, 2]);
+    expect(listed(4)).toEqual([0, 1, 2]);
   });
 });
