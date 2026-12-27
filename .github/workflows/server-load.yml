@@ -1,0 +1,47 @@
+name: Server load
+
+# The load measurement of the server with 50 terminals (scripts/server-load.mjs, release build), compared with the
+# limits of scripts/server-load-limits.json (scripts/server-load-check.mjs). Once a week, by hand, and on a push to
+# release/next that changes the measurement, the comparison or the limits. Not a required check.
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [release/next]
+    paths:
+      - .github/workflows/server-load.yml
+      - scripts/server-load.mjs
+      - scripts/server-load-check.mjs
+      - scripts/server-load-limits.json
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    name: load (50 terminals)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      # A scheduled run starts on the default branch and measures release/next.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'release/next' || '' }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # No cargo cache: a weekly run would take room from the caches of the pull requests.
+      - name: Build the server and the host
+        working-directory: src-tauri
+        run: cargo build --release --locked -p poimen-server -p poimen-pty-host
+      - name: Measure
+        run: |
+          node scripts/server-load.mjs --terminals 50 > "$RUNNER_TEMP/server-load.json"
+          cat "$RUNNER_TEMP/server-load.json"
+      - name: Compare with the limits
+        run: node scripts/server-load-check.mjs "$RUNNER_TEMP/server-load.json"
