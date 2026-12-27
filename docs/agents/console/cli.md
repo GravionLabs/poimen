@@ -4,6 +4,9 @@ Read before you touch a CLI command, `poimen attach`, the server start, `integra
 
 - The console holds no protocol code, only `poimen-client` requests.
 - Usage errors exit 2, failures 1.
+  `wait` has a code per outcome and takes those of `session run` where they mean the same.
+- `wait` runs the wait of `wait_agent` once per terminal, not `wait_any`, which caps the timeout and adds the report to its answer.
+- `read --agent` leaves a report unread, unlike `read_agent`: a look from a shell is not the lead reading it.
 - The `poimen integration` logic stays in the `poimen-server` lib instead of moving to `poimen-core`, because the hook mappers share `claude.rs` with the hook runner.
   The installed hooks keep calling `poimen-server hook`, so the console has to find that binary.
   `poimen-server integration` is deprecated, but the app still runs the bundled one.

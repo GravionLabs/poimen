@@ -20,6 +20,7 @@ mod test_env;
 mod attach;
 mod commands;
 mod commands_space_tab;
+mod commands_wait;
 mod devices;
 mod doctor;
 mod machine;

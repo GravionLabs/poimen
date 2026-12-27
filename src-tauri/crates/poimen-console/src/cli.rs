@@ -7,10 +7,12 @@ mod integration;
 mod layout;
 mod open;
 mod skills;
+mod terminal;
 pub use devices::DevicesCommand;
 pub use integration::Integration;
 pub use layout::TrustFlag;
 pub use skills::SkillsCommand;
+pub use terminal::WaitArgs;
 
 /// A raw string: a `\` line continuation would drop the indentation of the next line.
 pub const USAGE: &str = r#"usage: poimen [<command>]
@@ -37,6 +39,15 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
   tab focus <tab> [<terminal>]        focuses a tab (and a terminal in it) for every client
   send <terminal> [--enter] <text..>  types the text as it is (--enter adds Enter)
   prompt <terminal> <text..>          prompts the agent; refused while it is working or blocked
+  wait <terminal>.. [--timeout <s>] [--json]
+                                      waits for the first of the terminals to be done, error,
+                                      blocked or gone and prints which. Exit: 0 done, 1 failure,
+                                      2 usage, 4 error, 5 connection lost, 7 blocked, 8 gone,
+                                      9 timeout
+  read <terminal> [--lines <n>] [--agent] [--json]
+                                      the screen text of the terminal (the last 50 lines, at most
+                                      500), or with --agent the last message of its agent
+  close <terminal> [--yes]            closes one terminal; --yes when an agent runs
   session run --harness <id> --prompt <text> [--model <m>] [--cwd <dir>] [--space <id>]
               [--run <id>] [--task <id>] [--env KEY=VALUE].. [--name <n>]
               [--placement editor|panel] [--close-on-end]
@@ -173,12 +184,25 @@ pub enum Request {
         tab: String,
         terminal: Option<String>,
     },
+    /// `read <terminal> [--lines n] [--agent]`: the screen text, or the agent's last message.
+    Read {
+        terminal: String,
+        lines: Option<usize>,
+        agent: bool,
+        json: bool,
+    },
+    Close {
+        terminal: String,
+        yes: bool,
+    },
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Attach(AttachArgs),
     Request(Request),
+    /// `poimen wait`: its exit code names the outcome.
+    Wait(WaitArgs),
     /// A stdio MCP server (ADR 0012).
     Mcp,
     /// `poimen session run` (#1257, ADR 0016).
@@ -334,6 +358,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             Ok(Command::Request(Request::Status { terminal, json }))
         }
         "new" => parse_new(rest),
+        "wait" => terminal::parse_wait(rest),
+        "read" => terminal::parse_read(rest),
+        "close" => terminal::parse_close(rest),
         "send" => {
             let (opts, tail) = split_dashdash(rest);
             let (enter, mut pos) = switch(opts, "--enter")?;

@@ -398,6 +398,16 @@ enum Fail {
     Pending(confirm_task::Pending),
 }
 
+impl Fail {
+    /// The message of a failed read, for the commands of the CLI.
+    fn into_message(self) -> String {
+        match self {
+            Fail::Tool(message) => message,
+            Fail::Unknown | Fail::Pending(_) => "the request failed".into(),
+        }
+    }
+}
+
 impl<E: std::fmt::Display> From<E> for Fail {
     fn from(e: E) -> Self {
         Fail::Tool(e.to_string())
@@ -619,11 +629,17 @@ fn agent_error(e: AgentError) -> Fail {
 }
 
 /// The agent status a wait ends on: the agent finished a turn, needs the user, failed or ended.
-fn is_final(status: AgentStatus) -> bool {
+pub(crate) fn is_final(status: AgentStatus) -> bool {
     matches!(
         status,
         AgentStatus::Done | AgentStatus::Blocked | AgentStatus::Error | AgentStatus::Gone
     )
+}
+
+/// Whether `id` has the shape of an id the server gives a terminal (`t` and a number).
+pub(crate) fn is_terminal_id(id: &str) -> bool {
+    id.strip_prefix('t')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The status a wait answers with: `running` for a command that reports no agent status.
@@ -652,6 +668,29 @@ fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
     {
         report::mark_read(client, terminal, info.dispatch.as_deref());
     }
+    last_message(client, terminal)
+}
+
+/// The most lines `read_terminal` and `poimen read` give.
+pub(crate) const READ_LINES_MAX: usize = 500;
+
+/// The answer of `read_terminal` for `poimen read`, without its `lines` check of the tool call.
+pub(crate) fn screen_text(
+    client: &Client,
+    terminal: &str,
+    lines: Option<usize>,
+) -> Result<Value, String> {
+    let args = json!({"terminal": terminal, "lines": lines});
+    screen::read_terminal(client, &args).map_err(Fail::into_message)
+}
+
+/// The answer of `read_agent` for `poimen read --agent`. It leaves the terminal's report unread.
+pub(crate) fn agent_text(client: &Client, terminal: &str) -> Result<Value, String> {
+    last_message(client, terminal).map_err(Fail::into_message)
+}
+
+/// The last assistant message of the transcript of the agent in `terminal`.
+fn last_message(client: &Client, terminal: &str) -> Result<Value, Fail> {
     // One reader per terminal and process; `restart` makes every answer start at the beginning.
     let follower = format!("mcp-{}", std::process::id());
     let answer = client

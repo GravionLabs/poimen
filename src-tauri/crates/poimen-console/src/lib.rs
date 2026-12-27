@@ -24,3 +24,4 @@ pub mod space_tab;
 mod test_env;
 pub mod tty;
 pub mod tui;
+pub mod wait;
