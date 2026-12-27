@@ -376,3 +376,20 @@ fn folder_names_are_safe() {
     assert_eq!(folder_name("../.."), "task");
     assert_eq!(folder_name("#12 fix: crash"), "12-fix-crash");
 }
+
+#[cfg(unix)]
+#[test]
+fn the_base_of_a_task_gives_up_on_a_fetch_that_hangs() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    crate::worktree::git(repo, &["init", "-q"]).unwrap();
+    crate::worktree::git(repo, &["remote", "add", "origin", "."]).unwrap();
+    crate::remote_git::tests::hang_origin(repo);
+    let err = crate::remote_git::with_limit(std::time::Duration::from_secs(1), || {
+        resolve_base(repo, None)
+    });
+    assert_eq!(
+        err.unwrap_err(),
+        "git fetch origin did not answer within 1 s"
+    );
+}
