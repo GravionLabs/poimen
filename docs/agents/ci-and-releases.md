@@ -1,7 +1,7 @@
 # CI and releases
 
 The workflows, Renovate, security features, packaged builds, macOS signing and the release flow.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 The contributor rules (branches, merge methods, versioning, what `release.yml` does) are in `CONTRIBUTING.md`, "Releases"; change them there.
 

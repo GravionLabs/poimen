@@ -7,6 +7,7 @@ Read before you touch the release steps, pre-releases, the Homebrew cask, the AU
 1. Release review, then the release PR is opened at once.
 2. Manual test beside it with `pnpm tauri dev` on `release/next` (`docs/manual-acceptance.md`); package items run on the published release.
    No pre-release is built for it (owner decision 2026-12-07).
+   The test is no gate (owner decision 2026-11-07): a gap does not block the release PR, it becomes a bug.
 3. Bugs found while the release PR is open are fixed on `release/next`, otherwise they go to the next milestone.
 4. A human merges the release PR.
 

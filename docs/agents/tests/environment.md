@@ -1,6 +1,6 @@
 # Test directories and processes
 
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 
 ## Test directories
 

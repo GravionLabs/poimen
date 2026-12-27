@@ -1,7 +1,7 @@
 # Settings and schemes
 
 User settings, import and export, color schemes, sounds and accounts.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic; the topic files name the ADRs of their topic.
 
 A release whose `config.json` shape changed adds a full fixture, named by its version, in `src-tauri/tests/fixtures/settings/` (ADR 0039).
