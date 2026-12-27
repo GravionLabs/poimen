@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from "@angular/core";
 import { Bridge, Machine, MachineData } from "../bridge";
+import { AgentDrafts } from "./agent-drafts";
 import { apply, EMPTY, Snapshot } from "./machine-model";
 
 /** What the phone knows of each paired machine, kept live by the core's lists and events. The
@@ -8,6 +9,7 @@ import { apply, EMPTY, Snapshot } from "./machine-model";
 export class Fleet {
   private readonly bridge = inject(Bridge);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly drafts = inject(AgentDrafts);
   private started = false;
 
   private readonly byMachine = signal<ReadonlyMap<string, Snapshot>>(new Map());
@@ -72,5 +74,13 @@ export class Fleet {
       for (const d of data) next.set(d.machineId, apply(next.get(d.machineId) ?? EMPTY, d));
       return next;
     });
+    for (const d of data) {
+      if (d.kind !== "answer" || d.method !== "terminal.list") continue;
+      const terminals = this.byMachine().get(d.machineId)?.terminals ?? [];
+      this.drafts.keep(
+        d.machineId,
+        terminals.map((t) => t.id),
+      );
+    }
   }
 }
