@@ -255,7 +255,7 @@ fn tool_error(message: &str) -> Value {
 }
 
 fn tools() -> Value {
-    let none = json!({"type": "object", "properties": {}});
+    let none = json!({"type": "object", "properties": {}, "additionalProperties": false});
     json!([
         {
             "name": "list_spaces",
@@ -267,7 +267,7 @@ fn tools() -> Value {
             "description": "The poimen terminals: id, space, name, state, agent kind and status, tokens, and `memory_bytes`, `memory_kind` (`pss` or `rss`) and `cpu_percent` (percent of one core) where the server reports them (absent otherwise, never zero). Optionally of one space, then with `totals` of that space. Compact: `get_terminal` has the source of a status, its times and its recent changes.",
             "inputSchema": {"type": "object", "properties": {
                 "space": {"type": "string", "description": "Space id; all spaces when absent."}
-            }},
+            }, "additionalProperties": false},
         },
         {
             "name": "get_terminal",
@@ -328,9 +328,9 @@ fn tools() -> Value {
                         "mode": {"type": "string"},
                         "branch": {"type": "string"},
                         "ref": {"type": "string"}
-                    }},
+                    }, "additionalProperties": false},
                 "new_space": {"type": "boolean", "default": false, "description": "With `worktree`: open the agent in a new space on the worktree instead of in `space`."}
-            }, "required": ["harness"]},
+            }, "required": ["harness"], "additionalProperties": false},
         },
         {
             "name": "start_shell",
@@ -358,8 +358,9 @@ fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id. Give this or `to`."},
                 "to": {"type": "string", "description": "A group in your own space: `@all`, `@idle` or `@<agent kind>`."},
-                "text": {"type": "string", "description": "The prompt."}
-            }, "required": ["text"]},
+                "text": {"type": "string", "description": "The prompt."},
+                "space": {"type": "string", "description": "With `to`: your own space, the only one a group resolves in; ignored with `terminal`."}
+            }, "required": ["text"], "additionalProperties": false},
         },
         {
             "name": "wait_agent",
@@ -367,7 +368,7 @@ fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."},
                 "timeout_s": {"type": "number", "description": "Seconds to wait (default 300, at most 3600). On timeout the current status is returned with timed_out true."}
-            }, "required": ["terminal"]},
+            }, "required": ["terminal"], "additionalProperties": false},
         },
         wait_any::tool(),
         {
@@ -378,14 +379,14 @@ fn tools() -> Value {
                 "outcome": {"type": "string", "enum": ["succeeded", "failed", "cancelled"]},
                 "summary": {"type": "string", "description": "What came out, at most three sentences."},
                 "files": {"type": "array", "items": {"type": "string"}, "description": "The files you changed."}
-            }, "required": ["outcome", "summary"]},
+            }, "required": ["outcome", "summary"], "additionalProperties": false},
         },
         {
             "name": "read_agent",
             "description": "The last assistant message of the agent's transcript in a terminal (Claude Code, Copilot CLI and Codex CLI), with the session id. An error when the terminal has no agent transcript. A read tool: any space, no confirmation.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."}
-            }, "required": ["terminal"]},
+            }, "required": ["terminal"], "additionalProperties": false},
         },
     ])
 }
@@ -413,6 +414,7 @@ fn call(
     let terminal_id = env.terminal_id;
     match name {
         "list_spaces" => {
+            runs::only_keys(args, &[])?;
             let spaces = client.list_spaces().map_err(server_error)?;
             let list: Vec<Value> = spaces
                 .iter()
@@ -426,6 +428,7 @@ fn call(
             Ok(json!({"spaces": list}))
         }
         "list_terminals" => {
+            runs::only_keys(args, &["space"])?;
             let space = args.get("space").and_then(Value::as_str);
             let terminals = client.list_terminals(space).map_err(server_error)?;
             let mut v =
@@ -455,6 +458,7 @@ fn call(
         }
         "read_terminal" => screen::read_terminal(client, args),
         "whoami" => {
+            runs::only_keys(args, &[])?;
             let Some(id) = terminal_id.filter(|i| !i.is_empty()) else {
                 return Ok(json!({"in_poimen": false}));
             };
@@ -488,10 +492,14 @@ fn call(
         "limit_state" => limits::limit_state(client, env, args),
         "stop_terminal" => stop::stop_terminal(client, env, args),
         "write_terminal" => write::write_terminal(client, env, args),
-        "prompt_agent" if args.get("to").is_some_and(|to| !to.is_null()) => {
-            group::prompt_group(client, env, args)
+        "prompt_agent" => {
+            runs::only_keys(args, &["terminal", "to", "text", "space"])?;
+            if args.get("to").is_some_and(|to| !to.is_null()) {
+                group::prompt_group(client, env, args)
+            } else {
+                prompt::prompt_agent(client, env, args)
+            }
         }
-        "prompt_agent" => prompt::prompt_agent(client, env, args),
         "wait_agent" => {
             prompt::wait_agent(client, args, cancel).map(|v| report::with_report(client, v))
         }
@@ -629,6 +637,7 @@ fn status_of(status: AgentStatus, running: bool) -> Value {
 /// `read_agent {terminal}`: the last assistant message of the agent's transcript, read by the
 /// server of the terminal (`agent.transcript`), so it works for a remote machine too.
 fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
+    runs::only_keys(args, &["terminal"])?;
     let terminal = text_arg(args, "terminal")
         .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
     let known = client.list_terminals(None).map_err(server_error)?;

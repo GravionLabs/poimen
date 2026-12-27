@@ -31,6 +31,10 @@ impl WorktreeSpec {
         let obj = value
             .as_object()
             .ok_or_else(|| bad("expected {issue}, {branch} or {ref}"))?;
+        let known = ["issue", "title", "mode", "branch", "ref"];
+        if let Some(k) = obj.keys().find(|k| !known.contains(&k.as_str())) {
+            return Err(Fail::Tool(format!("unknown parameter `worktree.{k}`")));
+        }
         match (obj.get("issue"), obj.get("branch"), obj.get("ref")) {
             (Some(n), None, None) => {
                 let nr = n
