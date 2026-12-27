@@ -36,6 +36,7 @@ mod mcp_grant_worktree;
 mod mcp_lead;
 mod mcp_limit_gate;
 mod mcp_limits;
+mod mcp_params;
 mod mcp_read_terminal;
 mod mcp_report;
 mod mcp_resources;

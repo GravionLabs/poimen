@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from "@angular/core";
 import { Bridge, Machine, MachineData } from "../bridge";
+import { AgentDrafts } from "./agent-drafts";
 import { apply, EMPTY, Snapshot } from "./machine-model";
 
 /** What the phone knows of each paired machine, kept live by the core's lists and events. The
@@ -8,7 +9,12 @@ import { apply, EMPTY, Snapshot } from "./machine-model";
 export class Fleet {
   private readonly bridge = inject(Bridge);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly drafts = inject(AgentDrafts);
   private started = false;
+
+  private readonly failure = signal<string | null>(null);
+  /** Why the last start failed; `null` while one runs or once one worked. */
+  readonly startError = this.failure.asReadonly();
 
   private readonly byMachine = signal<ReadonlyMap<string, Snapshot>>(new Map());
   readonly snapshots = this.byMachine.asReadonly();
@@ -46,22 +52,32 @@ export class Fleet {
   }
 
   /** Listens, then applies what the core sent before, then what arrived meanwhile: a list or a
-   * status event carries the whole state, so one applied twice changes nothing. */
+   * status event carries the whole state, so one applied twice changes nothing. A start that
+   * fails leaves no listener behind and sets `startError`, so that it can be run again. */
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
+    this.failure.set(null);
     let early: MachineData[] | null = [];
-    const stop = await this.bridge.onMachineData((data) => {
-      if (early) early.push(data);
-      else this.receive([data]);
-    });
-    this.destroyRef.onDestroy(stop);
+    let remove: (() => void) | undefined;
     try {
+      const stop = await this.bridge.onMachineData((data) => {
+        if (early) early.push(data);
+        else this.receive([data]);
+      });
+      const forget = this.destroyRef.onDestroy(stop);
+      remove = () => {
+        forget();
+        stop();
+      };
       this.receive(await this.bridge.machineData());
-    } finally {
       const arrived = early;
       early = null;
       this.receive(arrived);
+    } catch (error) {
+      remove?.();
+      this.started = false;
+      this.failure.set(String(error));
     }
   }
 
@@ -72,5 +88,13 @@ export class Fleet {
       for (const d of data) next.set(d.machineId, apply(next.get(d.machineId) ?? EMPTY, d));
       return next;
     });
+    for (const d of data) {
+      if (d.kind !== "answer" || d.method !== "terminal.list") continue;
+      const terminals = this.byMachine().get(d.machineId)?.terminals ?? [];
+      this.drafts.keep(
+        d.machineId,
+        terminals.map((t) => t.id),
+      );
+    }
   }
 }

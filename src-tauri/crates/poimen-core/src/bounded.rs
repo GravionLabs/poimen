@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 /// `None` when it cannot start or does not end in time; it is killed then.
 pub fn output_within(mut cmd: Command, limit: Duration) -> Option<(ExitStatus, Vec<u8>)> {
     cmd.stderr(Stdio::null());
-    let out = run(cmd, limit).ok()?;
+    let out = run(cmd, limit, false).ok()?;
     Some((out.status, out.stdout))
 }
 
@@ -19,7 +19,15 @@ pub fn output_within(mut cmd: Command, limit: Duration) -> Option<(ExitStatus, V
 /// end in time is [`ErrorKind::TimedOut`].
 pub fn full_output_within(mut cmd: Command, limit: Duration) -> io::Result<Output> {
     cmd.stderr(Stdio::piped());
-    run(cmd, limit)
+    run(cmd, limit, false)
+}
+
+/// [`full_output_within`] that also kills what the child started (the transport of a `git fetch`).
+pub(crate) fn tree_output_within(mut cmd: Command, limit: Duration) -> io::Result<Output> {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    cmd.stderr(Stdio::piped());
+    run(cmd, limit, true)
 }
 
 /// Reads `stream` to its end on a thread of its own; no stream is empty output.
@@ -33,7 +41,7 @@ fn read(stream: Option<impl Read + Send + 'static>) -> mpsc::Receiver<io::Result
     rx
 }
 
-fn run(mut cmd: Command, limit: Duration) -> io::Result<Output> {
+fn run(mut cmd: Command, limit: Duration, tree: bool) -> io::Result<Output> {
     let deadline = Instant::now() + limit;
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
     let stdout = read(child.stdout.take());
@@ -56,6 +64,9 @@ fn run(mut cmd: Command, limit: Duration) -> io::Result<Output> {
                 Err(_) => break,
             }
         }
+    }
+    if tree {
+        crate::headless::kill_tree(child.id());
     }
     let _ = child.kill();
     // Reaped aside: a child in an uninterruptible wait ends only when that does.
@@ -102,13 +113,17 @@ mod tests {
     }
 
     #[test]
-    fn a_child_past_the_deadline_is_killed() {
+    fn what_the_child_started_is_killed_with_it() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("pid");
-        let script = format!("echo $$ > '{}'; exec sleep 60", file.display());
-        assert!(output_within(sh(&script), Duration::from_secs(1)).is_none());
-        let pid = std::fs::read_to_string(&file).unwrap();
-        // `kill -0` fails once the child is gone and reaped; 20 s is far below its 60.
+        let script = format!("sleep 60 & echo $! > '{}'; wait", file.display());
+        let out = tree_output_within(sh(&script), Duration::from_secs(1));
+        assert_eq!(out.unwrap_err().kind(), ErrorKind::TimedOut);
+        gone(&std::fs::read_to_string(&file).unwrap());
+    }
+
+    /// Waits until process `pid` is gone; 20 s is far below the 60 it would sleep.
+    fn gone(pid: &str) {
         let end = Instant::now() + Duration::from_secs(20);
         while sh(&format!("kill -0 {} 2>/dev/null", pid.trim()))
             .status()
@@ -118,5 +133,15 @@ mod tests {
             assert!(Instant::now() < end, "the child still runs");
             thread::yield_now();
         }
+    }
+
+    #[test]
+    fn a_child_past_the_deadline_is_killed() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("pid");
+        let script = format!("echo $$ > '{}'; exec sleep 60", file.display());
+        assert!(output_within(sh(&script), Duration::from_secs(1)).is_none());
+        // `kill -0` fails once the child is gone and reaped.
+        gone(&std::fs::read_to_string(&file).unwrap());
     }
 }

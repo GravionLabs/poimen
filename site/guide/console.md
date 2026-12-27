@@ -17,9 +17,15 @@ For agents there is also `poimen mcp`, an MCP server; it has a page of its own: 
 
 ### The server must run
 
-The console talks to a running `poimen-server` and never starts one itself. Next to the app this is automatic: the app starts the server, and it keeps running after you close the app.
+The console talks to a `poimen-server` and, when none runs on your machine, starts one itself: the `poimen-server` next to the `poimen` binary, else the one on your `PATH`. The started server keeps running after the command or the TUI ends; the console waits up to 10 seconds for it to answer. A server that already runs, such as the app's, is used as it is.
 
-On a machine without the app (a server, a VM) install the `poimen-cli` package of the release (`.deb` or `.rpm`, it conflicts with the app package). It holds the console `poimen`, the server `poimen-server` and its PTY host `poimen-pty-host`, all in `/usr/bin`. It starts no server: start one per user yourself.
+The console starts none:
+
+- inside a poimen terminal (`POIMEN_SOCKET` is set), where it uses that terminal's server,
+- on your machine with [`--machine`](#remote-machines-machine-and-poimen-machines): no local server is started, and the machine's own server is started on the machine when none runs there,
+- for `poimen machines`, `open`, `skills`, `doctor`, `integration`, `sandbox setup`, `--help` and `--version`.
+
+On a machine without the app (a server, a VM) install the `poimen-cli` package of the release (`.deb` or `.rpm`, it conflicts with the app package). It holds the console `poimen`, the server `poimen-server` and its PTY host `poimen-pty-host`, all in `/usr/bin`. Installing it starts no server: the console starts one per user with the first command that needs it. You can also start it yourself:
 
 ```sh
 nohup poimen-server >/dev/null 2>&1 &   # one per user; a second start exits
@@ -40,7 +46,7 @@ The app can also install the server on a machine for you over ssh, see [Remote m
 
 ### Which server it talks to
 
-Inside a poimen terminal the console uses the server of that terminal (`POIMEN_SOCKET`). Everywhere else it uses the default socket of your user. A remote machine's server is reached by running `poimen` on that machine (`ssh -t host poimen` for the TUI, `ssh host poimen ls` for a command), not from your laptop.
+Inside a poimen terminal the console uses the server of that terminal (`POIMEN_SOCKET`). Everywhere else it uses the default socket of your user. From your laptop, [`--machine <name>`](#remote-machines-machine-and-poimen-machines) reaches the server of a configured machine over ssh. You can also run `poimen` on that machine (`ssh -t host poimen` for the TUI, `ssh host poimen ls` for a command).
 
 ### Check the setup
 
@@ -48,7 +54,7 @@ Inside a poimen terminal the console uses the server of that terminal (`POIMEN_S
 
 ## The CLI
 
-Each command asks the server and exits; only [`wait`](#poimen-wait) (and `session run`) stay until something happens. Read commands take `--json` for scripts. `poimen --help` prints the overview, `poimen --version` the version.
+Most commands make one request to the server and exit; [`wait`](#poimen-wait), [`session run`](#poimen-session-run) and `attach` stay until something happens or their work ends. Read commands take `--json` for scripts. `poimen --help` prints the overview, `poimen --version` the version.
 
 <Screenshot src="console-cli-dark.png" light="console-cli-light.png" alt="A shell: poimen status t2 shows the api agent blocked with the message Bash: cargo test -p limits, poimen send t2 --enter y answers it, and the next poimen status t2 shows it working" caption="A blocked agent answered from a shell: status, send, status again (demo agents)." />
 
@@ -187,6 +193,62 @@ poimen prompt <terminal> [--] <text..>
 
 Prompts the agent in a terminal. Unlike `send` it checks the agent first and is **refused** (exit 1) while the agent is working or blocked, or when no agent has reported in that terminal. After sending it waits up to 10 seconds for the agent to start and prints `started: agent is working`, or `sent, but the agent did not report any activity yet`. Agents report their status through hooks, see [Agents](/guide/agents).
 
+### `poimen session run`
+
+```sh
+poimen session run --harness <id> --prompt <text> [--model <m>] [--cwd <dir>] [--space <id>]
+                   [--run <id>] [--task <id>] [--env KEY=VALUE].. [--name <n>]
+                   [--placement editor|panel] [--close-on-end]
+```
+
+Runs one agent session in a new terminal and waits for its end, for scripts. Run it inside a poimen terminal: elsewhere, and with `--machine`, it is refused with exit code 6. A start in another space than your own asks you in the app first (see [MCP server](/guide/mcp)).
+
+| Option | Meaning |
+| :-- | :-- |
+| `--harness <id>` | Required. The agent to start, an id of your harnesses that has status hooks: `claude`, `copilot`, `gemini`, `codex` or `opencode`. Install its [hooks](#agent-hooks-from-a-shell) first. |
+| `--prompt <text>` | Required. The prompt of the session. |
+| `--model <m>` | The model to start the agent with. |
+| `--cwd <dir>` | The directory of the terminal; by default the space's. |
+| `--space <id>` | The space id; by default the space of your terminal. |
+| `--run <id>` | The run id of the terminal, also set as `AGENT_EVENTS_RUN`. |
+| `--task <id>` | The task of the run. |
+| `--env KEY=VALUE` | Adds a variable to the terminal's environment; repeat it for more. |
+| `--name <n>` | The tab name; by default the run id (if given) and the first six words of the prompt. |
+| `--placement editor\|panel` | Accepted, without an effect yet. |
+| `--close-on-end` | Closes the terminal when the command ends, see below. |
+
+Stdout holds one JSON object per line and nothing else; messages go to stderr.
+
+| Line | When |
+| :-- | :-- |
+| `{"type":"started","terminal":"t43","space":"s9"}` | The terminal exists and the agent reported its start. |
+| `{"type":"status","status":"working"}` | The status changed: `working`, `blocked`, `done`, `error` or `gone` (`idle` is not printed). |
+| `{"type":"ended","status":"done","terminal":"t43"}` | The last line: `done`, `error` or `gone`. It is missing when the start failed, the connection was lost or a signal ended the wait. |
+
+A `blocked` agent does not end the wait: answer it in its terminal, or with [`poimen send`](#poimen-send).
+
+On Linux and macOS, SIGINT (`Ctrl+C`) and SIGTERM end the wait with exit code 130 or 143 and leave the terminal and its agent running.
+
+`--close-on-end` ends the agent instead: it types the harness's `exitInput` (`/exit` or `/quit`), waits up to 3 seconds for the agent to leave and closes the terminal. It does so after `done`, `error` or `gone`, after a signal and, as far as the server still answers, after a lost connection. The exit code stays the session's. Two cases can leave the terminal open: a signal before the `started` line, and a start that fails after it (the prompt could not be delivered).
+
+This script runs a session, shows its lines and keeps the id of its terminal:
+
+```sh
+poimen session run --harness claude --prompt "Run the tests and fix what fails" > session.jsonl
+code=$?
+cat session.jsonl
+terminal=$(jq -r 'select(.type == "started").terminal' session.jsonl)
+echo "exit $code, terminal $terminal"
+```
+
+```text
+{"type":"started","terminal":"t43","space":"s9"}
+{"type":"status","status":"working"}
+{"type":"status","status":"done"}
+{"type":"ended","status":"done","terminal":"t43"}
+exit 0, terminal t43
+```
+
 ### `poimen wait`
 
 ```sh
@@ -295,19 +357,21 @@ Makes `srt`, the engine of the agent sandbox, available on this machine: it uses
 
 ### Exit codes
 
-| Code | Meaning |
-| :-- | :-- |
-| 0 | Done. |
-| 1 | The request failed: no server, unknown terminal or space, a refused prompt or close, a doctor error. The reason is on stderr, prefixed `poimen:`. |
-| 2 | Usage error: unknown command or option, a missing argument. The usage follows. |
-| 3 | `poimen open`: the system could not open the link. |
-| 4 | `poimen wait`: an agent ended in `error`. |
-| 5 | `poimen wait`: no connection to the server. |
-| 7 | `poimen wait`: an agent is `blocked`. |
-| 8 | `poimen wait`: a terminal is `gone`. |
-| 9 | `poimen wait`: the timeout passed. |
+`session run`, `open` and [`wait`](#poimen-wait) have codes of their own; those of `wait` are in its section. `—` marks a code a command does not return.
 
-`poimen session run` has codes of its own; `poimen --help` lists them.
+| Code | `session run` | `open` | All other commands |
+| :-- | :-- | :-- | :-- |
+| 0 | The session ended with `done`. | The system took the link. | Done. |
+| 1 | No server, or the `--machine` one does not answer. | — | The request failed: no server, unknown terminal or space, a refused prompt or close, a doctor error; for `attach` and the TUI also a signal or a connection the server ended. |
+| 2 | Usage error. | Usage error or a refused link. | Usage error: unknown command or option, a missing argument, an unknown skill topic. |
+| 3 | The start failed: unknown harness or space, a harness without hooks, the agent did not start or take the prompt. | The system could not open the link. | — |
+| 4 | The session ended with `error` or `gone`. | — | — |
+| 5 | The connection to the server was lost. | — | — |
+| 6 | Permission refused: not in a poimen terminal, or the start was not allowed. | — | — |
+| 130 | SIGINT ended the wait. | — | — |
+| 143 | SIGTERM ended the wait. | — | — |
+
+The reason of a failure is on stderr; after a command line that cannot be parsed, the usage follows.
 
 ### Scripting examples
 
@@ -341,6 +405,6 @@ poimen integration uninstall claude
 
 ## What the console does not do (yet)
 
-- The GitHub, Changes, Flow and Runs views exist only in the app. The console starts tasks from issues, but shows no pull requests or diffs.
-- No settings dialog: the TUI reads `config.json` and nothing else, and only at start.
+- The GitHub, Changes, Flow and Runs views exist only in the app. The TUI [starts tasks from issues](/guide/tui#command-palette) and its sidebar can name the pull request of a branch (the `pr` token), but the console has no view of pull requests or diffs.
+- No settings dialog: you set up the TUI in `config.json` and with color schemes in `themes/`, which it [reloads while it runs](/guide/tui#configuration).
 - No machine switching inside the TUI: it talks to one server, the local one or the one of [`--machine`](#remote-machines-machine-and-poimen-machines).

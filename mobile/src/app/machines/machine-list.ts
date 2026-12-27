@@ -1,5 +1,12 @@
-import { ChangeDetectionStrategy, Component, Input, signal } from "@angular/core";
-import { HxTag } from "@gravionlabs/helix-ui";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  signal,
+} from "@angular/core";
+import { HxButton, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { Machine, MachineStatus } from "../bridge";
 import { EMPTY, lastSeenLabel, Snapshot } from "./machine-model";
 import { MachineSpaces } from "./machine-spaces";
@@ -22,9 +29,15 @@ export function statusLabel(status: MachineStatus): string {
  * be reached keeps its place and its last known spaces, marked, with when it was last seen. */
 @Component({
   selector: "app-machine-list",
-  imports: [HxTag, MachineSpaces],
+  imports: [HxButton, HxMessage, HxTag, MachineSpaces],
   templateUrl: "./machine-list.html",
   styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--h-space-2);
+    }
+
     .machines {
       display: flex;
       flex-direction: column;
@@ -76,6 +89,13 @@ export class MachineList {
   @Input() set snapshots(snapshots: ReadonlyMap<string, Snapshot>) {
     this.snapshotsById.set(snapshots);
   }
+
+  /** Why the machines' data cannot be received, shown above the list with a retry. */
+  protected readonly error = signal<string | null>(null);
+  @Input() set startError(error: string | null) {
+    this.error.set(error);
+  }
+  @Output() readonly retryStart = new EventEmitter<void>();
 
   protected readonly label = statusLabel;
 
