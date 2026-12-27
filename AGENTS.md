@@ -69,8 +69,10 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 pnpm ratchets
 ```
 
-The gate of a session is `pnpm check:changed` (`pnpm check:changed [base]` for another base than `origin/release/next`): it runs only what the changed paths need (`scripts/changed-paths.json`, as in CI).
-The full suites run in CI, not in a session.
+A session runs the tests of what it changed, format, lint and type check of the changed files, and `pnpm ratchets`; the gate and the full suites run in CI, not in a session.
+The gate is `pnpm check:changed` (`pnpm check:changed [base]` for another base than `origin/release/next`): it runs only what the changed paths need (`scripts/changed-paths.json`, as in CI).
+Run it here only when the change is about these checks themselves or a person asks for it, once and never two at the same time.
+When a check of the pull request fails, run that test or step here before you push the fix.
 
 `pnpm ratchets` (`scripts/ratchets/`) runs checks with a baseline that may only shrink: files over 800 lines, real-time waits and unnumbered skips in tests, paths named in the notes that do not exist, and the size of this file.
 When one fails, fix the cause (split the file, wait on a condition, correct the path, move text to `docs/agents/`); never add to a baseline by hand.
