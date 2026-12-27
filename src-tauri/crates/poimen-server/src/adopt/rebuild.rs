@@ -3,7 +3,11 @@
 //! before it, and with none the log is replayed from its start. Never fails: a missing or
 //! damaged log gives `None` or what its valid part holds.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::thread;
 
 use crate::emulator::{Colors, Emulator};
 use crate::history::{Checkpoint, Record, read};
@@ -79,6 +83,35 @@ pub(crate) fn rebuild(path: &Path, initial: (u16, u16), scrollback: usize) -> Op
     }
     quiet(&mut emulator);
     Some(Rebuilt { emulator, seq })
+}
+
+/// Runs `work` for every item on at most `workers` threads, which have all ended on return.
+/// The results are in the order of the items; `None` for one whose `work` panicked.
+pub(crate) fn in_parallel<T: Sync, R: Send>(
+    items: &[T],
+    workers: usize,
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<Option<R>> {
+    let next = AtomicUsize::new(0);
+    let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    thread::scope(|scope| {
+        for _ in 0..workers.clamp(1, items.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(at) else {
+                        return;
+                    };
+                    let result = catch_unwind(AssertUnwindSafe(|| work(item))).ok();
+                    *results[at].lock().unwrap_or_else(PoisonError::into_inner) = result;
+                }
+            });
+        }
+    });
+    results
+        .into_iter()
+        .map(|r| r.into_inner().unwrap_or_else(PoisonError::into_inner))
+        .collect()
 }
 
 #[cfg(test)]

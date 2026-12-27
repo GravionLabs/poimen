@@ -8,6 +8,7 @@ mod test_env;
 
 mod adopt;
 mod adopt_late;
+mod adopt_parallel;
 mod agent;
 mod agent_answer;
 mod agent_error_reset;

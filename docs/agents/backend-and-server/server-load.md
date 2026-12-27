@@ -30,3 +30,17 @@ The machine was busy with other work (load average 20 to 50), so the times are u
 | Lost hosts | 0 | 0 |
 
 The server takes about 30 MiB per terminal with a full scrollback of 120 columns.
+
+## Adoption with parallel rebuilds
+
+2026-12-27, Linux container (`rust:1-bookworm`) in the Docker VM of an Apple M2 Pro Mac (12 CPUs, aarch64, 16 GB), release build, one run each, load average in the VM 1.2 to 1.6 before a run and up to 3.6 after it.
+The recorded run above is from another machine: compare only within this table.
+
+| All hosts adopted after a restart (`adoption.seconds`) | 50 terminals | 200 terminals |
+| --- | --- | --- |
+| One rebuild after the other (commit 9a677325) | 1.55 s | 6.2 s |
+| Rebuilds on one thread per CPU | 0.91 s | 4.0 s |
+
+The rebuild from the history log was the cost: of the 6.2 s with 200 terminals, reaching the hosts took 0.1 s and the rebuilds the rest (per terminal 12 ms to read the log and 18 ms in the emulator).
+The rebuilds scale far less than the CPUs: one emulator took about ten times as long while 12 ran at once.
+The reason for that is not profiled, so more workers are no way to a shorter restart.
