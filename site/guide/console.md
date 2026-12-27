@@ -17,9 +17,15 @@ For agents there is also `poimen mcp`, an MCP server; it has a page of its own: 
 
 ### The server must run
 
-The console talks to a running `poimen-server` and never starts one itself. Next to the app this is automatic: the app starts the server, and it keeps running after you close the app.
+The console talks to a `poimen-server` and, when none runs on your machine, starts one itself: the `poimen-server` next to the `poimen` binary, else the one on your `PATH`. The started server keeps running after the command or the TUI ends; the console waits up to 10 seconds for it to answer. A server that already runs, such as the app's, is used as it is.
 
-On a machine without the app (a server, a VM) install the `poimen-cli` package of the release (`.deb` or `.rpm`, it conflicts with the app package). It holds the console `poimen`, the server `poimen-server` and its PTY host `poimen-pty-host`, all in `/usr/bin`. It starts no server: start one per user yourself.
+The console starts none:
+
+- inside a poimen terminal (`POIMEN_SOCKET` is set), where it uses that terminal's server,
+- with [`--machine`](#remote-machines-machine-and-poimen-machines), which leaves your local server alone,
+- for `poimen machines`, `open`, `skills`, `doctor`, `integration`, `sandbox setup`, `--help` and `--version`.
+
+On a machine without the app (a server, a VM) install the `poimen-cli` package of the release (`.deb` or `.rpm`, it conflicts with the app package). It holds the console `poimen`, the server `poimen-server` and its PTY host `poimen-pty-host`, all in `/usr/bin`. Installing it starts no server: the console starts one per user with the first command that needs it. You can also start it yourself:
 
 ```sh
 nohup poimen-server >/dev/null 2>&1 &   # one per user; a second start exits
@@ -40,7 +46,7 @@ The app can also install the server on a machine for you over ssh, see [Remote m
 
 ### Which server it talks to
 
-Inside a poimen terminal the console uses the server of that terminal (`POIMEN_SOCKET`). Everywhere else it uses the default socket of your user. A remote machine's server is reached by running `poimen` on that machine (`ssh -t host poimen` for the TUI, `ssh host poimen ls` for a command), not from your laptop.
+Inside a poimen terminal the console uses the server of that terminal (`POIMEN_SOCKET`). Everywhere else it uses the default socket of your user. From your laptop, [`--machine <name>`](#remote-machines-machine-and-poimen-machines) reaches the server of a configured machine over ssh. You can also run `poimen` on that machine (`ssh -t host poimen` for the TUI, `ssh host poimen ls` for a command).
 
 ### Check the setup
 
@@ -292,6 +298,6 @@ poimen integration uninstall claude
 
 ## What the console does not do (yet)
 
-- The GitHub, Changes, Flow and Runs views exist only in the app. The console starts tasks from issues, but shows no pull requests or diffs.
-- No settings dialog: the TUI reads `config.json` and nothing else, and only at start.
+- The GitHub, Changes, Flow and Runs views exist only in the app. The TUI [starts tasks from issues](/guide/tui#command-palette) and its sidebar can name the pull request of a branch (the `pr` token), but the console has no view of pull requests or diffs.
+- No settings dialog: you set up the TUI in `config.json` and with color schemes in `themes/`, which it [reloads while it runs](/guide/tui#configuration).
 - No machine switching inside the TUI: it talks to one server, the local one or the one of [`--machine`](#remote-machines-machine-and-poimen-machines).

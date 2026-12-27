@@ -11,7 +11,7 @@ poimen
 poimen --machine devbox   # the server of a configured machine
 ```
 
-The TUI needs a running `poimen-server`; next to the app it runs already. [Console: Setup](/guide/console#setup) says where the binary is, how to run a server on a machine without the app and which server the TUI talks to; `poimen doctor` checks it. For one command at a time, such as in a script, use the [CLI](/guide/console#the-cli).
+The TUI talks to a `poimen-server` and [starts one when none runs](/guide/console#the-server-must-run), except inside a poimen terminal and with `--machine`. [Console: Setup](/guide/console#setup) says where the binary is, how to run a server on a machine without the app and which server the TUI talks to; `poimen doctor` checks it. For one command at a time, such as in a script, use the [CLI](/guide/console#the-cli).
 
 
 ## The screen
@@ -79,7 +79,10 @@ Prefix `N` lists what happened while you were elsewhere: agents that are blocked
 
 ## Configuration
 
-The TUI reads the user config `~/.config/poimen/config.json`, the same file as the app ([Settings](/guide/settings)). It reads the file once at start; restart the TUI after a change.
+The TUI reads the user config `~/.config/poimen/config.json`, the same file as the app ([Settings](/guide/settings)). A change to the file or to a color scheme in `~/.config/poimen/themes/` applies while the TUI runs: keys, sidebar and colors. The status line says `config reloaded`; while the file is not valid JSON, the TUI keeps the last valid configuration and says why there. Two changes need a restart:
+
+- the entry in `machines` of the machine a `--machine` TUI talks to,
+- anything in a `~/.config/poimen` directory that did not exist when the TUI started, because it is not watched.
 
 ```json
 {
@@ -102,7 +105,7 @@ The TUI reads the user config `~/.config/poimen/config.json`, the same file as t
 - **`console.prefix`**: the prefix key. Default `C-b`.
 - **`console.keys`**: the keys after the prefix, by the names in the [key table](#keys). Keys you leave out keep their default.
 - **Key syntax**: `C-a` or `ctrl+a` (Ctrl), `M-x` or `alt+x` (Alt), `S-tab` (Shift), a single character (`d`, `%`, `|`), or a name: `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `esc`, `backspace`, `space`. Case matters for characters (`H` is not `h`).
-- **Invalid entries** warn in the status line at start and keep the defaults: an unknown key or action keeps that one default; two actions on one key, or an action on the prefix, keep all default keys.
+- **Invalid entries** warn in the status line, at start and at a reload, and keep the defaults: an unknown key or action keeps that one default; two actions on one key, or an action on the prefix, keep all default keys.
 - **`sidebar.rows`, `sidebar.sort`, `sidebar.groupWorktrees`** work as in the app, also the row tokens `branch`, `dirty`, `sync` and `pr` (`pr` needs `gh`).
 - **`colorSchema`**: a scheme of your own in `~/.config/poimen/themes/` colors the panes. With a bundled scheme (or none) the TUI keeps the colors of the terminal it runs in.
 
@@ -151,4 +154,4 @@ To hear about it without looking, see [Notifications on your phone](/guide/insta
 
 ## What the TUI does not do (yet)
 
-See [What the console does not do](/guide/console#what-the-console-does-not-do-yet): the GitHub, Changes, Flow and Runs views are only in the app, and the TUI reads `config.json` only at start.
+See [What the console does not do](/guide/console#what-the-console-does-not-do-yet): the GitHub, Changes, Flow and Runs views are only in the app, there is no settings dialog, and the TUI cannot switch machines while it runs.
