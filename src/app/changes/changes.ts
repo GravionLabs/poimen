@@ -7,6 +7,7 @@ import { paneDir, type Terminal } from "../core/snapshot";
 import { TauriBridge } from "../core/tauri";
 import { rangeBetween, sectionsOf, type SectionId } from "./change-sections";
 import { ChangesDrafts, emptyDraft } from "./changes-drafts";
+import { baseArgs } from "./pr-base";
 
 /** What is compared: the working tree against the merge base with the base branch, or `HEAD`. */
 export type ChangesScope = "base" | "uncommitted";
@@ -398,7 +399,7 @@ export class Changes {
       const list = await this.bridge.invoke<ChangeList>("changes_list", {
         dir,
         scope: this.scope(),
-        ...this.baseArgs(),
+        ...baseArgs(this.prBase()),
       });
       if (run !== this.listRun) return;
       this.list.set(list);
@@ -444,13 +445,8 @@ export class Changes {
       scope: this.scope(),
       path,
       ...(full ? { force: true } : {}),
-      ...this.baseArgs(),
+      ...baseArgs(this.prBase()),
     });
-  }
-
-  private baseArgs(): { prBase?: string } {
-    const base = this.prBase();
-    return base ? { prBase: base } : {};
   }
 
   private markForced(path: string): void {
@@ -473,7 +469,7 @@ export class Changes {
         scope: this.scope(),
         path,
         ...(full ? { force: true } : {}),
-        ...this.baseArgs(),
+        ...baseArgs(this.prBase()),
       });
       if (run !== this.fileRun) return;
       this.content.set(content);
