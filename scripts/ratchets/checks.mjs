@@ -601,7 +601,8 @@ function runLines(text) {
 export function testsRunBy(text) {
   const found = new Set();
   for (const command of runLines(text).flatMap((line) => line.split(/&&|\|\||[;()]/))) {
-    const m = /^\s*(?:\w+=(?:"[^"]*"|'[^']*'|\S*)\s+)*(?:node|bash|sh)\s+(.*)$/.exec(command);
+    // The alternatives of a value share no first character: overlapping ones backtrack exponentially.
+    const m = /^\s*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)*(?:node|bash|sh)\s+(.*)$/.exec(command);
     if (!m) continue;
     for (const word of m[1].split(/\s+/)) {
       const file = word.replace(/^["']|["']$/g, "").replace(/^\.\//, "");

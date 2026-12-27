@@ -26,6 +26,7 @@ import {
   testCommands,
   vendorDifferences,
   scriptTests,
+  testsRunBy,
 } from "./checks.mjs";
 
 const map = (o) => new Map(Object.entries(o));
@@ -400,6 +401,13 @@ test("a script test that no workflow runs fails, also when a comment names it", 
     "scripts/in-paths.test.mjs is run by no workflow",
     "scripts/echoed.test.sh is run by no workflow",
   ]);
+});
+
+test("variables before a command are skipped, without backtracking on repeated quotes", () => {
+  const set = `      - run: A= B='x y' C=a"b c"d node --test scripts/a.test.mjs`;
+  assert.deepEqual([...testsRunBy(set)], ["scripts/a.test.mjs"]);
+  // Ambiguous value patterns take longer than the test run here.
+  assert.deepEqual([...testsRunBy(`      - run: a=${'""\ta='.repeat(5000)} x`)], []);
 });
 
 test("a script test that the include of vitest matches passes", () => {
