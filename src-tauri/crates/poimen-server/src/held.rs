@@ -1,8 +1,7 @@
 //! The command `setupPolicy: "wait"` holds back (#992), kept with its terminal in `server.json`
 //! so a restarted server waits for the setup again. One thread per hold waits for the marker.
 
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,9 +10,10 @@ use poimen_core::typed_line;
 use serde::{Deserialize, Serialize};
 
 use crate::{Shared, host, lock, now_millis, typing};
+use marker::{SETUP_WAIT, answer};
 
-/// Longest a held command waits for the setup to end, counted from the start of the hold.
-const SETUP_WAIT: Duration = Duration::from_secs(30 * 60);
+mod marker;
+
 const POLL: Duration = Duration::from_millis(200);
 /// How long after a failed save of the removal the next try comes.
 const SAVE_RETRY: Duration = Duration::from_secs(5);
@@ -97,18 +97,6 @@ fn watch(weak: &Weak<Shared>, terminal_id: &str) {
     }
 }
 
-/// What the setup answered: the text of the marker, `timeout` once [`SETUP_WAIT`] passed without
-/// one, `None` while neither.
-fn answer(marker: &Path, waited: Duration) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(marker) {
-        Ok(text) if !text.trim().is_empty() => return Ok(Some(text.trim().to_owned())),
-        Ok(_) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
-    }
-    Ok((waited >= SETUP_WAIT).then(|| "timeout".to_owned()))
-}
-
 /// Ends the hold: saves its removal, then types the command on `ok`, else a notice. A crash in
 /// between loses the command instead of starting two agents. `false`: the removal could not be
 /// saved, the hold stays.
@@ -159,32 +147,4 @@ fn line(command: &str, answer: &str) -> String {
     };
     let notice = format!("poimen: {why}; not started: {command}");
     format!("echo {}", typing::quote(&notice, cfg!(windows)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-
-    #[test]
-    fn a_marker_that_is_not_there_or_empty_waits_until_the_time_passed() {
-        let dir = TestDir::new("held-marker");
-        let marker = dir.join("marker");
-        let timeout = Some("timeout".to_owned());
-        assert_eq!(answer(&marker, Duration::ZERO).unwrap(), None);
-        assert_eq!(answer(&marker, SETUP_WAIT).unwrap(), timeout);
-        std::fs::write(&marker, "").unwrap();
-        assert_eq!(answer(&marker, Duration::ZERO).unwrap(), None);
-        std::fs::write(&marker, "ok\n").unwrap();
-        // The answer of a setup counts also when the time passed meanwhile.
-        assert_eq!(answer(&marker, SETUP_WAIT).unwrap(), Some("ok".to_owned()));
-    }
-
-    #[test]
-    fn a_marker_that_cannot_be_read_is_an_error() {
-        let dir = TestDir::new("held-unreadable");
-        let marker = dir.join("marker");
-        std::fs::create_dir(&marker).unwrap();
-        assert!(answer(&marker, Duration::ZERO).is_err());
-    }
 }
