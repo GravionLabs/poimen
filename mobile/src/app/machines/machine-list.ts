@@ -22,11 +22,14 @@ export function statusLabel(status: MachineStatus): string {
       return "Unreachable";
     case "pairAgain":
       return "Pair again";
+    case "notAccepted":
+      return "This machine no longer accepts this phone";
   }
 }
 
 /** The paired machines with the state of their connection and their spaces. A machine that cannot
- * be reached keeps its place and its last known spaces, marked, with when it was last seen. */
+ * be reached keeps its place and its last known spaces, marked, with when it was last seen. Each
+ * machine offers **Remove**, which the app confirms. */
 @Component({
   selector: "app-machine-list",
   imports: [HxButton, HxMessage, HxTag, MachineSpaces],
@@ -59,6 +62,7 @@ export function statusLabel(status: MachineStatus): string {
 
     .head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--h-space-2);
     }
@@ -96,6 +100,8 @@ export class MachineList {
     this.error.set(error);
   }
   @Output() readonly retryStart = new EventEmitter<void>();
+  /** The user asked to remove a machine; nothing is removed yet. */
+  @Output() readonly remove = new EventEmitter<Machine>();
 
   protected readonly label = statusLabel;
 

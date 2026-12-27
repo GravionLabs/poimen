@@ -38,6 +38,9 @@ pub enum LinkError {
     Refused(String),
     /// The connection ended.
     Closed,
+    /// The machine's stream was closed before its first answer to a new session: it does not
+    /// accept the device's key (the server gives no reason), or cannot take the session.
+    Unanswered,
     /// A step took longer than [`STEP_TIMEOUT`].
     Timeout,
     /// The session or pairing handshake failed, or a message did not decrypt.
@@ -54,6 +57,7 @@ impl fmt::Display for LinkError {
             Self::Connect(e) => write!(f, "could not reach the relay: {e}"),
             Self::Refused(reason) => write!(f, "the relay refused: {reason}"),
             Self::Closed => f.write_str("the connection ended"),
+            Self::Unanswered => f.write_str("the machine closed the session without an answer"),
             Self::Timeout => f.write_str("the connection timed out"),
             Self::Handshake(e) => f.write_str(e),
             Self::Protocol(e) => write!(f, "unexpected answer: {e}"),
@@ -112,6 +116,20 @@ pub async fn next_frame(ws: &mut Ws) -> Option<Option<Bytes>> {
         Ok(Message::Binary(payload)) => Some(Some(payload)),
         Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => Some(None),
         Ok(Message::Text(_) | Message::Close(_)) | Err(_) => None,
+    }
+}
+
+/// The machine's answer to the first message of a session. The relay closes the WebSocket in
+/// order when the machine closed the stream ([`LinkError::Unanswered`]); a connection that broke
+/// is [`LinkError::Closed`].
+pub async fn first_answer(ws: &mut Ws) -> Result<Bytes, LinkError> {
+    loop {
+        match ws.next().await {
+            Some(Ok(Message::Binary(payload))) => return Ok(payload),
+            Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => {}
+            Some(Ok(Message::Close(_))) => return Err(LinkError::Unanswered),
+            Some(Ok(Message::Text(_)) | Err(_)) | None => return Err(LinkError::Closed),
+        }
     }
 }
 

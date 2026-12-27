@@ -29,7 +29,14 @@
   >
     Retry
   </button>
-  } @else if (machines(); as list) { @if (list.length === 0) {
+  } @else if (machines(); as list) { @if (removeError(); as message) {
+  <hx-message severity="error" class="remove-error">{{ message }}</hx-message>
+  } @if (removed(); as name) {
+  <hx-message severity="info" class="removed">
+    Removed {{ name }}. That machine still lists this phone: revoke it there, in Settings &gt;
+    Backend &gt; Phones or with <code>poimen devices revoke</code>.
+  </hx-message>
+  } @if (list.length === 0) {
   <p class="empty">No machine is paired yet. Pair one to see it here.</p>
   } @else { @if (permission() === "prompt") {
   <hx-message severity="info" class="notify-hint">
@@ -51,13 +58,13 @@
     [snapshots]="fleet.snapshots()"
     [startError]="fleet.startError()"
     (retryStart)="fleet.start()"
+    (remove)="remove($event)"
   />
   }
-  <button hx-button type="button" class="pair" (click)="view.set('pairing')">
-    Pair with a machine
-  </button>
+  <button hx-button type="button" class="pair" (click)="pairNew()">Pair with a machine</button>
   } @else {
   <hx-progress-spinner />
   }
 </main>
 } }
+<hx-confirm-dialog />

@@ -99,6 +99,24 @@ impl MachineBook {
         self.save()
     }
 
+    /// Deletes the machine with its public key; whether the book had it. When the book cannot be
+    /// written it keeps the machine.
+    pub fn remove(&mut self, machine_id: &str) -> io::Result<bool> {
+        let Some(at) = self
+            .machines
+            .iter()
+            .position(|m| m.machine_id == machine_id)
+        else {
+            return Ok(false);
+        };
+        let machine = self.machines.remove(at);
+        if let Err(e) = self.save() {
+            self.machines.insert(at, machine);
+            return Err(e);
+        }
+        Ok(true)
+    }
+
     /// Writes the book to a temporary file next to it and renames that over the old one, so a
     /// crash leaves the old or the new book, never half of one.
     fn save(&self) -> io::Result<()> {
@@ -201,6 +219,46 @@ mod tests {
         let path = dir.path().join("machines.json");
         std::fs::write(&path, "{ half").unwrap();
         assert!(MachineBook::load(&path).machines().is_empty());
+    }
+
+    #[test]
+    fn a_removed_machine_and_its_key_are_gone_after_a_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("machines.json");
+        let other = PairedMachine {
+            machine_id: "other".into(),
+            server_key: PublicKey::from_bytes(&[5u8; 32]).unwrap(),
+            ..machine("wss://r")
+        };
+        let mut book = MachineBook::load(&path);
+        book.add(machine("wss://r")).unwrap();
+        book.add(other.clone()).unwrap();
+        let key = serde_json::to_value(machine("wss://r")).unwrap()["serverKey"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        assert!(book.remove(MACHINE).unwrap());
+        assert!(!book.remove(MACHINE).unwrap(), "removed once");
+
+        assert_eq!(MachineBook::load(&path).machines(), [other]);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains(MACHINE) && !text.contains(&key), "{text}");
+    }
+
+    #[test]
+    fn a_remove_that_cannot_be_written_keeps_the_machine() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("machines.json");
+        let mut book = MachineBook::load(&path);
+        book.add(machine("wss://r")).unwrap();
+        // A directory where the partial file goes: the write fails on every platform.
+        std::fs::create_dir(path.with_extension("json.partial")).unwrap();
+
+        assert!(book.remove(MACHINE).is_err());
+
+        assert_eq!(book.machines(), [machine("wss://r")]);
+        assert_eq!(MachineBook::load(&path).machines(), [machine("wss://r")]);
     }
 
     #[test]

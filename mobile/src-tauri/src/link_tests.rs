@@ -25,6 +25,8 @@ fn timing() -> Timing {
 enum Script {
     /// The dial fails.
     Fail,
+    /// The machine closes the session before its first answer.
+    Unanswered,
     /// The connection ends at once.
     EndAtOnce,
     /// The machine never sends anything: a half-open connection.
@@ -68,8 +70,10 @@ impl Dial for FakeDial {
         self.log.lock().unwrap().dials.push(Instant::now());
         let _ = self.dialed.send(());
         let script = self.script.pop_front().unwrap_or(Script::Fail);
-        if let Script::Fail = script {
-            return Err(LinkError::Refused("unknown machine".into()));
+        match script {
+            Script::Fail => return Err(LinkError::Refused("unknown machine".into())),
+            Script::Unanswered => return Err(LinkError::Unanswered),
+            _ => {}
         }
         let conn = FakeConn {
             script,
@@ -353,6 +357,63 @@ async fn a_made_connection_is_seen_before_it_is_reported_connected() {
     );
 }
 
+/// The states reported, without the lists and the signs of life.
+fn states(reports: &[Report]) -> Vec<&'static str> {
+    reports
+        .iter()
+        .filter_map(|r| match r {
+            Report::Status(Status::Connecting) => Some("connecting"),
+            Report::Status(Status::Connected { .. }) => Some("connected"),
+            Report::Status(Status::Waiting { .. }) => Some("waiting"),
+            Report::Status(Status::NotAccepted) => Some("notAccepted"),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn three_unanswered_attempts_show_the_refusal_until_a_session_is_accepted() {
+    use Script::*;
+    let script = [Unanswered, Unanswered, Unanswered, Unanswered, EndAtOnce];
+    let (log, reports) = run(&script, 6).await;
+    // Still asked again with the backoff.
+    assert_eq!(gaps(&log.dials), [1, 2, 4, 8, 1]);
+    assert_eq!(
+        states(&reports)[..10],
+        [
+            "connecting",
+            "waiting",
+            "connecting",
+            "waiting",
+            "connecting",
+            "notAccepted",
+            // No `connecting` in between: the status stays.
+            "notAccepted",
+            "connected",
+            "waiting",
+            "connecting",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn any_other_result_starts_the_count_of_unanswered_attempts_again() {
+    use Script::*;
+    let script = [Unanswered, Unanswered, Fail, Unanswered, Unanswered];
+    let (_, reports) = run(&script, 6).await;
+    assert!(!states(&reports).contains(&"notAccepted"), "{reports:?}");
+
+    // Also once the refusal shows: a machine that is away is not one that refuses.
+    let script = [Unanswered, Unanswered, Unanswered, Fail, Unanswered];
+    let (_, reports) = run(&script, 6).await;
+    let states = states(&reports);
+    let refused = states.iter().position(|s| *s == "notAccepted").unwrap();
+    assert_eq!(
+        states[refused + 1..refused + 4],
+        ["waiting", "connecting", "waiting"]
+    );
+}
+
 #[test]
 fn a_status_serializes_with_its_state_tag() {
     let connected = Status::Connected {
@@ -369,5 +430,9 @@ fn a_status_serializes_with_its_state_tag() {
     assert_eq!(
         serde_json::to_value(&waiting).unwrap(),
         json!({ "state": "waiting", "error": "x", "retryInMs": 5 })
+    );
+    assert_eq!(
+        serde_json::to_value(Status::NotAccepted).unwrap(),
+        json!({ "state": "notAccepted" })
     );
 }

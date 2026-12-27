@@ -2,7 +2,8 @@
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Bridge, MachineData } from "../bridge";
+import { Bridge, Machine, MachineData } from "../bridge";
+import { AgentDrafts } from "./agent-drafts";
 import { Fleet } from "./fleet";
 
 beforeAll(() => {
@@ -48,6 +49,58 @@ describe("Fleet", () => {
     send(spaces("web"));
     expect(names()).toEqual(["web"]);
     expect(fleet.startError()).toBeNull();
+  });
+
+  it("drops all of a machine that left the list and takes no late data of it", async () => {
+    const { fleet, send, names } = setup();
+    const drafts = TestBed.inject(AgentDrafts);
+    const listed = (machineId: string): Machine => ({
+      machineId,
+      name: machineId,
+      relayUrl: "wss://relay.example",
+      lastSeen: null,
+      status: { state: "waiting", error: "x", retryInMs: 1000 },
+      connection: 1,
+    });
+    await fleet.start();
+    fleet.connections([listed("studio"), listed("laptop")]);
+    drafts.of("studio", "t1").text.set("unsent");
+    drafts.of("laptop", "t1").text.set("kept");
+    fleet.refuseApprovals("studio");
+    send({ ...spaces("web"), machineId: "laptop" });
+
+    fleet.connections([listed("laptop")]);
+    send(spaces("late"));
+
+    expect(fleet.snapshots().has("studio")).toBe(false);
+    expect(fleet.approvalsOff("studio")).toBe(false);
+    expect(drafts.of("studio", "t1").text()).toBe("");
+    // A machine that only went away keeps what is known of it.
+    expect(fleet.snapshots().get("laptop")?.spaces).toHaveLength(1);
+    expect(drafts.of("laptop", "t1").text()).toBe("kept");
+    expect(names()).toBeUndefined();
+  });
+
+  it("reads a machine paired again from the core, then follows it", async () => {
+    const { fleet, bridge, send, names } = setup();
+    const studio: Machine = {
+      machineId: "studio",
+      name: "studio",
+      relayUrl: "wss://relay.example",
+      lastSeen: null,
+      status: { state: "connecting" },
+      connection: 0,
+    };
+    await fleet.start();
+    fleet.connections([studio]);
+    fleet.connections([]);
+    // Data of the new pairing that came before the list naming the machine is in the core.
+    send(spaces("early"));
+    bridge.machineData.mockResolvedValueOnce([spaces("new")]);
+    fleet.connections([studio]);
+    await vi.waitFor(() => expect(names()).toEqual(["new"]));
+    send(spaces("web"));
+    expect(names()).toEqual(["web"]);
   });
 
   it("removes the listener and says why when the first read fails", async () => {

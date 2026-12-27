@@ -34,6 +34,11 @@ export class AgentDrafts {
     return draft;
   }
 
+  /** Drops every draft of `machineId`: the machine was removed. */
+  forget(machineId: string): void {
+    this.byMachine.delete(machineId);
+  }
+
   /** Drops the drafts of the terminals `machineId` no longer lists. */
   keep(machineId: string, terminalIds: readonly string[]): void {
     const drafts = this.byMachine.get(machineId);

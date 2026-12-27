@@ -22,6 +22,11 @@ Setup and build are in `mobile/README.md`; the decisions in [ADR 0037](../../adr
 - Vitest keeps transformed modules between runs (`fsModuleCache`), keyed by the source of the module only, and a `templateUrl` is inlined at that transform.
   A change to a component's `.html` alone reaches a spec only with `vitest run --no-fsModuleCache` (or after `--clearCache`); until then the spec renders the old template.
 - An emulator reaches a relay on the computer's loopback through `adb reverse tcp:<port> tcp:<port>`, so server and phone use one relay URL.
+- Removing a machine is local and does not revoke (owner decision 2026-12-27); the device key stays, as it is the one of every pairing.
+  So pairing a removed, not revoked phone again is accepted before any confirmation, and the machine's `device.pair.confirm` fails with "this key is already paired".
+- The server gives no reason for a refusal, so "no longer accepts this phone" is inferred from a WebSocket the relay closed in order before the first answer, three times in a row.
+  The server does the same with too many sessions, and the relay when the machine goes away in that moment: hence the count, and attempts that go on.
+  A broken connection is an error of the socket, not a close, and does not count.
 - A machine takes two sessions: a connection that sent `events.subscribe` carries only events and reads nothing more, so `ping` and the lists go over the other one.
   The heartbeat follows the quieter session (WebSocket pings and pongs of the relay count), and a ping goes on both, a WebSocket ping on the subscribed one, which reads no request: a half-open events session is closed even while the other one answers.
 - The webview listens only after the first lists may have arrived, so the core keeps the last lists and the status events since the last `terminal.list` (one per terminal) and a view applies them once before what it got meanwhile.

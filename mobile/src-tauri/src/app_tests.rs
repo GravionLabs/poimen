@@ -158,3 +158,119 @@ async fn the_key_store_is_called_off_the_runtime() {
     assert_eq!(calls.len(), 2);
     assert!(calls.iter().all(|id| *id != std::thread::current().id()));
 }
+
+/// A store that holds one key and counts what made or replaced it.
+struct HeldKey(StaticKey, Mutex<usize>);
+
+impl DeviceKeyStore for HeldKey {
+    fn stored_key(&self) -> Result<Option<StaticKey>, KeyError> {
+        Ok(Some(self.0.clone()))
+    }
+
+    fn device_key(&self) -> Result<StaticKey, KeyError> {
+        *lock(&self.1) += 1;
+        Ok(self.0.clone())
+    }
+}
+
+fn held_key() -> Arc<HeldKey> {
+    Arc::new(HeldKey(StaticKey::generate().unwrap(), Mutex::default()))
+}
+
+/// What a connection of the machine reports: connected, seen and a list with a blocked agent.
+fn reports() -> [Report; 3] {
+    let terminals = json!({ "terminals": [
+        { "id": "t1", "name": "t1", "agent": { "status": "blocked", "agent": "claude" } }
+    ] });
+    [
+        Report::Status(Status::Connected {
+            version: "0.68.3".into(),
+        }),
+        Report::Seen,
+        Report::Data(Data::Answer {
+            method: "terminal.list".into(),
+            result: terminals,
+        }),
+    ]
+}
+
+#[tokio::test]
+async fn a_removed_machine_loses_its_loop_and_state_and_a_late_report_brings_nothing_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = held_key();
+    let (app, _) = app_with_machine(dir.path(), keys.clone());
+    let book = dir.path().join("machines.json");
+    let machine = lock(&app.book).get("m1").unwrap().clone();
+    let live = Arc::new(Mutex::new(true));
+    let mut report = app.reporter(&machine, live.clone());
+    let task = tokio::spawn(std::future::pending::<()>());
+    let ended = task.abort_handle();
+    lock(&app.loops).insert("m1".into(), Loop { task, live });
+    let (calls, mut calls_rx) = mpsc::unbounded_channel();
+    lock(&app.calls).insert("m1".into(), calls);
+    reports().into_iter().for_each(&mut report);
+    assert!(!app.machine_data().is_empty());
+
+    app.remove("m1").unwrap();
+    reports().into_iter().for_each(&mut report);
+
+    tokio::task::yield_now().await;
+    assert!(ended.is_finished(), "the connection loop ended");
+    assert!(calls_rx.recv().await.is_none(), "no call reaches it");
+    assert!(app.machines().is_empty());
+    assert!(app.machine_data().is_empty());
+    assert!(lock(&app.statuses).is_empty());
+    assert!(lock(&app.connections).is_empty());
+    assert!(lock(&app.seen).is_empty());
+    // Notification state too: the next first list announces nothing.
+    let mut watch = lock(&app.watch);
+    let Report::Data(Data::Answer { method, mut result }) = reports()[2].clone() else {
+        unreachable!()
+    };
+    result["terminals"][0]["agent"]["status"] = json!("done");
+    let next = Data::Answer { method, result };
+    assert!(watch.observe("m1", "Studio", &next).is_empty());
+    drop(watch);
+    assert!(MachineBook::load(&book).machines().is_empty());
+    assert_eq!(*lock(&keys.1), 0, "the device key is not touched");
+    assert_eq!(app.remove("m1"), Ok(()), "removing again is no error");
+}
+
+#[tokio::test]
+async fn a_machine_removed_while_the_app_waits_for_the_key_is_never_dialed() {
+    let dir = tempfile::tempdir().unwrap();
+    let slot = ScriptedSlot::default();
+    lock(&slot.answers).push_back(Err("the key store is busy".into()));
+    let key = StaticKey::generate().unwrap();
+    lock(&slot.answers).push_back(Ok(Stored::Missing));
+    let (app, _) = app_with_machine(dir.path(), Arc::new(PlatformKeyStore::new(slot)));
+    let machine = lock(&app.book).get("m1").unwrap().clone();
+
+    app.remove("m1").unwrap();
+    app.start().await;
+    // Also a start that had read the book before the remove.
+    app.connect(machine, key);
+
+    assert!(lock(&app.loops).is_empty());
+    assert!(lock(&app.calls).is_empty());
+    assert!(app.machines().is_empty());
+}
+
+#[tokio::test]
+async fn a_book_that_cannot_be_written_keeps_the_machine_connected() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = app_with_machine(dir.path(), held_key());
+    app.start().await;
+    std::fs::create_dir(dir.path().join("machines.json.partial")).unwrap();
+
+    let error = app.remove("m1").unwrap_err();
+
+    assert!(
+        error.starts_with("the machine could not be removed: "),
+        "{error}"
+    );
+    assert_eq!(app.machines()[0].machine_id, "m1");
+    assert!(!lock(&app.loops)["m1"].task.is_finished());
+    assert!(*lock(&lock(&app.loops)["m1"].live));
+    assert!(lock(&app.calls).contains_key("m1"));
+}
