@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Attention, canMarkUnread, workspaceUnread } from "./attention";
-import type { AgentStatus, SpaceNode, Terminal } from "./snapshot";
+import { Attention, canMarkUnread, paneMarks, workspaceUnread } from "./attention";
+import { qualifySnapshot, type AgentStatus, type SpaceNode, type Terminal } from "./snapshot";
 
 const st = (o: Record<string, AgentStatus>) => new Map(Object.entries(o));
 const none = new Set<string>();
@@ -287,5 +287,88 @@ describe("Attention with presence (#1030)", () => {
     a.observe(st({ p1: "done" }), none);
     a.observe(st({ p1: "done" }), tab);
     expect(a.unread().size).toBe(0);
+  });
+});
+
+describe("Attention over a connection break (#2660)", () => {
+  const id = "box::p1";
+  /** One snapshot of the machine `box`, fed to `a` the way the app does it. */
+  const observe = (
+    a: Attention,
+    status: AgentStatus,
+    { offline = false, viewed = none, tone = undefined as string | undefined } = {},
+  ) => {
+    const terminal = {
+      terminal_id: "p1",
+      tab_id: "t1",
+      space_id: "s1",
+      agent_status: status,
+      agent_tone: tone,
+    } as Terminal;
+    const q = qualifySnapshot("box", { spaces: [], tabs: [], terminals: [terminal] }, offline);
+    const panes = new Map(q.terminals.map((p) => [p.terminal_id, p]));
+    const statuses = new Map([...panes].map(([key, p]) => [key, p.agent_status] as const));
+    return a.observe(statuses, viewed, Date.now(), ...paneMarks(panes));
+  };
+
+  it.each(["blocked", "done", "error"] as const)(
+    "does not report %s again after the machine was away",
+    (status) => {
+      const a = new Attention();
+      observe(a, "working");
+      expect(observe(a, status)).toEqual([{ paneId: id, status }]);
+      expect(observe(a, status, { offline: true })).toEqual([]);
+      expect(observe(a, status, { offline: true })).toEqual([]);
+      expect(observe(a, status)).toEqual([]);
+    },
+  );
+
+  it("reports a status that changed while the machine was away once", () => {
+    const a = new Attention();
+    observe(a, "working");
+    expect(observe(a, "working", { offline: true })).toEqual([]);
+    // The last known snapshot shows first, then the one read after the reconnect.
+    expect(observe(a, "working")).toEqual([]);
+    expect(observe(a, "blocked")).toEqual([{ paneId: id, status: "blocked" }]);
+    expect(observe(a, "blocked")).toEqual([]);
+  });
+
+  it.each([false, true])(
+    "is silent for the first snapshot of a machine (offline at first: %s)",
+    (offline) => {
+      const a = new Attention();
+      a.observe(st({ local: "working" }), none);
+      if (offline) expect(observe(a, "blocked", { offline })).toEqual([]);
+      expect(observe(a, "blocked")).toEqual([]);
+      expect([...a.attention()]).toEqual([id]);
+    },
+  );
+
+  it("keeps the marks of an agent not looked at, and does not bring back a seen one", () => {
+    const a = new Attention();
+    observe(a, "working");
+    observe(a, "blocked");
+    observe(a, "blocked", { offline: true });
+    expect([...a.attention()]).toEqual([id]);
+    observe(a, "blocked", { offline: true, viewed: new Set([id]) });
+    observe(a, "blocked");
+    expect(a.attention().size).toBe(0);
+  });
+
+  it("does not report a warning again", () => {
+    const a = new Attention();
+    observe(a, "working");
+    expect(observe(a, "done", { tone: "warning" })).toHaveLength(1);
+    observe(a, "done", { offline: true, tone: "warning" });
+    expect([...a.attention()]).toEqual([id]);
+    expect(observe(a, "done", { tone: "warning" })).toEqual([]);
+  });
+
+  it("keeps the time of the last status change", () => {
+    const a = new Attention();
+    a.observe(st({ p1: "blocked" }), none, 1000);
+    a.observe(st({ p1: "unknown" }), none, 2000, none, new Set(["p1"]));
+    a.observe(st({ p1: "blocked" }), none, 3000);
+    expect(a.changedAt().get("p1")).toBe(1000);
   });
 });
