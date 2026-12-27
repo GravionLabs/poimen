@@ -20,6 +20,7 @@ pub mod codex;
 pub mod copilot;
 pub mod copilot_quota;
 pub mod detect;
+mod fetched_ref;
 pub mod finished_worktree;
 pub mod gh_aw;
 pub mod gh_aw_events;
