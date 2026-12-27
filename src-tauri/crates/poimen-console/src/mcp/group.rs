@@ -6,7 +6,7 @@ use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, Terminal, TerminalStatus};
 use serde_json::{Value, json};
 
-use super::prompt::prompt_agent;
+use super::prompt::{check_text, prompt_agent};
 use super::{Env, Fail, server_error, text_arg};
 
 /// Who of the other agents in the caller's space a `to` address names.
@@ -65,6 +65,8 @@ pub(super) fn prompt_group(client: &Client, env: &Env, args: &Value) -> Result<V
     })?;
     let text =
         text_arg(args, "text").ok_or_else(|| Fail::Tool("missing argument `text`".into()))?;
+    // Once for the group, so a refused text prompts nobody and lists nobody.
+    check_text(text)?;
     let Some(caller) = env.terminal_id.filter(|i| !i.is_empty()) else {
         return Err(Fail::Tool(
             "refused: this agent does not run in a poimen terminal (POIMEN_TERMINAL_ID is not \

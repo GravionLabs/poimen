@@ -27,6 +27,7 @@ mod machine_check;
 pub mod panic_line;
 mod pr_watch;
 mod private_dir;
+pub mod prompt_text;
 mod question;
 mod repo_list;
 #[cfg(unix)]

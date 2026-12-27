@@ -238,6 +238,29 @@ fn a_write_inside_the_grant_needs_no_dialog_and_is_announced() {
 }
 
 #[test]
+fn a_shell_mode_text_is_refused_under_a_grant() {
+    let f = fixture("bang");
+    let (_, seen) = grant(&f, &[&f.api], &["prompt_agent"], 2);
+    let target = sleeper(&f.client, &f.api, "worker", None);
+    report(&f, &target, 1, AgentStatus::Idle);
+    let r = call(
+        &f,
+        &f.lead,
+        "prompt_agent",
+        json!({"terminal": target, "text": "  !ls"}),
+        Duration::from_secs(5),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("starts with `!`"), "{r}");
+    let listed = f.client.list_terminals(None).unwrap();
+    assert_eq!(
+        listed.iter().find(|t| t.id == target).unwrap().dispatch,
+        None
+    );
+    no_question(&seen);
+}
+
+#[test]
 fn a_write_outside_the_grant_asks_per_call() {
     let f = fixture("outside");
     let (_, seen) = grant(&f, &[&f.api], &["start_shell"], 2);

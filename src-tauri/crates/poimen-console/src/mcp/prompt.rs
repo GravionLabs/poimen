@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::agent::{self, PromptResult, Watched};
 use poimen_client::protocol::AgentWriteAction;
+use poimen_client::protocol::prompt_text::hidden_char;
 use serde_json::{Value, json};
 
 use super::{
@@ -18,13 +19,40 @@ use super::{
 const STALLED: &str = "the prompt was typed, but the agent started no turn in time: its status is \
      still that of the previous turn; check with read_terminal whether the text waits in its input";
 
-/// `prompt_agent {terminal, text}`: types the prompt into the agent of the terminal, refused while
-/// that agent is working or blocked (the rules of `agent.prompt`).
+/// Refuses a `text` that must not be typed for an agent (#2521): one with a character a reader
+/// cannot see (`prompt_text`; newline and tab are allowed) or a shell-mode line. A leading `/`
+/// stays allowed. Called before anything else is checked, asked or typed.
+pub(super) fn check_text(text: &str) -> Result<(), Fail> {
+    if let Some(hidden) = hidden_char(text) {
+        let kind = match hidden.is_control() {
+            true => "control character",
+            false => "invisible format character",
+        };
+        return Err(Fail::Tool(format!(
+            "refused: `text` holds the {kind} U+{:04X} at position {}; send the text again without \
+             it",
+            u32::from(hidden.ch),
+            hidden.position
+        )));
+    }
+    if text.trim_start().starts_with('!') {
+        return Err(Fail::Tool(
+            "refused: `text` starts with `!`, which a harness runs as a shell command; send a \
+             prompt that does not start with it"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+/// `prompt_agent {terminal, text}`: types the prompt into the agent of the terminal, refused for a
+/// text `check_text` refuses and while that agent is working or blocked.
 pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
     let terminal = text_arg(args, "terminal")
         .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
     let text =
         text_arg(args, "text").ok_or_else(|| Fail::Tool("missing argument `text`".into()))?;
+    check_text(text)?;
     let terminals = client.list_terminals(None).map_err(server_error)?;
     let target = terminals
         .iter()

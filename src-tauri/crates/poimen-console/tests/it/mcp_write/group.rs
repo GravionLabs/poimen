@@ -231,6 +231,24 @@ fn a_program_status_is_no_agent_and_a_hook_agent_behind_one_keeps_its_kind() {
 }
 
 #[test]
+fn a_refused_text_fails_the_group_call_before_anyone_is_prompted() {
+    let f = fixture("grouptext");
+    for (refused, why) in [
+        ("!ls", "starts with `!`"),
+        ("a\x1b", "U+001B at position 2"),
+    ] {
+        // Also with nobody to prompt: the check is the group's own.
+        for to in ["@all", "@codex"] {
+            let r = prompt_group(&f, json!({"to": to, "text": refused}));
+            assert_eq!(r["isError"], true, "{r}");
+            assert!(text(&r).contains(why), "{r}");
+        }
+    }
+    let listed = f.client.list_terminals(None).unwrap();
+    assert!(listed.iter().all(|t| t.dispatch.is_none()), "{listed:?}");
+}
+
+#[test]
 fn a_group_never_reaches_another_space() {
     let f = fixture("groupspace");
     let _app = app(&f.client);
