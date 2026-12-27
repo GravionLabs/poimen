@@ -7,13 +7,15 @@ name: CI
 # `rust-server` tests (scripts/srt/, the load measurement and the console video's server); the frontend job covers the
 # frontend build that the Rust jobs also run. The path rules are in scripts/changed-paths.json (also read by
 # `pnpm check:changed`). On a pull request the `changes` job takes the script and the rules from the base commit, and a
-# change of one of the two runs every area (#1916). The `ci` job always runs
+# change of one of the two runs every area (#1916). A push to a release branch runs the areas that changed since the
+# last commit tested green there (see `concurrency`). The `ci` job always runs
 # last and is the single check to require on a branch (green when the checks passed or were skipped for lack of
 # changes in their area). Every job has `timeout-minutes` (about 3x its usual time), so a hang fails with a log.
 # The release pull request (release/next -> main) checks only the areas main adds to the merge (diff from the pull
 # request head to the merge ref, so a stale lock file fails here); for the rest its `ci` job waits for the run of the
 # same commit on release/next.
-# Pushes to main run these checks through release.yml (workflow_call), so they run once per release.
+# Pushes to main run these checks through release.yml (workflow_call), so they run once per release, and always all of
+# them.
 on:
   workflow_dispatch:
   workflow_call:
@@ -22,10 +24,13 @@ on:
   push:
     branches: ["release/**"]
 
-# A pull request cancels its older run. A push does not: each push is checked, so a change of a cancelled push is
-# never left without its e2e run.
+# A pull request cancels its older run. The runs of a release branch share one group: one runs to its end, one waits, and
+# GitHub drops the waiting one when a newer push comes. The commits between get no run, so the `changes` job of a push
+# compares with the newest ancestor whose run ended green, not with the commit before the push: what a dropped,
+# cancelled or red run left untested is in the difference of the next one (#2750). Every other run (main and a manual
+# one of another branch) has a group of its own.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || startsWith(github.ref, 'refs/heads/release/') && 'branch' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -36,6 +41,9 @@ jobs:
     name: changes (app files)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read # the runs of the branch, for the last green one
+      contents: read
     outputs:
       frontend: ${{ steps.diff.outputs.frontend }}
       rust: ${{ steps.diff.outputs.rust }}
@@ -50,38 +58,52 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BEFORE: ${{ github.event.before }}
           HEAD_REF: ${{ github.head_ref }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # The path rules are in scripts/changed-paths.json, shared with `pnpm check:changed`.
+          # `base` is the commit the difference starts from; without one every area runs.
+          base=""
           if [ "$EVENT" = "pull_request" ]; then
+            base="$BASE_SHA"
             # The release pull request: the run on release/next covers its head (the `ci` job takes it over, #1835), so
             # only what main adds counts, the diff from the head to the checked out merge ref (#2302).
-            if [ "$HEAD_REF" = "release/next" ]; then BASE_SHA="$HEAD_SHA"; fi
-            # The script and the rules decide which jobs run, so a pull request does not choose them (#1916): a change
-            # of one of them runs every area, and the run takes both from the base commit.
-            gate=(scripts/check-changed.mjs scripts/changed-paths.json)
-            changed=$(git diff --name-only "$BASE_SHA" HEAD -- "${gate[@]}")
-            if [ -n "$changed" ]; then
-              printf 'changed, every area runs:\n%s\n' "$changed"
-              printf '%s\n' frontend=true rust=true compat=true e2e=true >> "$GITHUB_OUTPUT"
-              exit 0
+            if [ "$HEAD_REF" = "release/next" ]; then base="$HEAD_SHA"; fi
+          elif [ "$EVENT" = "push" ] && [ "${REF#refs/heads/release/}" != "$REF" ]; then
+            # A push to a release branch: the newest ancestor whose run here ended green (see `concurrency`). All areas
+            # follow it, not only e2e: a green run covers its commit, because what it skipped had not changed since the
+            # green run before it, and the pull requests select by the same rules. A mistake in the rules shows on
+            # main, where every area runs before a release.
+            runs="$RUNNER_TEMP/runs.json"
+            if ! gh api -X GET "repos/$REPO/actions/workflows/ci.yml/runs" -f branch="${REF#refs/heads/}" -f status=success -F per_page=100 > "$runs" ||
+              ! base=$(node scripts/check-changed.mjs --last-green "$runs" "${REF#refs/heads/}"); then
+              echo "::warning::could not read the runs of $REF; every area runs"
+              base=""
             fi
-            for file in "${gate[@]}"; do git show "$BASE_SHA:$file" > "$file"; done
-            GITHUB_OUTPUT="$RUNNER_TEMP/pr-areas" node scripts/check-changed.mjs --github-output "$BASE_SHA"
-            cat "$RUNNER_TEMP/pr-areas" >> "$GITHUB_OUTPUT"
-            sed -n 's/^frontend=/e2e=/p' "$RUNNER_TEMP/pr-areas" >> "$GITHUB_OUTPUT"
+          fi
+          all() {
+            printf '%s\n' frontend=true rust=true compat=true e2e=true >> "$GITHUB_OUTPUT"
             exit 0
+          }
+          if [ -z "$base" ]; then
+            echo "no commit to compare with, every area runs"
+            all
           fi
-          # Not a pull request: every area runs; e2e only when the push changed the frontend area (diff to the
-          # commit before the push), or everything when that commit is unknown.
-          printf '%s\n' frontend=true rust=true compat=true >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            GITHUB_OUTPUT="$RUNNER_TEMP/push-areas" node scripts/check-changed.mjs --github-output "$BEFORE"
-            sed -n 's/^frontend=/e2e=/p' "$RUNNER_TEMP/push-areas" >> "$GITHUB_OUTPUT"
-          else
-            echo e2e=true >> "$GITHUB_OUTPUT"
+          echo "changed since $base:"
+          # The script and the rules decide which jobs run, so a pull request does not choose them (#1916): a change
+          # of one of them runs every area, and the run takes both from the base commit.
+          gate=(scripts/check-changed.mjs scripts/changed-paths.json)
+          changed=$(git diff --name-only "$base" HEAD -- "${gate[@]}")
+          if [ -n "$changed" ]; then
+            printf 'changed, every area runs:\n%s\n' "$changed"
+            all
           fi
+          for file in "${gate[@]}"; do git show "$base:$file" > "$file"; done
+          GITHUB_OUTPUT="$RUNNER_TEMP/areas" node scripts/check-changed.mjs --github-output "$base"
+          cat "$RUNNER_TEMP/areas" >> "$GITHUB_OUTPUT"
+          sed -n 's/^frontend=/e2e=/p' "$RUNNER_TEMP/areas" >> "$GITHUB_OUTPUT"
 
   frontend:
     needs: changes
@@ -374,11 +396,13 @@ jobs:
     needs:
       [changes, ratchets, frontend, e2e, rust-server, cargo-deny, rust, windows, previous-release]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       actions: read
     steps:
       # The release pull request (#1835): the result of the run of this commit on release/next (push or manual run).
+      # It may wait for the run of an older commit first, so this waits for the time of two runs. The head is the newest
+      # commit, whose run no push drops.
       - name: Wait for the run on release/next
         if: github.head_ref == 'release/next'
         env:
@@ -386,7 +410,7 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          for i in $(seq 100); do
+          for i in $(seq 220); do
             run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA" --jq '[.workflow_runs[] | select(.event != "pull_request" and .head_branch == "release/next")][0] // empty | "\(.status) \(.conclusion) \(.html_url)"') || run=unknown
             echo "run of $SHA: ${run:-none}"
             case "$run" in
