@@ -449,9 +449,10 @@ pub(super) fn prepare(
     if p.plan.trim().is_empty() {
         return Err(invalid("`plan` is empty"));
     }
-    if p.tools.is_empty() || p.tools.contains(&AgentWriteAction::WriteTerminal) {
+    if p.tools.is_empty() || !p.tools.iter().all(|t| t.grantable()) {
         return Err(invalid(
-            "`tools` must name write tools and never write_terminal",
+            "`tools` must name write tools and never write_terminal or create_space: \
+             they ask per call",
         ));
     }
     if p.max_agents == 0 {
@@ -710,6 +711,9 @@ fn check(shared: &Shared, p: &AgentGrantCheck) -> Value {
         .iter()
         .find(|g| {
             g.lead == p.caller_terminal_id
+                // A stored grant of an earlier version may list `create_space`: it stays restored
+                // for its other tools and never covers that one.
+                && p.action.grantable()
                 && g.tools.contains(&p.action)
                 && g.spaces.contains(&p.space_id)
                 // A worktree start reaches a new directory: only a grant the user let cover
