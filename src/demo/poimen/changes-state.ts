@@ -5,8 +5,10 @@ import { CHANGES, REPOS } from "./data";
 
 interface Directory {
   uncommitted: (typeof CHANGES.files)[number][];
-  commits: number;
+  /** The commits since the last push. */
+  unpushed: number;
   committedFiles: number;
+  /** `origin/<branch>` exists, as the app's `PullState.pushed`: a later commit keeps it. */
   pushed: boolean;
 }
 
@@ -18,7 +20,7 @@ export class DemoChanges {
     if (!found) {
       found = {
         uncommitted: structuredClone(CHANGES.files),
-        commits: 0,
+        unpushed: 0,
         committedFiles: 0,
         pushed: false,
       };
@@ -46,16 +48,17 @@ export class DemoChanges {
     if (!message.trim()) throw "Aborting commit due to empty commit message.";
     if (staged.length === 0) throw "no changes added to commit";
     state.uncommitted = state.uncommitted.filter((f) => !f.staged);
-    state.commits++;
+    state.unpushed++;
     state.committedFiles += staged.length;
-    state.pushed = false;
     const subject = message.split("\n")[0];
     const files = `${staged.length} file${staged.length === 1 ? "" : "s"} changed`;
     return `[${REPOS[dir]?.branch ?? "HEAD"} 5d6e7f8] ${subject}\n ${files}`;
   }
 
   push(dir: string): string {
-    this.directory(dir).pushed = true;
+    const state = this.directory(dir);
+    state.pushed = true;
+    state.unpushed = 0;
     const branch = REPOS[dir]?.branch ?? "HEAD";
     return `To github.com:acme/${dir.split("/").pop()}.git\n   ${branch} -> ${branch}`;
   }
@@ -71,7 +74,7 @@ export class DemoChanges {
     if (!repo || !state) return { dirty: repo?.dirty, ahead: repo?.ahead };
     return {
       dirty: Math.max(0, (repo.dirty ?? 0) - state.committedFiles),
-      ahead: state.pushed ? 0 : (repo.ahead ?? 0) + state.commits,
+      ahead: (state.pushed ? 0 : (repo.ahead ?? 0)) + state.unpushed,
     };
   }
 }

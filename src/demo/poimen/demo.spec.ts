@@ -114,6 +114,24 @@ describe("the poimen demo", () => {
     expect(listed.repos).toMatchObject([{ repo: "acme/billing-api", pulls: [{ number: 1113 }] }]);
   });
 
+  it("keeps the push and the pull request after a later commit", async () => {
+    const backend = createPoimenDemo();
+    const dir = "/Users/demo/code/billing-api";
+    await backend.invoke("changes_push", { dir });
+    const args = { dir, base: "main", title: "fix: rounding", body: "Cents.", draft: false };
+    await backend.invoke("changes_create_pull_request", args);
+    await backend.invoke("changes_stage", { dir, paths: ["angular.json"], stage: true });
+    await backend.invoke("changes_commit", { dir, message: "fix: port" });
+    expect(await backend.invoke("changes_pr_state", { dir })).toMatchObject({
+      branch: "fix/412-rounding",
+      pushed: true,
+      existing: { number: 1113 },
+    });
+    expect(await backend.invoke("repo_info", { dirs: [dir] })).toMatchObject({
+      [dir]: { ahead: 1 },
+    });
+  });
+
   it("keeps the edited reviewers, labels and assignees of a pull request", async () => {
     const backend = createPoimenDemo();
     const pull = { root, number: 1112 };
