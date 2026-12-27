@@ -65,8 +65,8 @@ pub struct TrustRequired {
 /// `space.apply_layout` (protocol 6): builds a layout into an existing space as new tabs, after
 /// the same trust handshake as `space.create`. Without `preset` the layout is the one the server
 /// resolves for `cwd` like `space.create` does (rebuilding a space whose terminals are gone),
-/// with the project's `setup` tab; with `preset` it is that preset of the project file (one new
-/// tab, no setup).
+/// with the project's `setup` tab; with `preset` it is that preset of the project file (its
+/// tabs, no setup).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpaceApplyLayout {
     pub space_id: String,

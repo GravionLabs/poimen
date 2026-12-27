@@ -8,8 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use poimen_client::protocol::{
-    SpaceCreate, SpaceCreateResult, SpaceCreated, SplitDirection, TabCreate, TabSplit, TrustAnswer,
-    TrustRequired,
+    SpaceApplyLayout, SpaceApplyLayoutResult, SpaceCreate, SpaceCreateResult, SpaceCreated,
+    SplitDirection, TabCreate, TabSplit, TrustAnswer, TrustRequired,
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::github::{self, GhError, OpenIssue};
@@ -156,8 +156,11 @@ pub fn project_entries(dir: &str, home: Option<&Path>) -> Entries {
 /// What running a project entry came to.
 #[derive(Debug, PartialEq)]
 pub enum EntryResult {
-    /// A tab was created; `terminal` is the one to show.
-    Done { terminal: Option<String> },
+    /// The tabs were created; `terminal` is the one to show, `warning` what was left out.
+    Done {
+        terminal: Option<String>,
+        warning: Option<String>,
+    },
     /// An `agent` command: type it into the agent of the space.
     Agent(String),
     /// Not trusted yet; nothing ran.
@@ -239,9 +242,13 @@ pub fn run_entry(
         let terminal = tab_with_command(client, space_id, &c.name, &c.command)?;
         return Ok(EntryResult::Done {
             terminal: Some(terminal),
+            warning: None,
         });
     }
     let preset = preset.ok_or("the preset is gone")?;
+    if preset.has_tabs {
+        return apply_preset(client, space_id, dir, &preset.name, decision);
+    }
     let (_, root) = client
         .create_tab(&TabCreate {
             space_id: space_id.to_owned(),
@@ -280,7 +287,37 @@ pub fn run_entry(
     }
     Ok(EntryResult::Done {
         terminal: Some(root.id),
+        warning: None,
     })
+}
+
+/// Has the server build a `tabs[]` preset (`space.apply_layout`, as the app does): one tab per
+/// entry, each command in its own pane. The server gates the trust again on its own read; it gets
+/// the user's answer when there is one, so a file changed since asks again.
+fn apply_preset(
+    client: &Client,
+    space_id: &str,
+    dir: &str,
+    name: &str,
+    decision: Option<&Decision>,
+) -> Result<EntryResult, String> {
+    let params = SpaceApplyLayout {
+        cwd: Some(dir.to_owned()),
+        trust: decision.map(|d| match d {
+            Decision::Trust { hash } => TrustAnswer::Trust { hash: hash.clone() },
+            Decision::Without => TrustAnswer::Without,
+        }),
+        ..SpaceApplyLayout::preset(space_id, name)
+    };
+    match client.apply_layout(&params).map_err(text)? {
+        SpaceApplyLayoutResult::TrustRequired { trust_required } => {
+            Ok(EntryResult::Trust(prompt_of(&trust_required)))
+        }
+        SpaceApplyLayoutResult::Applied(applied) => Ok(EntryResult::Done {
+            terminal: applied.tabs.first().map(|t| t.active_terminal.clone()),
+            warning: applied.warnings.into_iter().next(),
+        }),
+    }
 }
 
 /// The task modes of the user config with the project's merged over them when trusted, and the
