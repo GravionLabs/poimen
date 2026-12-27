@@ -8,7 +8,8 @@ pub(crate) mod rebuild;
 use late::{AdoptTimes, Hostless};
 
 /// Adopts the hosts of the terminal list a previous server wrote (ADR 0009, "Server update"):
-/// connects to every one at once, then rebuilds each grid from its ring and restores name, size,
+/// connects to every one at once, rebuilds the grids from the history logs at the same time
+/// ([`rebuild::in_parallel`]), then adds the terminals in the stored order and restores name, size,
 /// agent status and tokens. A terminal keeps its id, so tabs and splits still point to it. A host
 /// whose `hello` is only late is listed as running and tried again ([`late`]). A host that is gone
 /// (or a terminal whose space is gone) is dropped with a line on stderr.
@@ -38,7 +39,8 @@ pub(super) fn adopt_terminals(
             })
             .collect()
     });
-    for (t, reached) in reached {
+    let rebuilt = rebuild_logs(shared, inner, &reached);
+    for ((t, reached), rebuilt) in reached.into_iter().zip(rebuilt) {
         let dropped = |why: &str| {
             log_dropped(shared, &t, why);
         };
@@ -49,13 +51,13 @@ pub(super) fn adopt_terminals(
         let reached = match reached {
             Ok(reached) => reached,
             Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
-                late::retry(shared, inner, t, times, started);
+                late::retry(shared, inner, t, rebuilt, times, started);
                 continue;
             }
             Err(e) => {
                 // The host is gone (a reboot): what the log holds stays to look at (#1195).
                 if inner.layout.space(&t.space_id).is_ok()
-                    && let Some(ended) = ended(shared, &t)
+                    && let Some(ended) = ended(shared, &t, rebuilt)
                 {
                     shared.log(
                         "server",
@@ -86,12 +88,55 @@ pub(super) fn adopt_terminals(
                 reached.version()
             ),
         );
-        inner.terminals.push(adopted(shared, t, reached));
+        inner.terminals.push(adopted(shared, t, reached, rebuilt));
     }
     // Now that it is known which terminals still run (#2217).
     crate::scripts::restored(shared, inner);
     shared.restore_sandboxes(inner);
     shared.restore_access(inner);
+}
+
+/// The grid of the history log of each terminal that will be listed, in the order of `reached`,
+/// read by one thread per CPU: more would only hold more logs in memory at once.
+fn rebuild_logs(
+    shared: &Shared,
+    inner: &Inner,
+    reached: &[(store::StoredTerminal, std::io::Result<host::Reached>)],
+) -> Vec<Option<rebuild::Rebuilt>> {
+    let jobs: Vec<_> = reached
+        .iter()
+        .map(|(t, reached)| {
+            let size = match reached {
+                Ok(reached) => (reached.size.cols, reached.size.rows),
+                Err(_) => (t.cols, t.rows),
+            };
+            let listed = inner.layout.space(&t.space_id).is_ok();
+            listed.then_some((t.id.as_str(), size))
+        })
+        .collect();
+    let workers = thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    rebuild::in_parallel(&jobs, workers, |job| {
+        job.and_then(|(id, size)| read_log(shared, id, size))
+    })
+    .into_iter()
+    .zip(&jobs)
+    .map(|(done, job)| {
+        done.unwrap_or_else(|| {
+            let id = job.map_or("", |(id, _)| id);
+            shared.log(
+                "server",
+                &format!("terminal {id}: the rebuild from its history log failed"),
+            );
+            None
+        })
+    })
+    .collect()
+}
+
+/// The grid in the history log of terminal `id`; `size` is the one of a log without a checkpoint.
+fn read_log(shared: &Shared, id: &str, (cols, rows): (u16, u16)) -> Option<rebuild::Rebuilt> {
+    let size = (cols.max(1), rows.max(1));
+    rebuild::rebuild(&shared.history.path(id), size, shared.scrollback)
 }
 
 fn log_dropped(shared: &Shared, t: &store::StoredTerminal, why: &str) {
@@ -107,11 +152,15 @@ fn log_dropped(shared: &Shared, t: &store::StoredTerminal, why: &str) {
 }
 
 /// The entry of a terminal whose host is gone but whose history log holds something (#1195):
-/// status `exited`, no process, the grid rebuilt from the log and read-only to every client.
+/// status `exited`, no process, the grid `rebuilt` from the log and read-only to every client.
 /// `None` without a usable log, then the terminal is dropped.
-fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntry> {
+fn ended(
+    shared: &Arc<Shared>,
+    t: &store::StoredTerminal,
+    rebuilt: Option<rebuild::Rebuilt>,
+) -> Option<TerminalEntry> {
+    let rebuilt = rebuilt?;
     let (cols, rows) = (t.cols.max(1), t.rows.max(1));
-    let rebuilt = rebuild::rebuild(&shared.history.path(&t.id), (cols, rows), shared.scrollback)?;
     let stream = new_stream(shared, &t.id, cols, rows);
     let (cols, rows) = rebuilt.emulator.size();
     stream.ended_from_history(rebuilt.emulator);
@@ -211,13 +260,14 @@ fn adopted(
     shared: &Arc<Shared>,
     t: store::StoredTerminal,
     reached: host::Reached,
+    rebuilt: Option<rebuild::Rebuilt>,
 ) -> TerminalEntry {
     let (cols, rows) = (reached.size.cols.max(1), reached.size.rows.max(1));
     let stream = new_stream(shared, &t.id, cols, rows);
     // The grid comes from the history log when it reaches the host's ring (#1194); then the
     // ring is read only after what the log covers, and a `gap` is marked only for what neither
     // holds. Without a usable log the grid is built from the ring as before and a new log starts.
-    let read_from = match rebuilt(shared, &t.id, (cols, rows), reached.seq) {
+    let read_from = match usable(shared, &t.id, rebuilt, reached.seq) {
         Some(rebuilt) => {
             let seq = rebuilt.seq;
             stream.restore(rebuilt.emulator, seq);
@@ -336,11 +386,15 @@ fn running(t: store::StoredTerminal, stream: Arc<TermStream>) -> TerminalEntry {
     }
 }
 
-/// The grid of terminal `id` rebuilt from its history log, `None` when there is no log, it holds
-/// nothing, or it does not belong to this host (it covers records the host never had).
-fn rebuilt(shared: &Shared, id: &str, size: (u16, u16), host_seq: u64) -> Option<rebuild::Rebuilt> {
-    let path = shared.history.path(id);
-    let rebuilt = rebuild::rebuild(&path, size, shared.scrollback)?;
+/// `rebuilt`, `None` when there is no log, it holds nothing, or it does not belong to this host
+/// (it covers records the host never had).
+fn usable(
+    shared: &Shared,
+    id: &str,
+    rebuilt: Option<rebuild::Rebuilt>,
+    host_seq: u64,
+) -> Option<rebuild::Rebuilt> {
+    let rebuilt = rebuilt?;
     if rebuilt.seq == 0 || rebuilt.seq > host_seq {
         return None;
     }

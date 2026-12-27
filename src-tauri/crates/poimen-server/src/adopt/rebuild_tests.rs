@@ -1,6 +1,9 @@
 use super::*;
 use crate::history::{Checkpoint, History, Limits};
 use crate::test_dir::TestDir;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 fn temp(name: &str) -> TestDir {
     TestDir::new(name)
@@ -218,4 +221,68 @@ fn dropped_records_after_the_checkpoint_make_the_log_unusable_but_before_it_do_n
     h.checkpoint("t", &checkpoint_of(&e, 9));
     h.flush();
     assert_eq!(rebuild(&path, (20, 5), 100).unwrap().seq, 9);
+}
+
+#[test]
+fn two_rebuilds_run_at_the_same_time() {
+    let dir = temp("overlap");
+    let h = history(&dir);
+    h.output_at("a", b"first", 1);
+    h.output_at("b", b"second", 2);
+    h.flush();
+    let paths = ["a", "b"].map(|id| dir.join("history").join(id));
+    let (begun_a, a_began) = std::sync::mpsc::channel();
+    let (begun_b, b_began) = std::sync::mpsc::channel();
+    // Each rebuild says that it has begun and then waits for the other one.
+    let sides = [
+        (begun_a, Mutex::new(b_began)),
+        (begun_b, Mutex::new(a_began)),
+    ];
+    let jobs: Vec<_> = paths.iter().zip(sides).collect();
+    let done = in_parallel(&jobs, 2, |(path, (begun, other))| {
+        begun.send(()).unwrap();
+        let waited = other.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        (waited.is_ok(), rebuild(path, (20, 5), 100))
+    });
+    let done: Vec<_> = done.into_iter().map(Option::unwrap).collect();
+    assert!(done[0].0 && done[1].0, "the rebuilds did not overlap");
+    let screens: Vec<_> = done
+        .iter()
+        .map(|(_, r)| text(&r.as_ref().unwrap().emulator))
+        .collect();
+    assert!(screens[0].contains("first") && screens[1].contains("second"));
+}
+
+#[test]
+fn results_are_in_the_order_of_the_items_and_a_panic_costs_only_its_own() {
+    let (release, released) = std::sync::mpsc::channel();
+    let released = Mutex::new(released);
+    let done = in_parallel(&[0, 1, 2, 3], 2, |&item| {
+        match item {
+            // Ends last: the others are done before it.
+            0 => released
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the others run beside it"),
+            2 => panic!("a failed rebuild"),
+            3 => release.send(()).unwrap(),
+            _ => {}
+        }
+        item * 10
+    });
+    assert_eq!(done, [Some(0), Some(10), None, Some(30)]);
+}
+
+#[test]
+fn no_more_rebuilds_run_at_once_than_there_are_workers() {
+    let (running, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let done = in_parallel(&[(); 32], 3, |()| {
+        most.fetch_max(running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+        std::thread::yield_now();
+        running.fetch_sub(1, Ordering::SeqCst);
+    });
+    assert_eq!(done.len(), 32);
+    assert!(most.load(Ordering::SeqCst) <= 3);
+    assert!(in_parallel(&[] as &[()], 3, |()| {}).is_empty());
 }

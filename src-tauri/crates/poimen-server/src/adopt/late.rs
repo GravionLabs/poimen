@@ -94,6 +94,7 @@ pub(super) fn retry(
     shared: &Arc<Shared>,
     inner: &mut Inner,
     t: store::StoredTerminal,
+    rebuilt: Option<rebuild::Rebuilt>,
     times: AdoptTimes,
     started: Instant,
 ) {
@@ -102,8 +103,7 @@ pub(super) fn retry(
     let (cols, rows) = (t.cols.max(1), t.rows.max(1));
     let stream = listed.then(|| new_stream(shared, &t.id, cols, rows));
     let shown = stream.as_ref().and_then(|stream| {
-        let path = shared.history.path(&t.id);
-        let rebuilt = rebuild::rebuild(&path, (cols, rows), shared.scrollback)?;
+        let rebuilt = rebuilt?;
         stream.restore(rebuilt.emulator, rebuilt.seq);
         Some(rebuilt.seq)
     });
@@ -243,7 +243,11 @@ impl Retry {
         };
         let stored = inner.terminals[index].stored(Instant::now(), now_millis());
         let now = shared.clock_ms();
-        if let Some(ended) = stored.and_then(|t| ended(shared, &t)) {
+        let ended = stored.and_then(|t| {
+            let rebuilt = read_log(shared, &t.id, (t.cols, t.rows));
+            ended(shared, &t, rebuilt)
+        });
+        if let Some(ended) = ended {
             shared.log(
                 "server",
                 &format!("{told}; kept as an ended terminal with its history"),
