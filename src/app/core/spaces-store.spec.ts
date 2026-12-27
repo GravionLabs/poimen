@@ -52,6 +52,45 @@ describe("SpacesStore", () => {
     vi.useRealTimers();
   });
 
+  it("keeps the pull requests of the newer read when an older one answers last", async () => {
+    const older = deferred<Record<string, { number: number }>>();
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1", { cwd: "/src/a" })));
+    tauri.answer("branch_pulls", () => older.promise);
+    await store.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    tauri.answer("snapshot", () =>
+      snapshot(pane("w1:p1", { cwd: "/src/a" }), pane("w1:p2", { cwd: "/src/b" })),
+    );
+    tauri.answer("branch_pulls", () => ({ "/src/a": { number: 1 }, "/src/b": { number: 2 } }));
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    older.resolve({ "/src/a": { number: 1 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(tauri.calls("branch_pulls")).toEqual([
+      { dirs: ["/src/a"] },
+      { dirs: ["/src/a", "/src/b"] },
+    ]);
+    expect([...store.pulls().keys()]).toEqual(["/src/a", "/src/b"]);
+  });
+
+  it("drops an older pull request answer after a newer read without directories", async () => {
+    const older = deferred<Record<string, { number: number }>>();
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1", { cwd: "/src/a" })));
+    tauri.answer("branch_pulls", () => older.promise);
+    await store.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    tauri.answer("snapshot", () => snapshot());
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    older.resolve({ "/src/a": { number: 1 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.pulls().size).toBe(0);
+  });
+
   it("starts empty", () => {
     expect(store.snapshot()).toEqual({ spaces: [], tabs: [], terminals: [] });
     expect(store.tree()).toEqual([]);
