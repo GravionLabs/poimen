@@ -143,6 +143,11 @@ fn stored(id: &str) -> StoredTerminal {
             session_id: "abc".into(),
             cwd: "/w".into(),
         }),
+        held: Some(crate::held::HeldCommand {
+            command: "claude".into(),
+            marker: PathBuf::from("/tmp/poimen-setup-1"),
+            since_ms: 1_700_000_000_000,
+        }),
         tokens: vec![StoredToken {
             name: "deliver_step".into(),
             value: "review".into(),
@@ -174,6 +179,18 @@ fn the_terminal_list_round_trips_with_endpoint_seq_status_and_tokens() {
     assert!(text.contains("\"agent_seq\": 17"), "{text}");
     assert!(text.contains("\"reported_at\": 1700000005000"), "{text}");
     assert!(text.contains("\"status_since\": 1700000000000"), "{text}");
+}
+
+#[test]
+fn a_terminal_without_a_held_command_has_no_key_and_loads_as_before() {
+    let (_dir, path) = temp("no-held");
+    let mut terminal = stored("t9");
+    terminal.held = None;
+    let spaces = layout(&["s1"]);
+    save(&path, &spaces, 20, vec![terminal], Vec::new(), &[]).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("\"held\""), "{text}");
+    assert_eq!(load(&path).unwrap().terminals[0].held, None);
 }
 
 #[test]

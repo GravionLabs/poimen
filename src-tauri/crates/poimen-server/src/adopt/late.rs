@@ -139,7 +139,10 @@ pub(super) fn retry(
             entry.hostless = Some(hostless);
             inner.terminals.push(entry);
         }
-        None => log_dropped(shared, &t, &format!("its space {} is gone", t.space_id)),
+        None => {
+            log_dropped(shared, &t, &format!("its space {} is gone", t.space_id));
+            held::discard(t.held.as_ref());
+        }
     }
     let shared = Arc::clone(shared);
     thread::spawn(move || retry.run(&shared, over));
@@ -215,6 +218,10 @@ impl Retry {
             ),
         );
         follow(shared, entry, reached, read_from);
+        // Not before: the wait for the marker ends at a terminal without a host.
+        if entry.held.is_some() {
+            held::wait(shared, &self.id);
+        }
         let stream = Arc::clone(&entry.stream);
         shared.persist(&inner);
         drop(inner);
@@ -254,6 +261,7 @@ impl Retry {
             );
             let old = std::mem::replace(&mut inner.terminals[index], ended);
             shared.close_access(old.access.as_ref());
+            held::discard(old.held.as_ref());
             crate::scripts::terminal_ended(shared, &self.id, now);
             old.stream.exited(None);
             shared.verify_ended(&mut inner, &self.id, None);

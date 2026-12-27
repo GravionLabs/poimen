@@ -13,7 +13,7 @@ use crate::space_ops::push_space;
 use crate::tab_ops::{drop_terminal, publish_all};
 use crate::tabs::{Failure, Layout};
 use crate::typing::{self, Kind, Typing};
-use crate::{Inner, Shared, create, host, lock, not_found, start_terminal};
+use crate::{Inner, Shared, create, held, host, lock, not_found, start_terminal};
 
 /// What [`build_tabs`] built.
 pub(crate) struct Built {
@@ -101,10 +101,10 @@ impl Pane {
     fn typing(self, pane: &str, command: Option<&String>, kind: Kind) -> Option<Typing> {
         Some(Typing {
             pane: pane.to_string(),
+            terminal: self.terminal.id,
             writer: self.writer?,
             command: command?.clone(),
             setup: kind == Kind::Setup,
-            wait: None,
             root: kind == Kind::Root,
         })
     }
@@ -296,8 +296,11 @@ pub(crate) fn build_tabs(
             Err((_, e)) => warnings.push(format!("setup not started: {e}")),
         }
     }
-    if let (true, Some(id)) = (build.setup_wait, &setup_terminal) {
-        typing::hold_root(&mut typing, id);
+    // Held before the caller saves the space, so the file has it from the start.
+    if let (true, Some(id)) = (build.setup_wait, &setup_terminal)
+        && let Some((terminal, held)) = typing::hold_root(&mut typing, id)
+    {
+        held::hold(shared, &terminal, held);
     }
     Ok(Built {
         tab_ids,

@@ -51,6 +51,7 @@ mod sandbox_access;
 mod schedule;
 mod scripts;
 mod server_dir_guard;
+mod setup_hold;
 mod slow_start;
 mod space_apply_layout;
 mod space_create;

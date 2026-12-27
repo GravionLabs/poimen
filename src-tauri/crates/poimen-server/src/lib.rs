@@ -29,6 +29,7 @@ mod emulator;
 mod file_write;
 mod finished;
 pub mod gemini;
+mod held;
 mod hex_color;
 mod hibernate;
 pub mod history;
@@ -80,7 +81,7 @@ use terminal_start::{start_terminal, terminal_create};
 mod tokens;
 use records::records_event;
 use tab_ops::{close_entry, publish_all};
-use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
+use tokens::{TokenEntry, terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
 mod transcript;
 use transcript::{Followed, agent_transcript};
@@ -173,12 +174,8 @@ struct TerminalEntry {
     question_reported_ms: Option<u64>,
     /// The latest agent session of this terminal (#1232), kept after `/clear` and `gone`.
     last_agent: Option<store::LastAgent>,
-}
-
-struct TokenEntry {
-    name: String,
-    source: String,
-    expires: Option<Instant>,
+    /// The command waiting for the setup of its space.
+    held: Option<held::HeldCommand>,
 }
 
 impl TerminalEntry {
@@ -238,6 +235,7 @@ impl TerminalEntry {
             account: self.info.account.clone(),
             sandbox: self.info.sandbox.clone(),
             last_agent: self.last_agent.clone(),
+            held: self.held.clone(),
             tokens,
         })
     }
