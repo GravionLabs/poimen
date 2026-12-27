@@ -48,6 +48,24 @@ Binding for every UI change. Read the base guide named above first (installed by
 - The shell owns focus, Tab, Escape and Enter. `[cancelDefault]="true"` puts the focus on Cancel for a destructive or risky confirmation.
 - A dialog spec checks focus on open, Escape and focus return with `ui/dialog-shell/dialog-contract.ts`.
 
+### Flow nodes (#2760)
+
+A node of the Flow tab shows its kind by the bar at the top, the icon and the word, and its state by the stripe at the left, the border and the sign in the corner (`hx-flow`): one color never says both.
+The map is `src/app/bottom-panel/flow-kinds.ts`; an unknown kind is neutral.
+
+| Kind | Tone of Helix | Icon | Word |
+| --- | --- | --- | --- |
+| `main` | violet | `target` | main |
+| `run` | violet | `runs` | run |
+| `skill` | teal | `puzzle` | skill |
+| `task` | teal | `squareCheck` | task |
+| `agent` | blue | `agent` | subagent |
+| `worker` | blue | `agent` | worker |
+| `terminal` | orange | `terminal` | started agent |
+| `step` | neutral | `layers` | step |
+
+A line has the state of the node it leads to.
+
 ## UX rules
 
 ### Feedback (#1040)

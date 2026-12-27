@@ -1,10 +1,8 @@
 <hx-flow
   appKeepView
-  appFlowDots
-  appFlowEdges
   appFlowMinimap
-  appFlowSpacing
   class="flow"
+  grid
   [nodes]="steps()"
   [connections]="connections()"
   [direction]="direction()"
@@ -13,18 +11,18 @@
 >
   <ng-template [hxFlowNode]="steps()" let-step>
     @if (step.run; as node) {
-      <div
-        class="node run-node"
-        [class]="'node run-node ' + node.kind + ' tone-' + node.tone"
-        [class.running]="node.running"
-        [appFlowNodeRole]="false"
-      >
-        @if (node.kind !== "run") {
-          <span class="dot in" [class.vertical]="direction() === 'TB'"></span>
-        }
+      <div [class]="'node run-node ' + node.kind" [appFlowNodeRole]="false">
         <div class="row">
-          <span class="kind">{{ node.kind }}</span>
-          <span class="status" [attr.data-tone]="node.tone">{{ node.label }}</span>
+          @let kind = kindOf(node.kind);
+          <span class="hx-flow-type">
+            <span class="hx-flow-icon" aria-hidden="true">
+              <app-icon [name]="kind.icon" [size]="14" />
+            </span>
+            <span class="hx-flow-kind">{{ kind.word }}</span>
+          </span>
+          <span class="status" [attr.data-state]="step.state" [attr.data-tone]="node.tone">{{
+            runStatus(node)
+          }}</span>
         </div>
         <div class="title">{{ node.title }}</div>
         @if (workers().get(node.id)?.state === "failed") {
@@ -84,31 +82,24 @@
             />
           </button>
         }
-        <span class="dot out" [class.vertical]="direction() === 'TB'"></span>
       </div>
     } @else if (step.agent; as node) {
       <div
-        class="node"
         [class]="'node ' + node.kind"
-        [class.running]="node.status === 'running'"
-        [class.failed]="node.status === 'failed'"
         [class.closed]="node.closed"
         [class.link]="isLink(node)"
         [attr.title]="tooltip(node)"
         [appFlowNodeRole]="isLink(node)"
       >
-        @if (node.kind !== "main") {
-          <span class="dot in" [class.vertical]="direction() === 'TB'"></span>
-        }
         <div class="row">
-          <span class="kind">{{
-            node.kind === "agent"
-              ? "subagent"
-              : node.kind === "terminal"
-                ? "started agent"
-                : node.kind
-          }}</span>
-          <span class="status" [attr.data-status]="node.status">{{ statusText(node) }}</span>
+          @let kind = kindOf(node.kind);
+          <span class="hx-flow-type">
+            <span class="hx-flow-icon" aria-hidden="true">
+              <app-icon [name]="kind.icon" [size]="14" />
+            </span>
+            <span class="hx-flow-kind">{{ kind.word }}</span>
+          </span>
+          <span class="status" [attr.data-state]="step.state">{{ statusText(node) }}</span>
         </div>
         <div class="title" [title]="node.title">{{ node.title }}</div>
         <div class="meta">
@@ -123,7 +114,6 @@
           }
         </div>
         <app-flow-node-tokens [node]="node" />
-        <span class="dot out" [class.vertical]="direction() === 'TB'"></span>
       </div>
     }
   </ng-template>

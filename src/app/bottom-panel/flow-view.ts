@@ -49,13 +49,11 @@ import { TokenTotalsService } from "../core/token-totals";
 import { Subagents, formatDuration } from "../core/transcripts";
 import { WorkerFollows } from "../core/worker-follows";
 import { Icon } from "../ui/icon/icon";
-import { FlowDots } from "./flow-dots";
-import { FlowEdges } from "./flow-edges";
+import { flowKind } from "./flow-kinds";
 import { FlowKeepView } from "./flow-keep-view";
 import { FlowMinimap } from "./flow-minimap";
 import { FlowNodeRole } from "./flow-node-role";
 import { FlowNodeTokens } from "./flow-node-tokens";
-import { FlowSpacing } from "./flow-spacing";
 
 /** A node of the flow as `hx-flow` takes it, with the node of the run or of the agent it draws. */
 type FlowStep = HxFlowNode &
@@ -67,28 +65,33 @@ function described(state: HxFlowState, text: string): { state: HxFlowState; note
 }
 
 function runStep(node: RunFlowNode): FlowStep {
+  // A step that the next one closed has no tone, only the word `done`.
+  const done = node.tone === "success" || (node.kind === "step" && node.label === "done");
   const state = node.running
     ? "current"
     : node.tone === "danger"
       ? "failed"
-      : node.tone === "success"
+      : done
         ? "done"
         : "open";
   return {
     id: node.id,
     label: node.title,
     kind: node.kind,
+    tone: flowKind(node.kind).tone,
     ...described(state, node.label),
     run: node,
   };
 }
 
 function agentStep(node: FlowNode): FlowStep {
-  const state = node.status === "running" ? "current" : node.status;
+  // A closed terminal keeps its last status; nothing says that it still runs.
+  const state = node.status !== "running" ? node.status : node.closed ? "open" : "current";
   return {
     id: node.id,
     label: node.title,
     kind: node.kind,
+    tone: flowKind(node.kind).tone,
     ...described(state, flowStatusText(node)),
     agent: node,
   };
@@ -109,13 +112,10 @@ type WorkerState = "loading" | "ready" | "waiting" | "failed";
 @Component({
   selector: "app-flow-view",
   imports: [
-    FlowDots,
-    FlowEdges,
     FlowKeepView,
     FlowMinimap,
     FlowNodeRole,
     FlowNodeTokens,
-    FlowSpacing,
     HxFlow,
     HxFlowNodeTemplate,
     Icon,
@@ -226,13 +226,17 @@ export class FlowView {
     ...(this.runGraph()?.nodes ?? []).map(runStep),
     ...this.graph().nodes.map(agentStep),
   ]);
-  protected readonly connections = computed<HxFlowConnection[]>(() =>
-    [...(this.runGraph()?.edges ?? []), ...this.graph().edges].map(({ from, to }) => ({
+  /** A line has the state of the node it leads to. */
+  protected readonly connections = computed<HxFlowConnection[]>(() => {
+    const states = new Map(this.steps().map((step) => [step.id, step.state]));
+    return [...(this.runGraph()?.edges ?? []), ...this.graph().edges].map(({ from, to }) => ({
       from,
       to,
-    })),
-  );
+      state: states.get(to),
+    }));
+  });
 
+  protected kindOf = flowKind;
   protected tooltip = flowTooltip;
   protected statusText = flowStatusText;
 
@@ -280,6 +284,12 @@ export class FlowView {
   /** Starts the failed watch of an expanded worker again. */
   protected retryWorker(node: RunFlowNode): void {
     if (node.session) this.follows.retry(this.followKey(node), node.session);
+  }
+
+  /** A worker's label is its role: the state is said beside it. */
+  protected runStatus(node: RunFlowNode): string {
+    if (node.kind !== "worker") return node.label;
+    return `${node.label} · ${node.running ? "running" : "open"}`;
   }
 
   protected runDuration(node: RunFlowNode): string {
