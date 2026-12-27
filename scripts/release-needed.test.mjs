@@ -136,7 +136,10 @@ test("release.yml skips the release steps and every build and carry job without 
   assert.match(release, /SHA: \$\{\{ github\.sha \}\}/);
   const steps = release.split(/\n {6}- /).slice(1);
   const check = steps.findIndex((step) => step.includes("release-needed.mjs"));
-  assert.ok(check > 0 && steps[check - 1].includes("actions/checkout@"), "right after the checkout");
+  assert.ok(
+    check > 0 && steps[check - 1].includes("actions/checkout@"),
+    "right after the checkout",
+  );
   assert.ok(steps.length > check + 1, "there are steps to guard");
   for (const step of steps.slice(check + 1)) {
     assert.match(step, /^ {8}if: \$\{\{ steps\.check\.outputs\.changed == 'true' \}\}$/m, step);
