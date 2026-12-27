@@ -1,7 +1,7 @@
 # Backend, server and protocol
 
 poimen-server, its protocol, the client, the PTY host and the app's backend that talks to them.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 
 - `backend-and-server/app-backend.md`: before you touch the `Backend` trait, `poimen_backend.rs`, a Tauri command or the start and restart of the server.

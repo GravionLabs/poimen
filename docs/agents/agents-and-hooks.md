@@ -1,7 +1,7 @@
 # Agents, hooks and harnesses
 
 Agent status hooks, integrations, harnesses, agent actions, workers and limits.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 
 - `agents-and-hooks/hook-install.md`: before you touch a hook installer, `poimen-server integration` or the hook offer of the app.

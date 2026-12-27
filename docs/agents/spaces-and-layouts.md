@@ -1,7 +1,7 @@
 # Spaces, layouts, projects and trust
 
 Creating spaces, layouts, templates, the project file, worktrees, repositories and trust.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 
 - `spaces-and-layouts/creating-spaces.md`: before you touch `space.create`, `space.apply_layout`, "New space…", a linked issue or the start lane.
