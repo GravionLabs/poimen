@@ -49,7 +49,7 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) mod tests {
     use super::*;
 
