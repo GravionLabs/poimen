@@ -8,7 +8,7 @@ Write tools: `start_agent`, `prompt_agent`, `start_shell`, `write_terminal`, `st
 
 Call `limit_state` (usage limits per account) before you start work, or after a refused `start_agent`.
 
-When the user is asked in the app:
+`prompt_agent` types only text a reader can see:\n\n- A control character other than newline and tab is refused, and so is an invisible format character (Unicode category Cf), except U+200D inside an emoji. The error names it as `U+XXXX` with its position; send the text again without it.\n- A text whose first non-space character is `!` is always refused (shell mode).\n- A slash command (`/…`) is typed unchanged.\n\nWhen the user is asked in the app:
 
 - In your own space, `start_agent` without `worktree`, `start_shell`, `prompt_agent` and `stop_terminal` just run.
 - In another space they ask. `request_grant` asks once for a scope of spaces and tools; `revoke_grant` ends it.

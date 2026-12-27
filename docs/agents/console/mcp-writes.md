@@ -9,6 +9,8 @@ Read before you touch a write tool, a start or prompt of an agent or `report_don
 - The dispatch id is made only once the prompt is about to be typed, so a refused prompt keeps the running dispatch.
   A report without `dispatch` and its deprecation note go after one release.
 - Terminal ids are only unique per server, so `report_done` appends to a running run only when that run belongs to this machine's terminal.
+- The text rule of `prompt_agent` lives in the tool, not in `terminal.input`, which also carries keys.
+  It is the only guard in the caller's own space, where an owned terminal is prompted without `authorize`, so it runs first.
 - `prompt_agent` checks the limit gate before it asks for permission, slash commands included.
 - A group prompt is the single-terminal prompt per target, so its rules hold per terminal.
   A hibernated terminal is skipped, because the text would reach its shell.

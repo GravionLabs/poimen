@@ -262,6 +262,10 @@ fn prompt_agent_is_refused_at_the_threshold_before_anything_is_typed() {
             "{message}"
         );
     }
+    // A text that is never typed is refused for itself, before the gate (#2521).
+    let r = f.call("prompt_agent", json!({"terminal": target, "text": "!ls"}));
+    let message = r["content"][0]["text"].as_str().unwrap_or("");
+    assert!(message.contains("starts with `!`"), "{message}");
     let listed = f.client.list_terminals(None).unwrap();
     assert_eq!(
         listed.iter().find(|t| t.id == target).unwrap().dispatch,
