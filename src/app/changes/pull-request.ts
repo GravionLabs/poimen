@@ -4,6 +4,7 @@ import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubPulls } from "../github/pulls";
 import { Changes } from "./changes";
+import { generationId } from "./generation-id";
 import { PrBases } from "./pr-base";
 
 /** Where the pull request lives, by the repository's `origin` (#1001). */
@@ -76,7 +77,6 @@ export class CreatePullRequest {
   readonly state = signal<PullState | null>(null);
   readonly dialog = signal<PullDialog | null>(null);
   private run = 0;
-  private generation = 0;
   private currentDraft: string | null = null;
 
   /** The branch is pushed, has no open pull request and is not the base itself. */
@@ -144,7 +144,7 @@ export class CreatePullRequest {
     const d = this.dialog();
     const harness = this.harness();
     if (!d || !harness || d.drafting || d.creating) return;
-    const id = `pull-request-${++this.generation}`;
+    const id = generationId("pull-request");
     this.currentDraft = id;
     this.patch({ drafting: true, error: null });
     try {

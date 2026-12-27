@@ -401,3 +401,61 @@ fn integration_changes_this_machine_only() {
         }
     }
 }
+
+#[test]
+fn wait_read_and_close_arguments() {
+    let wait = |terminals: &[&str], timeout, json| {
+        Ok(Command::Wait(WaitArgs {
+            terminals: terminals.iter().map(|t| t.to_string()).collect(),
+            timeout,
+            json,
+        }))
+    };
+    assert_eq!(p(&["wait", "t1"]), wait(&["t1"], None, false));
+    assert_eq!(
+        p(&["wait", "t1", "--timeout", "5", "t2", "--json"]),
+        wait(&["t1", "t2"], Some(5), true)
+    );
+    let read = |lines, agent, json| {
+        Ok(Command::Request(Request::Read {
+            terminal: "t1".into(),
+            lines,
+            agent,
+            json,
+        }))
+    };
+    assert_eq!(p(&["read", "t1"]), read(None, false, false));
+    assert_eq!(
+        p(&["read", "t1", "--lines", "500"]),
+        read(Some(500), false, false)
+    );
+    assert_eq!(
+        p(&["read", "--agent", "t1", "--json"]),
+        read(None, true, true)
+    );
+    assert_eq!(
+        p(&["close", "t1", "--yes"]),
+        Ok(Command::Request(Request::Close {
+            terminal: "t1".into(),
+            yes: true
+        }))
+    );
+    for bad in [
+        &["wait"][..],
+        &["wait", "--json"],
+        &["wait", "t1", "--timeout"],
+        &["wait", "t1", "--timeout", "-1"],
+        &["wait", "t1", "--timeout", "1.5"],
+        &["wait", "t1", "--forever"],
+        &["read"],
+        &["read", "t1", "t2"],
+        &["read", "t1", "--lines", "0"],
+        &["read", "t1", "--lines", "501"],
+        &["read", "t1", "--agent", "--lines", "3"],
+        &["close"],
+        &["close", "t1", "t2"],
+        &["close", "t1", "--force"],
+    ] {
+        assert!(p(bad).is_err(), "{bad:?}");
+    }
+}

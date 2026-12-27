@@ -3,7 +3,8 @@
 Read before you add or change a test in `e2e/`, or the demo or fake backend.
 
 - `pnpm e2e` sees what Vitest cannot: real layout, focus, keys and dialogs.
-- Demo variant (`openDemo`): rich fixed data, for smoke tests of whole views and for the screenshots.
+- Demo variant (`openDemo`): rich fixed data, for smoke tests of whole views, the write flows and the screenshots.
+  A write a flow needs keeps its result until the page reloads (the `-state.ts` files of `src/demo/poimen/`): an answer that returns nothing and changes nothing lets the flow pass without showing it works.
   A test ends with `expectNoFailures(page)` and `expect(errors()).toEqual([])`.
 - Fake variant (`openFake`): answers only what the test gives and logs every call, for interaction tests.
   Both variants come from one build, chosen by `?backend=fake`.

@@ -5,7 +5,9 @@
 
 use super::run_files::{self, Attribution};
 use super::runs::{only_keys, optional_text, unknown_run};
-use super::{Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, report, server_error, status_of};
+use super::{
+    Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, is_terminal_id, report, server_error, status_of,
+};
 use notify::{RecursiveMode, Watcher};
 use poimen_client::Client;
 use poimen_client::agent::{CANCEL_TICK, Watched, holds_done};
@@ -236,12 +238,6 @@ impl TerminalTarget {
         }
         v
     }
-}
-
-/// Whether `id` has the shape of an id the server gives a terminal (`t` and a number).
-fn is_terminal_id(id: &str) -> bool {
-    id.strip_prefix('t')
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn string_list(args: &Value, key: &str) -> Result<Vec<String>, Fail> {
