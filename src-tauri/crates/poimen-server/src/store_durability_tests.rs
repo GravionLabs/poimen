@@ -141,7 +141,10 @@ fn a_newer_version_is_refused_and_the_file_stays_untouched() {
     let text = r#"{"version":2,"spaces":[],"future":{"x":1}}"#;
     fs::write(&path, text).unwrap();
     let newer = load(&path).unwrap_err();
-    assert_eq!((newer.found, newer.known), (2, VERSION));
+    assert!(
+        matches!(newer, Refused::Newer { found: 2, .. }),
+        "{newer:?}"
+    );
     assert!(newer.to_string().contains("version 2"), "{newer}");
     assert!(newer.to_string().contains("server.json"), "{newer}");
     assert_eq!(fs::read_to_string(&path).unwrap(), text);
@@ -543,7 +546,7 @@ fn a_file_and_a_backup_with_a_bad_entry_each_keep_the_rest() {
 }
 
 #[test]
-fn an_unreadable_file_counts_as_damaged_and_a_missing_one_does_not() {
+fn a_file_with_invalid_content_counts_as_damaged_and_a_missing_one_does_not() {
     let (_dir, path) = fresh("damaged-flag");
     assert!(!load(&path).unwrap().damaged);
     fs::write(&path, "{ nope").unwrap();

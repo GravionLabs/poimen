@@ -5,6 +5,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub use poimen_protocol::files::state_file_path;
 use poimen_protocol::{
@@ -18,6 +19,10 @@ use crate::scheduler::{
     Alerts, Notes, Persisted, ScriptRegistration, StoredPrWatch, StoredSchedule,
 };
 use crate::tabs::Layout;
+
+mod read;
+pub(crate) use read::Refused;
+use read::{Read, read_file};
 
 fn current_version() -> u64 {
     VERSION
@@ -377,7 +382,7 @@ pub(crate) struct Stored {
     /// The grants of the current file; none when it was damaged, missing or any grant in it does
     /// not parse (never a part of them, never the backup's, which may predate a revocation).
     pub(crate) grants: Vec<StoredGrant>,
-    /// A file could not be read, or not all of it: terminals may be missing from the list.
+    /// A file was damaged, or not all of it could be read: terminals may be missing from the list.
     pub(crate) damaged: bool,
 }
 
@@ -386,42 +391,12 @@ pub(crate) const VERSION: u64 = 1;
 /// How many `server.json.damaged-<unix seconds>` files are kept.
 const KEEP_DAMAGED: usize = 3;
 
-/// A state file written by a newer server: this one neither reads nor writes it.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Newer {
-    pub(crate) file: PathBuf,
-    pub(crate) found: u64,
-    pub(crate) known: u64,
-    /// Set instead of the versions when a damaged file could not be moved aside: a save would
-    /// overwrite the good copy with it, so the server does not start.
-    pub(crate) stuck: Option<String>,
-}
-
-impl std::fmt::Display for Newer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if let Some(cause) = &self.stuck {
-            return write!(
-                f,
-                "{} is damaged and could not be moved aside: {cause}",
-                self.file.display()
-            );
-        }
-        write!(
-            f,
-            "{} has version {}, this poimen-server knows version {}; update poimen-server, nothing was changed",
-            self.file.display(),
-            self.found,
-            self.known
-        )
-    }
-}
-
-/// [`load`] for the start: a file of a newer version is an `InvalidData` error whose message is
+/// [`load`] for the start: a refusal is an `InvalidData` error whose message is
 /// also written to `server.log` (the line the app shows as the start failure). Called before the
 /// socket is touched, so a refused start leaves no stale entry.
 pub(crate) fn load_or_refuse(path: &Path) -> io::Result<Stored> {
-    load(path).map_err(|newer| {
-        let message = newer.to_string();
+    load(path).map_err(|refused| {
+        let message = refused.to_string();
         let now = poimen_protocol::files::utc_now();
         crate::log::append(
             &crate::log::path(path),
@@ -442,34 +417,6 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-enum Read {
-    Missing,
-    Good(Box<Parsed>),
-    Newer(u64),
-    Damaged(String),
-}
-
-fn read_file(path: &Path) -> Read {
-    #[derive(Deserialize)]
-    struct Probe {
-        version: Option<u64>,
-    }
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Read::Missing,
-        Err(e) => return Read::Damaged(e.to_string()),
-    };
-    match serde_json::from_str::<Probe>(&text) {
-        Ok(Probe { version: Some(v) }) if v > VERSION => return Read::Newer(v),
-        Ok(_) => {}
-        Err(e) => return Read::Damaged(e.to_string()),
-    }
-    match serde_json::from_str::<RawFile>(&text) {
-        Ok(raw) => Read::Good(Box::new(Parsed::new(raw))),
-        Err(e) => Read::Damaged(e.to_string()),
-    }
-}
-
 fn note(path: &Path, message: &str) {
     crate::log::line(&crate::log::path(path), "store", message);
 }
@@ -484,7 +431,7 @@ enum Aside {
     Copy,
 }
 
-/// Moves or copies a file that could not be read (or not all of it) to
+/// Moves or copies a damaged file (or one with entries that do not parse) to
 /// `<name>.damaged-<unix seconds>` (a name that is free), keeps the newest [`KEEP_DAMAGED`] of
 /// those and removes the older ones.
 fn set_aside(path: &Path, cause: &str, how: Aside) -> io::Result<()> {
@@ -551,21 +498,28 @@ fn set_aside(path: &Path, cause: &str, how: Aside) -> io::Result<()> {
 /// `.damaged-<unix seconds>` (never overwritten) and the backup is tried, else the layout is
 /// empty; each case writes a line. A file of which only some entries do not parse is used without
 /// them, after a copy of it was set aside. A file of a newer version is left untouched and
-/// refused.
-pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
+/// refused, and so is one that cannot be read, or a needed backup that cannot ([`read`]).
+pub(crate) fn load(path: &Path) -> Result<Stored, Refused> {
+    load_with(path, |file| fs::read_to_string(file), std::thread::sleep)
+}
+
+/// [`load`] with the file read and the wait between two tries as parameters.
+fn load_with(
+    path: &Path,
+    mut read: impl FnMut(&Path) -> io::Result<String>,
+    mut wait: impl FnMut(Duration),
+) -> Result<Stored, Refused> {
     let backup = backup_path(path);
-    let newer = |file: &Path, found| Newer {
+    let newer = |file: &Path, found| Refused::Newer {
         file: file.to_path_buf(),
         found,
-        known: VERSION,
-        stuck: None,
     };
-    let stuck = |file: &Path, e: io::Error| Newer {
-        stuck: Some(e.to_string()),
-        ..newer(file, 0)
+    let stuck = |file: &Path, e: io::Error| Refused::Stuck {
+        file: file.to_path_buf(),
+        cause: e.to_string(),
     };
     // Sets a copy of a partly read file aside and writes what it lost.
-    let accept = |from: &Path, parsed: Box<Parsed>| -> Result<(File, Vec<Dropped>), Newer> {
+    let accept = |from: &Path, parsed: Box<Parsed>| -> Result<(File, Vec<Dropped>), Refused> {
         let Parsed {
             file,
             dropped,
@@ -588,11 +542,13 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
         Ok((file, dropped))
     };
     let mut damaged = false;
-    let (mut file, dropped) = match read_file(path) {
+    let (mut file, dropped) = match read_file(path, &mut read, &mut wait)? {
         Read::Good(parsed) => accept(path, parsed)?,
         Read::Newer(v) => return Err(newer(path, v)),
-        read @ (Read::Missing | Read::Damaged(_)) => {
-            let reason = match read {
+        first @ (Read::Missing | Read::Damaged(_)) => {
+            // Read before anything is set aside: a refused start changes no file.
+            let second = read_file(&backup, &mut read, &mut wait)?;
+            let reason = match first {
                 Read::Damaged(cause) => {
                     set_aside(path, &cause, Aside::Move).map_err(|e| stuck(path, e))?;
                     damaged = true;
@@ -600,7 +556,7 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
                 }
                 _ => "missing",
             };
-            match read_file(&backup) {
+            match second {
                 Read::Good(parsed) => {
                     let (mut file, dropped) = accept(&backup, parsed)?;
                     note(
