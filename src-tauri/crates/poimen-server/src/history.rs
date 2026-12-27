@@ -10,9 +10,9 @@
 //!
 //! The server only queues a record ([`History::output`], [`History::resize`]): a worker thread
 //! owns the files, so the PTY path never waits for the disk. A full queue drops the record and
-//! logs it once. A failed write is logged once per terminal until a write succeeds again; records are
-//! dropped for [`RETRY`] before the next try, and the next one written follows a [`Record::Hole`].
-//! Neither stops the terminal.
+//! logs it once. A failed write is logged once per terminal until a write succeeds again; the
+//! records of that terminal are dropped for a while before the next try, and the next one written
+//! follows a [`Record::Hole`]. Neither stops the terminal.
 //! Terminal output is on disk here: see the privacy rule in the ADR.
 
 use std::collections::{HashMap, HashSet};
