@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { signal } from "@angular/core";
+import { Injector, runInInjectionContext, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -189,6 +189,35 @@ describe("CreatePullRequest (#996)", () => {
     await running;
     expect(calls.some((c) => c["cmd"] === "changes_generate_cancel")).toBe(true);
     expect(pr.dialog()).toMatchObject({ title: "", drafting: false });
+  });
+
+  it("cancelling the draft of one tab leaves the one of another tab cancellable", async () => {
+    const { pr, handlers } = setup();
+    // The one map of running generations of the backend: cancel ends the call it finds.
+    const running = new Map<string, (v: unknown) => void>();
+    handlers["changes_draft_pull_request"] = (args) =>
+      new Promise((r) => running.set(String(args["id"]), r));
+    handlers["changes_generate_cancel"] = (args) => {
+      running.get(String(args["id"]))?.({ title: "cancelled", body: "" });
+      return running.delete(String(args["id"]));
+    };
+    const other = runInInjectionContext(TestBed.inject(Injector), () => new CreatePullRequest());
+    for (const tab of [pr, other]) {
+      await tab.load();
+      tab.open();
+    }
+    const first = pr.draftWithAgent();
+    const second = other.draftWithAgent();
+    expect(running.size).toBe(2);
+
+    await pr.cancelDraft();
+    await first;
+    expect(running.size).toBe(1);
+    expect(other.dialog()).toMatchObject({ drafting: true });
+
+    await other.cancelDraft();
+    await second;
+    expect(running.size).toBe(0);
   });
 });
 

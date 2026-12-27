@@ -292,6 +292,24 @@ mod tests {
     }
 
     #[test]
+    fn cancel_stops_only_its_own_id_and_the_other_stays_cancellable() {
+        tracked("two-ids-a", |a| {
+            tracked("two-ids-b", |b| {
+                assert!(cancel("two-ids-a"));
+                assert!(a.load(Ordering::SeqCst));
+                assert!(!b.load(Ordering::SeqCst));
+            });
+            assert!(!cancel("two-ids-b"));
+            tracked("two-ids-b", |b| {
+                tracked("two-ids-c", |_| {});
+                assert!(cancel("two-ids-b"));
+                assert!(b.load(Ordering::SeqCst));
+            });
+        });
+        assert!(!cancel("two-ids-a"));
+    }
+
+    #[test]
     fn cancel_of_an_unknown_id_is_false() {
         assert!(!cancel("nobody"));
     }
