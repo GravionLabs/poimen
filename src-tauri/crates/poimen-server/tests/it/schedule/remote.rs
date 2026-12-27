@@ -17,7 +17,7 @@ const PATH: &str = ".agents/scripts/tidy.md";
 impl Dirs {
     /// The user config trusting `SCRIPT` on the machine with the schedule consent; `triggers` goes
     /// to the user config.
-    fn trusting_remote(&self, schedule: bool, triggers: Value) {
+    pub(super) fn trusting_remote(&self, schedule: bool, triggers: Value) {
         let entry = if schedule {
             json!({"sha256": sha256_hex(SCRIPT), "schedule": true})
         } else {
@@ -38,46 +38,46 @@ impl Dirs {
 }
 
 /// A fake app: a subscription of kind `app` that keeps the `schedule.due` events.
-struct App {
+pub(super) struct App {
     client: Client,
     due: Receiver<u64>,
 }
 
 impl App {
-    fn due_ms(&self) -> u64 {
+    pub(super) fn due_ms(&self) -> u64 {
         self.due.recv_timeout(LONG).expect("a schedule.due event")
     }
 
-    fn no_due(&self) {
+    pub(super) fn no_due(&self) {
         assert_eq!(self.due.try_recv().ok(), None, "no schedule.due expected");
     }
 
-    fn claim(&self, due_ms: u64) -> ScheduleClaimed {
+    pub(super) fn claim(&self, due_ms: u64) -> ScheduleClaimed {
         let params = json!({"machine": MACHINE, "root": ROOT, "path": PATH, "due_ms": due_ms});
         let result = self.client.request("schedule.claim", params).unwrap();
         serde_json::from_value(result).unwrap()
     }
 
-    fn started(&self, claim: &str, terminal_id: &str) -> Result<Value, ClientError> {
+    pub(super) fn started(&self, claim: &str, terminal_id: &str) -> Result<Value, ClientError> {
         let params = json!({"claim": claim, "terminal_id": terminal_id});
         self.client.request("schedule.started", params)
     }
 
-    fn ended(&self, claim: &str, exit_code: Option<u32>) -> Result<Value, ClientError> {
+    pub(super) fn ended(&self, claim: &str, exit_code: Option<u32>) -> Result<Value, ClientError> {
         let params = json!({"claim": claim, "exit_code": exit_code});
         self.client.request("schedule.ended", params)
     }
 }
 
 impl Env<'_> {
-    fn register_remote(&self, cron: &str) -> Result<Value, ClientError> {
+    pub(super) fn register_remote(&self, cron: &str) -> Result<Value, ClientError> {
         let params = json!({"root": ROOT, "path": PATH, "sha256": sha256_hex(SCRIPT),
             "machine": MACHINE, "triggers": [{"schedule": cron, "timezone": "UTC"}]});
         self.client.request("schedule.register", params)
     }
 
     /// Subscribes a fake app; waits until the server lists it.
-    fn app(&self) -> App {
+    pub(super) fn app(&self) -> App {
         let client = Client::new(self.dirs.root.join("run/server.sock"));
         let info = ClientInfo {
             kind: ClientKind::App,

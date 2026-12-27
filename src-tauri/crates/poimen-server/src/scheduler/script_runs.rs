@@ -428,6 +428,10 @@ impl Shared {
                 if reg.sha256 != reading.sha256 {
                     continue;
                 }
+                if self.clock_went_back(reg.handled_ms, now, || reg.key()) {
+                    reg.handled_ms = now;
+                    changed = true;
+                }
                 let busy = state.starting.contains(&reg.key()) || reg.running();
                 if let Some(d) =
                     reg.decide(reading, config, now, busy, &mut state.alerts, &mut changed)
