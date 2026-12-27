@@ -42,7 +42,7 @@ mod script_runs;
 mod scripts;
 pub(crate) use alerts::Alerts;
 use alerts::Subject;
-pub(crate) use pr_watch::StoredPrWatch;
+pub(crate) use pr_watch::{Notes, StoredPrWatch};
 pub(crate) use requests::{dispatch, handles};
 use scripts::Registrations;
 pub(crate) use scripts::ScriptRegistration;
@@ -125,6 +125,8 @@ pub(crate) struct Persisted {
     pub(crate) scripts: Vec<ScriptRegistration>,
     /// The watches of spaces on their pull requests (#2581).
     pub(crate) pr_watches: Vec<StoredPrWatch>,
+    /// The notes of the prompts of the watches (#2586).
+    pub(crate) pr_watch_notes: Notes,
 }
 
 /// Schedules without alerts.
@@ -166,6 +168,8 @@ pub(crate) struct State {
     polling: bool,
     /// By space id.
     pr_watches: BTreeMap<String, StoredPrWatch>,
+    /// What the watches typed that no app has acknowledged yet.
+    pr_watch_notes: Notes,
 }
 
 impl State {
@@ -175,6 +179,7 @@ impl State {
             alerts,
             scripts,
             pr_watches,
+            pr_watch_notes,
         } = stored;
         let (remote, scripts): (Vec<_>, Vec<_>) =
             scripts.into_iter().partition(|r| r.machine.is_some());
@@ -201,6 +206,7 @@ impl State {
                 .into_iter()
                 .map(|w| (w.space_id.clone(), w))
                 .collect(),
+            pr_watch_notes,
         }
     }
 
@@ -217,6 +223,7 @@ impl State {
                 .cloned()
                 .collect(),
             pr_watches: self.pr_watches.values().cloned().collect(),
+            pr_watch_notes: self.pr_watch_notes.clone(),
         }
     }
 

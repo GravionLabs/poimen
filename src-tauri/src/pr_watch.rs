@@ -2,7 +2,7 @@
 //! poimen-server, which keeps and polls them.
 
 use poimen_client::ClientError;
-use poimen_client::protocol::{ErrorCode, PrWatchList, PrWatchSet};
+use poimen_client::protocol::{ErrorCode, PrWatchAck, PrWatchList, PrWatchSet};
 use serde_json::Value;
 
 /// The watches of the local server; none from an older server.
@@ -11,6 +11,19 @@ pub async fn pr_watch_list() -> Result<PrWatchList, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let client = poimen_client::Client::default();
         list_of(client.request("pr_watch.list", serde_json::json!({})))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Removes the notes up to the `seq` the app has added to its notifications.
+#[tauri::command]
+pub async fn pr_watch_ack(up_to: u64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        poimen_client::Client::default()
+            .request("pr_watch.ack", serde_json::json!(PrWatchAck { up_to }))
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -61,5 +74,9 @@ mod tests {
         let one = list_of(Ok(serde_json::json!({"watches": [{"space_id": "s1",
             "host": "github.com", "repo": "o/r", "number": 7, "since_ms": 5}]})));
         assert_eq!(one.unwrap().watches[0].number, 7);
+        let noted = list_of(Ok(serde_json::json!({"watches": [], "notes": [{"seq": 3,
+            "at_ms": 5, "space_id": "s1", "space_name": "s", "host": "github.com",
+            "repo": "o/r", "number": 7, "event": "review", "terminal_id": "t1"}]})));
+        assert_eq!(noted.unwrap().notes[0].seq, 3);
     }
 }

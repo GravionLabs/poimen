@@ -208,6 +208,38 @@ fn the_pull_request_watches_round_trip_and_a_bad_one_costs_only_itself() {
 }
 
 #[test]
+fn the_notes_of_the_watches_round_trip_and_a_bad_one_costs_only_itself() {
+    let (_dir, path) = temp("prn");
+    let mut notes = Notes::default();
+    notes.add(
+        serde_json::from_value(serde_json::json!({
+            "seq": 0, "at_ms": 5, "space_id": "s1", "space_name": "s", "host": "github.com",
+            "repo": "o/r", "number": 7, "event": "checks", "terminal_id": "t1",
+        }))
+        .unwrap(),
+    );
+    let schedules = Persisted {
+        pr_watch_notes: notes.clone(),
+        ..Persisted::default()
+    };
+    save(&path, &layout(&["s1"]), 2, Vec::new(), schedules, &[]).unwrap();
+    assert_eq!(load(&path).unwrap().schedules.pr_watch_notes, notes);
+
+    let mut file: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let list = file["pr_watch_notes"]["list"].as_array_mut().unwrap();
+    list.insert(0, serde_json::json!({"seq": 9, "event": "a_newer_one"}));
+    fs::write(&path, file.to_string()).unwrap();
+    assert_eq!(load(&path).unwrap().schedules.pr_watch_notes, notes);
+
+    save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();
+    assert!(
+        !fs::read_to_string(&path)
+            .unwrap()
+            .contains("pr_watch_notes")
+    );
+}
+
+#[test]
 fn a_file_without_terminals_has_no_terminal_key_and_loads_an_empty_list() {
     let (_dir, path) = temp("noterms");
     save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();

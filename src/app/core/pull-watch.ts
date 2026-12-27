@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, Injector, computed, inject, signal } from "@angular/core";
+import { NotificationCenter, type PullWatchNote } from "./notification-center";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
 import { TauriBridge } from "./tauri";
@@ -68,12 +69,15 @@ export function watchMarkText(watch: PullWatchInfo): string {
 /**
  * The watches of pull requests of the local server, by space id (#2583). The server owns them:
  * they are read at the start of every server session, after a change and while there is one.
+ * Every read also carries the notes of the prompts typed, which go to the notification center and
+ * are then acknowledged (#2586).
  * A space of a machine has a qualified id and never matches.
  */
 @Injectable({ providedIn: "root" })
 export class PullWatch {
   private readonly bridge = inject(TauriBridge);
   private readonly injector = inject(Injector);
+  private readonly notifications = inject(NotificationCenter);
   private readonly destroyRef = inject(DestroyRef);
   private readonly list = signal<readonly PullWatchInfo[]>([]);
   readonly watches = computed<ReadonlyMap<string, PullWatchInfo>>(
@@ -103,10 +107,21 @@ export class PullWatch {
   async read(): Promise<void> {
     const request = ++this.requests;
     try {
-      this.apply(request, await this.bridge.invoke("pr_watch_list"));
+      const answer = await this.bridge.invoke("pr_watch_list");
+      this.apply(request, answer);
+      // Also of an outdated answer: a note is added once, whenever it arrives.
+      await this.record(answer);
     } catch {
       // The next read tries again; a server that cannot be reached shows as disconnected.
     }
+  }
+
+  /** Adds the notes of a read to the notification center, then acknowledges them. */
+  private async record(answer: unknown): Promise<void> {
+    const notes = (answer as { notes?: PullWatchNote[] } | undefined)?.notes;
+    if (!notes?.length) return;
+    this.notifications.recordPullWatch(notes);
+    await this.bridge.invoke("pr_watch_ack", { upTo: Math.max(...notes.map((n) => n.seq)) });
   }
 
   /** Switches the watch of the space on the pull request `number` on, without a number off. */
@@ -121,6 +136,8 @@ export class PullWatch {
       const answer = await this.bridge.invoke("pr_watch_set", args);
       // Numbered when it arrived: a read sent before the change does not undo it.
       this.apply(++this.requests, answer);
+      // Without a watch nothing polls: a note typed just before is read now.
+      if (this.list().length === 0) await this.read();
     } catch (e) {
       this.injector.get(SpaceActions).fail(`Watch pull request: ${String(e)}`);
       await this.read();

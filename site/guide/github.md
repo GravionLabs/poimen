@@ -40,6 +40,8 @@ A review comment or review counts only when its author is a person with access t
 
 Each prompt is a fixed text with no text of GitHub in it: the agent reads with `gh` itself and treats what it reads as data. The watch ends after 10 prompts without a new commit or after 30 prompts in total ([settings](/guide/settings#tasks-and-schedules) `github.prWatch.maxPromptsWithoutCommit` and `github.prWatch.maxPrompts`); the last of these prompts is still typed. The reason shows in the line below the switch and in the tooltip of the mark, and switching the watch on again starts anew. A pull request from a fork is never watched. `poimen-server` asks GitHub every 5 minutes with `gh`, also while the app is closed.
 
+Every prompt is an entry of the notification center that names the pull request and its repository, with the space as its title; a click opens the agent's terminal. Prompts sent while the app was closed show at its next start (the last 100 are kept).
+
 The header of the space card and the tab of the agent's terminal show a mark while a space has a watch: an eye, or a crossed-out eye once the watch ended. When nothing happens, the line below the switch says why (the watch ended, `gh` is missing or not logged in, the space has no agent, or a prompt waits). The tooltip of the mark says the same, also when the Checks view is hidden because no pull request is known.
 
 ## Issues

@@ -7,12 +7,16 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use poimen_protocol::files::state_file_path;
-use poimen_protocol::{AgentInfo, AgentWriteAction, GrantEndReason, ScheduleAlert, Space, Tab};
+use poimen_protocol::{
+    AgentInfo, AgentWriteAction, GrantEndReason, PrWatchNote, ScheduleAlert, Space, Tab,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::scheduler::{Alerts, Persisted, ScriptRegistration, StoredPrWatch, StoredSchedule};
+use crate::scheduler::{
+    Alerts, Notes, Persisted, ScriptRegistration, StoredPrWatch, StoredSchedule,
+};
 use crate::tabs::Layout;
 
 fn current_version() -> u64 {
@@ -44,6 +48,9 @@ struct File {
     /// The watches of spaces on their pull requests (#2581); absent without one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pr_watches: Vec<StoredPrWatch>,
+    /// The unacknowledged notes of those watches (#2586); absent while there never was one.
+    #[serde(skip_serializing_if = "Notes::is_unused")]
+    pr_watch_notes: Notes,
     /// The active scoped write grants (ADR 0018, #1453); absent without one. Kept as raw values
     /// so a grant that does not parse costs only the grants, never the spaces and terminals.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -74,6 +81,8 @@ struct RawFile {
     script_schedules: Vec<Value>,
     #[serde(default)]
     pr_watches: Vec<Value>,
+    #[serde(default)]
+    pr_watch_notes: Option<Value>,
     #[serde(default)]
     grants: Vec<Value>,
 }
@@ -124,25 +133,31 @@ fn entries<T: DeserializeOwned>(
         .collect()
 }
 
-/// The alerts without those that do not parse; the counter beside them stays, so no `seq` is
-/// given twice.
-fn alerts(mut raw: Value, dropped: &mut Vec<Dropped>) -> Alerts {
+/// A numbered list (`seq`, `list`: the alerts of the scheduler, the notes of the watches)
+/// without the entries of `list` that do not parse; the counter beside them stays, so no `seq`
+/// is given twice.
+fn numbered<T: DeserializeOwned + Default, E: DeserializeOwned>(
+    [kind, all]: [&'static str; 2],
+    raw: Option<Value>,
+    dropped: &mut Vec<Dropped>,
+) -> T {
+    let Some(mut raw) = raw else {
+        return T::default();
+    };
     if let Some(list) = raw.get_mut("list").and_then(Value::as_array_mut) {
-        list.retain(|alert| match ScheduleAlert::deserialize(alert) {
+        list.retain(|entry| match E::deserialize(entry) {
             Ok(_) => true,
             Err(e) => {
                 dropped.push(Dropped {
-                    kind: "schedule alert",
-                    raw: alert.clone(),
+                    kind,
+                    raw: entry.clone(),
                     cause: e.to_string(),
                 });
                 false
             }
         });
     }
-    entries("schedule alerts", vec![raw], dropped)
-        .pop()
-        .unwrap_or_default()
+    entries(all, vec![raw], dropped).pop().unwrap_or_default()
 }
 
 impl Parsed {
@@ -155,11 +170,18 @@ impl Parsed {
             next_id: raw.next_id,
             terminals: entries("terminal", raw.terminals, &mut dropped),
             schedules: entries("schedule", raw.schedules, &mut dropped),
-            schedule_alerts: raw
-                .schedule_alerts
-                .map_or_else(Alerts::default, |raw| alerts(raw, &mut dropped)),
+            schedule_alerts: numbered::<_, ScheduleAlert>(
+                ["schedule alert", "schedule alerts"],
+                raw.schedule_alerts,
+                &mut dropped,
+            ),
             script_schedules: entries("script schedule", raw.script_schedules, &mut dropped),
             pr_watches: entries("pull request watch", raw.pr_watches, &mut dropped),
+            pr_watch_notes: numbered::<_, PrWatchNote>(
+                ["pull request watch note", "pull request watch notes"],
+                raw.pr_watch_notes,
+                &mut dropped,
+            ),
             grants: raw.grants,
         };
         let mut parsed = Self {
@@ -629,6 +651,7 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
             alerts: file.schedule_alerts,
             scripts: file.script_schedules,
             pr_watches: file.pr_watches,
+            pr_watch_notes: file.pr_watch_notes,
         },
         grants,
         damaged: damaged || !dropped.is_empty(),
@@ -660,6 +683,7 @@ pub(crate) fn save(
         schedule_alerts: schedules.alerts,
         script_schedules: schedules.scripts,
         pr_watches: schedules.pr_watches,
+        pr_watch_notes: schedules.pr_watch_notes,
         grants: grants
             .iter()
             .map(serde_json::to_value)

@@ -26,6 +26,7 @@ fn what_acts_for_the_user_is_refused() {
         "schedule.set",
         "pr_watch.set",
         "pr_watch.list",
+        "pr_watch.ack",
         "scripts.read",
         "device.list",
         "a.new_method",

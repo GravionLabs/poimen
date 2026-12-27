@@ -2,8 +2,10 @@
 //! mode that writes back every byte it gets (like `agent_prompt.rs`), with the fake `gh` of
 //! `github.rs`.
 
-use poimen_client::Attachment;
-use poimen_client::protocol::{Event, PrWatchEnd, PrWatchInfo, PrWatchList, TerminalCreate};
+use poimen_client::protocol::{
+    ErrorCode, Event, PrWatchEnd, PrWatchInfo, PrWatchList, TerminalCreate,
+};
+use poimen_client::{Attachment, ClientError};
 
 use super::*;
 
@@ -580,5 +582,90 @@ fn a_poll_that_answers_after_a_cap_ended_the_watch_changes_nothing() {
     release.send(()).unwrap();
     env.poll(NINE + POLL);
     assert_eq!(env.the_watch().ended, Some(PrWatchEnd::PromptLimit));
+    env.typed(&mut agent, 1);
+}
+
+/// What `pr_watch.list` answers as `notes`; `null` when it has no such key.
+fn notes(env: &Env) -> Value {
+    env.client.request("pr_watch.list", json!({})).unwrap()["notes"].clone()
+}
+
+#[test]
+fn a_prompt_leaves_a_note_until_it_is_acknowledged() {
+    let d = dirs();
+    let env = d.start();
+    let mut agent = env.agent("working");
+    env.poll_and_deliver(NINE);
+    assert_eq!(notes(&env), Value::Null, "nothing typed yet");
+
+    env.report(&mut agent, "idle");
+    env.tick(NINE);
+    let note = json!({
+        "seq": 1, "at_ms": NINE, "space_id": agent.space, "space_name": "s",
+        "host": "github.com", "repo": "o/r", "number": 7, "event": "checks",
+        "terminal_id": agent.terminal,
+    });
+    assert_eq!(notes(&env), json!([note]));
+    assert_eq!(d.server_json()["pr_watch_notes"]["seq"], 1);
+    env.typed(&mut agent, 1);
+
+    // It stays when its watch is switched off, and after a restart.
+    env.client
+        .request("pr_watch.set", json!({"space_id": agent.space}))
+        .unwrap();
+    env.client
+        .request("server.shutdown", json!({"keep_terminals": true}))
+        .unwrap();
+    env.stopped.recv_timeout(LONG).unwrap();
+    drop(env);
+    let env = d.start();
+    assert_eq!(notes(&env), json!([note]));
+
+    // An acknowledgement that cannot be written removes nothing.
+    let block = d.root.join("state/server.json.tmp");
+    std::fs::create_dir(&block).unwrap();
+    let failed = env.client.request("pr_watch.ack", json!({"up_to": 1}));
+    assert!(
+        matches!(
+            failed,
+            Err(ClientError::Server {
+                code: ErrorCode::Internal,
+                ..
+            })
+        ),
+        "{failed:?}"
+    );
+    assert_eq!(notes(&env), json!([note]));
+    std::fs::remove_dir(&block).unwrap();
+
+    env.client
+        .request("pr_watch.ack", json!({"up_to": 0}))
+        .unwrap();
+    assert_eq!(notes(&env), json!([note]), "a later note stays");
+    env.client
+        .request("pr_watch.ack", json!({"up_to": 1}))
+        .unwrap();
+    assert_eq!(notes(&env), Value::Null);
+    assert_eq!(d.server_json()["pr_watch_notes"]["list"], json!([]));
+}
+
+#[test]
+fn a_prompt_that_cannot_be_written_leaves_no_note() {
+    let d = dirs();
+    let env = d.start();
+    let mut agent = env.agent("working");
+    env.poll_and_deliver(NINE);
+    let block = d.root.join("state/server.json.tmp");
+    env.report(&mut agent, "idle");
+    std::fs::create_dir(&block).unwrap();
+    env.tick(NINE);
+    assert_eq!(notes(&env), Value::Null);
+    env.typed(&mut agent, 0);
+
+    std::fs::remove_dir(&block).unwrap();
+    env.turn(&mut agent);
+    env.tick(NINE + MINUTE);
+    // The `seq` of the note that was not kept was not used up.
+    assert_eq!(notes(&env)[0]["seq"], 1);
     env.typed(&mut agent, 1);
 }

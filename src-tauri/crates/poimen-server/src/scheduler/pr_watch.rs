@@ -9,6 +9,7 @@
 //! comments and reviews; what follows from them is in [`deliver`].
 
 mod deliver;
+mod notes;
 mod review;
 
 use std::path::Path;
@@ -17,13 +18,15 @@ use std::thread;
 
 use poimen_core::github::{GhError, repo_of};
 use poimen_core::pr_watch::{Event, checks_failed};
-use poimen_protocol::{ErrorCode, PrWatchEnd, PrWatchInfo, PrWatchList, PrWatchSet};
+use poimen_protocol::{ErrorCode, PrWatchAck, PrWatchEnd, PrWatchInfo, PrWatchList, PrWatchSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::conditional::Reader;
 use super::github::{PAGE, Poll, Polling, error_text};
 use crate::{ApiResult, Inner, Shared, lock};
+
+pub(crate) use notes::Notes;
 
 /// A watch, as `server.json` keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,10 +278,12 @@ pub(super) fn set(shared: &Shared, params: PrWatchSet) -> ApiResult {
     Ok(answer(&inner))
 }
 
+/// What `pr_watch.set` answers.
 fn answer(inner: &Inner) -> Value {
     let watches = inner.schedules.pr_watches.values();
     json!(PrWatchList {
         watches: watches.map(|w| w.info(inner)).collect(),
+        notes: Vec::new(),
     })
 }
 
@@ -296,9 +301,28 @@ fn read_checks(reader: &Reader, watch: &StoredPrWatch, sha: &str) -> Result<bool
         .map_err(|e| unknown(format!("the checks have an unknown shape: {e}")))
 }
 
-/// `pr_watch.list`: the watches.
+/// `pr_watch.list`: the watches and the notes nobody has acknowledged.
 pub(super) fn list(shared: &Shared) -> ApiResult {
-    Ok(answer(&lock(&shared.inner)))
+    let inner = lock(&shared.inner);
+    let watches = inner.schedules.pr_watches.values();
+    Ok(json!(PrWatchList {
+        watches: watches.map(|w| w.info(&inner)).collect(),
+        notes: inner.schedules.pr_watch_notes.list().to_vec(),
+    }))
+}
+
+/// `pr_watch.ack`: removes the notes an app has shown; they stay when that cannot be written.
+pub(super) fn ack(shared: &Shared, params: PrWatchAck) -> ApiResult {
+    let mut inner = lock(&shared.inner);
+    let former = inner.schedules.pr_watch_notes.clone();
+    if inner.schedules.pr_watch_notes.ack(params.up_to) && !shared.persist(&inner) {
+        inner.schedules.pr_watch_notes = former;
+        return Err((
+            ErrorCode::Internal,
+            "server.json could not be written".to_owned(),
+        ));
+    }
+    Ok(json!({}))
 }
 
 impl Shared {
