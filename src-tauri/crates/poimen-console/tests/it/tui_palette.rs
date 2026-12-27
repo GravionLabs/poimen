@@ -439,6 +439,50 @@ fn project_entries_are_listed_and_run_behind_the_trust_gate() {
     r.detach();
 }
 
+const TABS_PROJECT: &str = r#"{"presets": [{"name": "pair", "tabs": [
+    {"name": "api", "command": "echo $POIMEN_TERMINAL_ID > api.id",
+     "children": [{"name": "logs", "command": "echo $POIMEN_TERMINAL_ID > logs.id"}]},
+    {"name": "web", "root": {"kind": "split", "direction": "right", "children": [
+        {"kind": "terminal", "name": "web", "command": "echo $POIMEN_TERMINAL_ID > web.id"},
+        {"kind": "terminal", "name": "css", "command": "echo $POIMEN_TERMINAL_ID > css.id"}]}}]}]}"#;
+
+#[test]
+fn a_tabs_preset_opens_one_tab_each_and_types_each_command_into_its_own_terminal() {
+    let f = fixture("tabs-preset", "{}");
+    let dir = f.project("proj", TABS_PROJECT);
+    f.space_with_terminal("proj", &dir);
+    let shell = f.model().terminals[0].id.clone();
+    let r = start(&f, None);
+    r.wait_for("proj");
+    r.pick("Preset: pair");
+    r.wait_for("It runs these commands");
+    assert_eq!(f.model().terminals.len(), 1);
+    r.key(KeyCode::Char('t'));
+
+    // Each command writes the id of the terminal it was typed into.
+    for name in ["api", "logs", "web", "css"] {
+        let file = Path::new(&dir).join(format!("{name}.id"));
+        let written = || std::fs::read_to_string(&file).unwrap_or_default();
+        wait_until(&format!("{name} ran its command"), || {
+            written().ends_with('\n')
+        });
+        let model = f.model();
+        let own = model.terminals.iter().find(|t| t.name == name).unwrap();
+        assert_eq!(written().trim(), own.id, "{name}");
+    }
+    let mut tabs: Vec<(String, usize)> = f
+        .model()
+        .tabs
+        .iter()
+        .filter(|t| !t.root.terminal_ids().contains(&shell.as_str()))
+        .map(|t| (t.name.clone(), t.root.terminal_ids().len()))
+        .collect();
+    tabs.sort();
+    let want = [("api", 1), ("logs", 1), ("web", 2)];
+    assert_eq!(tabs, want.map(|(n, c)| (n.to_owned(), c)));
+    r.detach();
+}
+
 #[test]
 fn declining_a_project_entry_runs_nothing() {
     let f = fixture("entry-decline", "{}");
