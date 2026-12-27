@@ -84,6 +84,7 @@ async function setup(
       Promise.resolve<NotificationPermission>(ask ? "granted" : permission),
     ),
     settings: vi.fn(() => Promise.resolve({ stayConnected: false, canStayConnected: false })),
+    removeMachine: vi.fn((_machineId: string) => Promise.resolve()),
   };
   TestBed.configureTestingModule({ providers: [{ provide: Bridge, useValue: bridge }] });
   const fixture = TestBed.createComponent(App);
@@ -328,5 +329,69 @@ describe("App", () => {
     expect(el.querySelector(".machine .empty")?.textContent).toContain(
       "No space is open on this machine.",
     );
+  });
+
+  const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+  const answer = (label: string) =>
+    [...dialog()!.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent?.trim() === label)!
+      .click();
+
+  async function askToRemove(machines: Machine[]) {
+    const view = await setup(() => Promise.resolve([...machines]));
+    view.el.querySelector<HTMLButtonElement>(".remove")!.click();
+    await view.settle();
+    return view;
+  }
+
+  it("removes a machine only once confirmed, with Cancel focused, and says to revoke it", async () => {
+    const machines = [STUDIO];
+    const { el, bridge, settle } = await askToRemove(machines);
+    expect(dialog()?.textContent).toContain(
+      "Remove Machine 66687aad? Using it again needs a new pairing.",
+    );
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Cancel"));
+    answer("Cancel");
+    await settle();
+    expect(bridge.removeMachine).not.toHaveBeenCalled();
+    expect(el.querySelector(".removed")).toBeNull();
+
+    bridge.removeMachine.mockImplementationOnce(() => {
+      machines.length = 0;
+      return Promise.resolve();
+    });
+    el.querySelector<HTMLButtonElement>(".remove")!.click();
+    await settle();
+    answer("Remove");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector(".machine")).toBeNull();
+    });
+    expect(bridge.removeMachine).toHaveBeenCalledExactlyOnceWith(STUDIO.machineId);
+    const notice = el.querySelector(".removed")?.textContent?.replace(/\s+/g, " ");
+    expect(notice).toContain("still lists this phone: revoke it there");
+    expect(notice).toContain("Settings > Backend > Phones");
+    expect(notice).toContain("poimen devices revoke");
+    expect(el.querySelector(".empty")).not.toBeNull();
+
+    el.querySelector<HTMLButtonElement>(".pair")!.click();
+    await settle();
+    [...el.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent?.trim() === "Cancel")!
+      .click();
+    await settle();
+    expect(el.querySelector(".removed")).toBeNull();
+  });
+
+  it("keeps the machine and shows the error when the removal fails", async () => {
+    const { el, bridge, settle } = await askToRemove([STUDIO]);
+    bridge.removeMachine.mockRejectedValueOnce("the machine could not be removed: disk full");
+    answer("Remove");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector(".remove-error")?.textContent).toContain("disk full");
+    });
+    expect(el.querySelector(".machine")).not.toBeNull();
+    expect(el.querySelector(".removed")).toBeNull();
   });
 });

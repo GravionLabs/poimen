@@ -48,10 +48,9 @@ pub async fn open(machine: &PairedMachine, key: &StaticKey) -> Result<Link, Link
     let handshake = |e: poimen_link::SessionError| LinkError::Handshake(e.to_string());
     let (start, first) = start_session(key, &machine.server_key).map_err(handshake)?;
     relay::send_binary(&mut ws, first).await?;
-    let answer = timeout(STEP_TIMEOUT, relay::next_binary(&mut ws))
+    let answer = timeout(STEP_TIMEOUT, relay::first_answer(&mut ws))
         .await
-        .map_err(|_| LinkError::Timeout)?
-        .ok_or(LinkError::Closed)?;
+        .map_err(|_| LinkError::Timeout)??;
     let session = start.finish(&answer).map_err(handshake)?;
     Ok(Link {
         ws,
@@ -173,7 +172,13 @@ pub enum Status {
     /// The device key this machine was paired with is gone or cannot be read: no connection
     /// runs until the user pairs with the machine again.
     PairAgain,
+    /// The machine closed [`REFUSALS`] attempts in a row without an answer: it no longer accepts
+    /// the device's key, as far as the phone can tell. The attempts go on.
+    NotAccepted,
 }
+
+/// How many unanswered attempts in a row make a machine [`Status::NotAccepted`].
+const REFUSALS: u32 = 3;
 
 /// What the loop of a machine reports.
 #[derive(Debug, Clone, PartialEq)]
@@ -234,11 +239,16 @@ pub async fn supervise<D: Dial>(
     mut report: impl FnMut(Report) + Send,
 ) {
     let mut backoff = Backoff::new(timing.first_retry, timing.max_retry);
+    let mut unanswered = 0u32;
     loop {
-        report(Report::Status(Status::Connecting));
+        // A machine that does not accept the phone keeps saying so while it is asked again.
+        if unanswered < REFUSALS {
+            report(Report::Status(Status::Connecting));
+        }
         let error = match refusing(dial.dial(), &mut calls).await {
             Ok((mut conn, info)) => {
                 backoff.reset();
+                unanswered = 0;
                 // Seen first: `Connected` is the change the views read, and a connected machine
                 // then shows when it was reached.
                 report(Report::Seen);
@@ -247,12 +257,22 @@ pub async fn supervise<D: Dial>(
                 }));
                 keep(&mut conn, &timing, &mut calls, &mut report).await
             }
-            Err(error) => error,
+            Err(error) => {
+                unanswered = match error {
+                    LinkError::Unanswered => unanswered.saturating_add(1),
+                    _ => 0,
+                };
+                error
+            }
         };
         let delay = backoff.next_delay();
-        report(Report::Status(Status::Waiting {
-            error: error.to_string(),
-            retry_in_ms: u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+        report(Report::Status(if unanswered < REFUSALS {
+            Status::Waiting {
+                error: error.to_string(),
+                retry_in_ms: u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+            }
+        } else {
+            Status::NotAccepted
         }));
         refusing(sleep(delay), &mut calls).await;
     }

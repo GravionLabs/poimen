@@ -94,6 +94,9 @@ Whoever reads the server's key can pose as the machine, and whoever can write th
 The server ends its session at once, refuses its key and forgets its push token; the relay's help is not needed.
 A lost phone is revoked on every machine it was paired with.
 A phone cannot pair or revoke devices.
+**Removing a machine on the phone** is not revoking: the phone deletes its own entry of the machine and ends the connection, sends nothing, and keeps its device key, which is the one of all its pairings.
+The machine still lists the phone until the user revokes it there.
+A phone learns of a revoke only from the machine closing its new sessions without an answer, and shows that after three such attempts in a row.
 
 ### What a phone may call
 

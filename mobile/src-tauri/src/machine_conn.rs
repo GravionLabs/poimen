@@ -214,7 +214,11 @@ impl MachineConn {
     ) -> Result<(Self, ServerInfo), LinkError> {
         let mut requests = open(machine, key).await?;
         let info = requests.ping().await?;
-        let mut events = open(machine, key).await?;
+        // The machine just accepted the key: an unanswered second session is no refusal of it.
+        let mut events = open(machine, key).await.map_err(|e| match e {
+            LinkError::Unanswered => LinkError::Closed,
+            e => e,
+        })?;
         let id = events.send_request("events.subscribe", json!({})).await?;
         let answer = timeout(STEP_TIMEOUT, events.next_line())
             .await

@@ -661,6 +661,72 @@ async fn a_hidden_phone_notifies_a_waiting_or_done_agent_and_a_revoked_one_does_
         extra.is_err(),
         "a revoked device notifies nothing: {extra:?}"
     );
+
+    // The machine closes each new session without an answer: after three the phone says so.
+    wait_for_machine(&mut revoked.changes, &revoked.app, |m| {
+        m.status == Status::NotAccepted
+    })
+    .await;
+    // Pairing again works as before, and the status goes with the accepted session.
+    pair_again(&running, &relay, &mut revoked, "revoked").await;
+
+    // A remove is local: the machine still lists the phone, which forgot the machine.
+    let listed = running.client.request("device.list", json!({})).unwrap();
+    let machine_id = kept.app.machines()[0].machine_id.clone();
+    kept.app.remove(&machine_id).unwrap();
+    assert!(kept.app.machines().is_empty());
+    assert!(kept.app.machine_data().is_empty());
+    let after = running.client.request("device.list", json!({})).unwrap();
+    let ids = |list: &serde_json::Value| {
+        list["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&after), ids(&listed));
+    // Still listed there, so the machine accepts the kept device key at once and has nothing to
+    // confirm.
+    let events = running.client.subscribe().unwrap();
+    let offer = offer(&running, &relay).await;
+    kept.app.pair_start(&offer.uri, "kept").await.unwrap();
+    requested(events, &offer.offer_id).await;
+    let confirmed = running.client.request(
+        "device.pair.confirm",
+        json!({ "offer_id": offer.offer_id, "accept": true }),
+    );
+    assert!(confirmed.is_err(), "{confirmed:?}");
+    assert_eq!(
+        kept.app.pair_wait(&offer.offer_id).await.unwrap(),
+        PairOutcome::Confirmed
+    );
+    wait_for_machine(&mut kept.changes, &kept.app, |m| {
+        matches!(m.status, Status::Connected { .. })
+    })
+    .await;
+    assert_eq!(
+        kept.app.machines()[0].connection,
+        1,
+        "pairing a removed machine starts clean"
+    );
+}
+
+/// Pairs a revoked `phone` with the machine once more and waits until it is connected.
+async fn pair_again(running: &Running, relay: &Relay, phone: &mut Phone, name: &str) {
+    let events = running.client.subscribe().unwrap();
+    let offer = offer(running, relay).await;
+    phone.app.pair_start(&offer.uri, name).await.unwrap();
+    requested(events, &offer.offer_id).await;
+    confirm(running, &offer.offer_id, true);
+    assert_eq!(
+        phone.app.pair_wait(&offer.offer_id).await.unwrap(),
+        PairOutcome::Confirmed
+    );
+    wait_for_machine(&mut phone.changes, &phone.app, |m| {
+        matches!(m.status, Status::Connected { .. })
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

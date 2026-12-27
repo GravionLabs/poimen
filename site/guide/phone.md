@@ -106,6 +106,14 @@ A phone is paired with each machine on its own, so revoke it on **every machine*
 
 The relay's access token is not on the phone, so a lost phone gives nobody access to the relay. Change the token only when a machine's copy may have leaked: write a new one into the relay's token file, restart the relay and update the token file on every machine.
 
+## Remove a machine from the phone
+
+**Remove** next to a machine in the phone's list, after a confirmation, makes the phone forget that machine: it ends the connection and drops what it knew of its spaces and agents. Using the machine again needs a new pairing.
+
+Removing does **not** revoke the phone. Nothing is sent to the machine, which still lists the phone; revoke it there, in **Settings > Backend > Phones** or with `poimen devices revoke`. If you pair again without revoking, the phone connects at once, the machine keeps its earlier entry for it (with its approvals setting) and answers the confirmation with "this key is already paired".
+
+A machine that revoked the phone shows **This machine no longer accepts this phone** after a few attempts. The phone keeps trying until you remove the machine; pairing with it again works as before. The machine gives no reason, so a machine that holds too many sessions can show the same for a while.
+
 ## What a phone can and cannot do
 
 The server allows a phone a closed list of calls and refuses everything else.

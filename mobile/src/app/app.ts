@@ -6,7 +6,13 @@ import {
   OnInit,
   signal,
 } from "@angular/core";
-import { HxButton, HxMessage, HxProgressSpinner } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxConfirmationService,
+  HxConfirmDialog,
+  HxMessage,
+  HxProgressSpinner,
+} from "@gravionlabs/helix-ui";
 import { Bridge, Machine, NotificationPermission } from "./bridge";
 import { Fleet } from "./machines/fleet";
 import { MachineList } from "./machines/machine-list";
@@ -19,7 +25,15 @@ type View = "machines" | "pairing" | "settings";
 /** The phone app: the paired machines, the pairing of a new one, or the settings. */
 @Component({
   selector: "app-root",
-  imports: [HxButton, HxMessage, HxProgressSpinner, MachineList, PairingView, SettingsView],
+  imports: [
+    HxButton,
+    HxConfirmDialog,
+    HxMessage,
+    HxProgressSpinner,
+    MachineList,
+    PairingView,
+    SettingsView,
+  ],
   templateUrl: "./app.html",
   styles: `
     .home {
@@ -57,10 +71,14 @@ export class App implements OnInit {
   private readonly bridge = inject(Bridge);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly fleet = inject(Fleet);
+  private readonly confirmation = inject(HxConfirmationService);
 
   protected readonly machines = signal<readonly Machine[] | null>(null);
   protected readonly loadError = signal<string | null>(null);
   protected readonly view = signal<View>("machines");
+  /** The name of the machine removed last, which still lists this phone. */
+  protected readonly removed = signal<string | null>(null);
+  protected readonly removeError = signal<string | null>(null);
   /** Whether the phone may notify; `null` until read. */
   protected readonly permission = signal<NotificationPermission | null>(null);
 
@@ -92,6 +110,34 @@ export class App implements OnInit {
     } catch (error) {
       this.loadError.set(String(error));
     }
+  }
+
+  /** Removes `machine` once the user confirmed; the focus starts on Cancel. */
+  protected async remove(machine: Machine): Promise<void> {
+    const confirmed = await this.confirmation.confirmAsync({
+      header: "Remove machine",
+      message: `Remove ${machine.name}? Using it again needs a new pairing.`,
+      acceptLabel: "Remove",
+      rejectLabel: "Cancel",
+      acceptSeverity: "danger",
+    });
+    if (!confirmed) return;
+    this.removed.set(null);
+    this.removeError.set(null);
+    try {
+      await this.bridge.removeMachine(machine.machineId);
+    } catch (error) {
+      this.removeError.set(String(error));
+      return;
+    }
+    this.removed.set(machine.name);
+    await this.refresh();
+  }
+
+  protected pairNew(): void {
+    this.removed.set(null);
+    this.removeError.set(null);
+    this.view.set("pairing");
   }
 
   /** Back from a pairing: a phone that paired a machine asks to notify right away. */
