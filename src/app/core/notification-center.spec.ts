@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_NOTIFICATIONS, NotificationCenter } from "./notification-center";
+import { MAX_NOTIFICATIONS, NotificationCenter, type PullWatchNote } from "./notification-center";
 import type { ScheduleAlert } from "./schedules-model";
 
 const label = (id: string) => `tab ${id}`;
@@ -202,5 +202,42 @@ describe("NotificationCenter.recordSchedules", () => {
     const c = center();
     c.recordSchedules([]);
     expect(c.entries()).toEqual([]);
+  });
+});
+
+describe("NotificationCenter.recordPullWatch", () => {
+  const note = (seq: number, event: PullWatchNote["event"]): PullWatchNote => ({
+    seq,
+    at_ms: seq * 1000,
+    space_id: "s1",
+    space_name: "my space",
+    host: "github.com",
+    repo: "o/r",
+    number: 12,
+    event,
+    terminal_id: "t1",
+  });
+  const all = [note(3, "review"), note(1, "checks"), note(2, "conflict")];
+
+  it("adds one unread entry per note, newest first, for the pane of the prompt", () => {
+    const c = center();
+    c.recordPullWatch(all);
+    expect(c.entries().map((e) => [e.status, e.message, e.time])).toEqual([
+      ["done", "Agent prompted: new review comments on #12 (o/r)", 3000],
+      ["blocked", "Agent prompted: #12 conflicts with its base (o/r)", 2000],
+      ["error", "Agent prompted: the checks of #12 failed (o/r)", 1000],
+    ]);
+    for (const e of c.entries()) {
+      expect([e.label, e.paneId, e.read]).toEqual(["my space", "t1", false]);
+    }
+  });
+
+  it("adds no note twice, but one with a reused seq and another time", () => {
+    const c = center();
+    c.recordPullWatch(all);
+    c.recordPullWatch(all);
+    expect(c.entries()).toHaveLength(3);
+    c.recordPullWatch([{ ...note(1, "checks"), at_ms: 9000 }]);
+    expect(c.entries()).toHaveLength(4);
   });
 });

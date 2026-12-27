@@ -64,6 +64,10 @@ const VIEWS: View[] = [
       await expect(
         page.locator("app-changes-view .cm-content").getByText("configurations").first(),
       ).toBeVisible();
+      // The language of the diff loads lazily, and its colors count for the contrast rule.
+      await expect(
+        page.locator('app-changes-view .cm-content ins > span[class^="ͼ"]').first(),
+      ).toBeVisible();
     },
   },
   {

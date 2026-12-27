@@ -204,6 +204,7 @@ export function createPoimenDemo(): DemoBackend {
     schedules_alerts: { alerts: [] },
     pr_watch_list: { watches: [] },
     pr_watch_set: { watches: [] },
+    pr_watch_ack: null,
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
     changes_guide: GUIDE,

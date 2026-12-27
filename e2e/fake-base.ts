@@ -75,6 +75,7 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     schedules_alerts: { alerts: [] },
     pr_watch_list: { watches: [] },
     pr_watch_set: { watches: [] },
+    pr_watch_ack: null,
     scripts_schedules_reconcile: null,
     scripts_list: {
       projectDir: null,

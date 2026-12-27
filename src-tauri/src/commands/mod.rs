@@ -176,6 +176,7 @@ commands! {
         items::item_link_parse,
         deep_link::item_link_take,
         items::item_preview,
+        pr_watch::pr_watch_ack,
         pr_watch::pr_watch_list,
         pr_watch::pr_watch_set,
         github::task_issues,

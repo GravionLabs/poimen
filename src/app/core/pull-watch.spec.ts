@@ -9,6 +9,7 @@ import {
   watchReason,
   type PullWatchInfo,
 } from "./pull-watch";
+import { NotificationCenter, type PullWatchNote } from "./notification-center";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
 import { tauri } from "./tauri.mock";
@@ -163,6 +164,75 @@ describe("watches of pull requests", () => {
     answers[1]({ watches: [] });
     await off;
     expect(pullWatch.watches().size).toBe(0);
+  });
+});
+
+const note = (seq: number): PullWatchNote => ({
+  seq,
+  at_ms: seq * 1000,
+  space_id: "a",
+  space_name: "s",
+  host: "github.com",
+  repo: "o/r",
+  number: 12,
+  event: "checks",
+  terminal_id: "t1",
+});
+
+describe("the notes of the prompts", () => {
+  const entries = () => TestBed.inject(NotificationCenter).entries();
+
+  it("records them and then acknowledges up to the highest seq", async () => {
+    tauri.answer("pr_watch_list", () => ({ watches: [], notes: [note(4), note(7)] }));
+    let recorded = 0;
+    tauri.answer("pr_watch_ack", () => void (recorded = entries().length));
+    service();
+    sessionStart();
+    await settle();
+    expect(tauri.calls("pr_watch_ack")).toEqual([{ upTo: 7 }]);
+    expect(recorded).toBe(2);
+    expect(entries().map((e) => e.time)).toEqual([7000, 4000]);
+  });
+
+  it("adds nothing again when the acknowledgement failed, and tries it again", async () => {
+    tauri.answer("pr_watch_list", () => ({ watches: [watch()], notes: [note(1)] }));
+    tauri.answer("pr_watch_ack", () => Promise.reject("no server"));
+    service();
+    sessionStart();
+    await settle();
+    await vi.advanceTimersByTimeAsync(PULL_WATCH_POLL_MS);
+    expect(entries()).toHaveLength(1);
+    expect(tauri.calls("pr_watch_ack")).toHaveLength(2);
+  });
+
+  it("acknowledges nothing without a note", async () => {
+    tauri.answer("pr_watch_list", () => ({ watches: [] }));
+    service();
+    sessionStart();
+    await settle();
+    expect(tauri.calls("pr_watch_ack")).toEqual([]);
+  });
+
+  it("records the notes of a read that was sent before a change", async () => {
+    let answer: (value: unknown) => void = () => {};
+    tauri.answer("pr_watch_list", () => new Promise((resolve) => (answer = resolve)));
+    tauri.answer("pr_watch_set", () => ({ watches: [watch()] }));
+    const pullWatch = service();
+    const read = pullWatch.read();
+    await pullWatch.set("a", 12);
+    answer({ watches: [], notes: [note(1)] });
+    await read;
+    expect(entries()).toHaveLength(1);
+    expect(pullWatch.watches().size).toBe(1);
+  });
+
+  it("reads once more when the last watch is switched off", async () => {
+    tauri.answer("pr_watch_set", () => ({ watches: [] }));
+    tauri.answer("pr_watch_list", () => ({ watches: [], notes: [note(1)] }));
+    const pullWatch = service();
+    await pullWatch.set("a");
+    expect(entries()).toHaveLength(1);
+    expect(tauri.calls("pr_watch_ack")).toEqual([{ upTo: 1 }]);
   });
 });
 

@@ -1,13 +1,15 @@
 //! The delivery of a due prompt of a pull request watch to the agent of the space, in every
 //! sweep: the choice of the agent, its readiness, the start gate, the mark and the write. The
-//! mark is stored before anything is typed, so a prompt is typed at most once per head commit,
+//! mark is stored, in one write with a note of the prompt, before anything is typed, so a prompt is typed at most once per head commit,
 //! and the one about review comments once per time they became due. One prompt per sweep: of
 //! several due ones the next follows once the agent is idle or done again. A prompt that reaches a cap ([`Caps`](poimen_core::pr_watch::Caps)) ends the watch in the
 //! same write and is still typed.
 
 use poimen_core::limit_gate;
 use poimen_core::pr_watch::{Event, caps_in, prompt};
-use poimen_protocol::{AgentStatus, PrWatchEnd, Terminal, TerminalStatus};
+use poimen_protocol::{
+    AgentStatus, PrWatchEnd, PrWatchEvent, PrWatchNote, Terminal, TerminalStatus,
+};
 
 use crate::agent_prompt::{draft, type_prompt};
 use crate::{Inner, Shared, lock};
@@ -168,7 +170,31 @@ impl Shared {
         } else {
             None
         };
+        let mut note = PrWatchNote {
+            seq: 0,
+            at_ms: now,
+            space_id: space_id.to_owned(),
+            space_name: String::new(),
+            host: watch.host.clone(),
+            repo: watch.repo.clone(),
+            number: watch.number,
+            event: match event {
+                Event::Conflict => PrWatchEvent::Conflict,
+                Event::Checks => PrWatchEvent::Checks,
+                Event::Review => PrWatchEvent::Review,
+            },
+            terminal_id: asked.terminal_id.clone(),
+        };
+        let spaces = &inner.layout.spaces;
+        if let Some(space) = spaces.iter().find(|s| s.id == space_id) {
+            note.space_name.clone_from(&space.name);
+        }
+        let former_notes = inner.schedules.pr_watch_notes.clone();
+        inner.schedules.pr_watch_notes.add(note);
         let stored = self.persist(&inner);
+        if !stored {
+            inner.schedules.pr_watch_notes = former_notes;
+        }
         let Some(watch) = inner.schedules.pr_watches.get_mut(space_id) else {
             return;
         };

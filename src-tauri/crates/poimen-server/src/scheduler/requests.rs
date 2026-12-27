@@ -78,6 +78,7 @@ pub(crate) fn dispatch(shared: &Shared, request: &Request) -> ApiResult {
         "schedule.ended" => remote::ended(shared, parsed(request)?),
         "pr_watch.set" => pr_watch::set(shared, parsed(request)?),
         "pr_watch.list" => pr_watch::list(shared),
+        "pr_watch.ack" => pr_watch::ack(shared, parsed(request)?),
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
     }
 }
