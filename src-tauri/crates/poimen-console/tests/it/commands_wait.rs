@@ -295,12 +295,10 @@ fn wait_fails_for_a_word_that_is_no_terminal_and_without_a_server() {
 #[test]
 fn read_prints_the_end_of_the_screen() {
     let f = fixture("read", false);
-    let t = f.terminal("printf 'one\\ntwo\\n\\033[31mthree\\033[0m\\n'; sleep 30");
-    let end = Instant::now() + Duration::from_secs(10);
-    while f.run(&["read", &t]).unwrap() != "one\ntwo\nthree\n" {
-        assert!(Instant::now() < end, "timed out: the output");
-        thread::sleep(Duration::from_millis(20));
-    }
+    let t = f.terminal("printf 'one\\ntwo\\n\\033[31mthree\\033[0m\\n'");
+    // Its exit: the output is on the screen then.
+    assert_eq!(waited(&f.client, &[&t, "--timeout", "20"]).0, 8);
+    assert_eq!(f.run(&["read", &t]).unwrap(), "one\ntwo\nthree\n");
     assert_eq!(
         f.run(&["read", &t, "--lines", "2"]).unwrap(),
         "two\nthree\n"
@@ -357,14 +355,12 @@ fn wait_read_and_close_work_over_a_machine() {
         ));
     }
     let f = fixture("machine", true);
-    let t = f.terminal("echo over-there; sleep 30");
-    f.report(&t, 1, AgentStatus::Done, None);
-    assert_eq!(waited(&f.client, &[&t]).1, format!("{t}  done\n"));
-    let end = Instant::now() + Duration::from_secs(10);
-    while f.run(&["read", &t]).unwrap() != "over-there\n" {
-        assert!(Instant::now() < end, "timed out: the output");
-        thread::sleep(Duration::from_millis(20));
-    }
+    let t = f.terminal("echo over-there");
+    assert_eq!(
+        waited(&f.client, &[&t, "--timeout", "20"]).1,
+        format!("{t}  gone\nexit code: 0\n")
+    );
+    assert_eq!(f.run(&["read", &t]).unwrap(), "over-there\n");
     f.run(&["close", &t, "--yes"]).unwrap();
     assert!(!f.listed(&t));
 }
