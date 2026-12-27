@@ -13,7 +13,7 @@ use poimen_core::agent_events::{self, RepoRef};
 use poimen_protocol::files::{now_secs, utc};
 use serde_json::{Value, json};
 
-use super::{Env, Fail, run_files, run_writer, server_error, text_arg};
+use super::{Env, Fail, run_files, run_writer, runs, server_error, text_arg};
 
 /// Appended to every prompt of `start_agent` and `prompt_agent`, so the agent knows how to end
 /// and which assignment it reports on (#1347). One line: a typed newline could submit early.
@@ -46,6 +46,7 @@ const REASON_CHARS: usize = 600;
 
 /// `report_done {dispatch?, outcome, summary, files?}`.
 pub(super) fn report_done(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
+    runs::only_keys(args, &["dispatch", "outcome", "summary", "files"])?;
     let caller = env.terminal_id.filter(|i| !i.is_empty()).ok_or_else(|| {
         Fail::Tool(
             "refused: this agent does not run in a poimen terminal (POIMEN_TERMINAL_ID is not set)"

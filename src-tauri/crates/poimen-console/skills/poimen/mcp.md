@@ -8,4 +8,6 @@ Write tools: `start_agent`, `prompt_agent`, `start_shell`, `write_terminal`, `st
 
 The confirmation of `start_shell` shows the command line, the `cwd` and each `env` variable as `NAME=value`. Its notice in the notification center shows the command line, the `cwd` and the variable names, never their values.
 
+Every tool refuses a parameter it does not know and names it.
+
 Start with `whoami`: `in_poimen: false` means the tools have no terminal of their own.
