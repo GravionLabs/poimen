@@ -341,6 +341,9 @@ pub(crate) struct StoredTerminal {
     /// The last agent session seen in the terminal (#1232); kept after `/clear` or `gone`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last_agent: Option<LastAgent>,
+    /// The command `setupPolicy: "wait"` still holds back; a restarted server waits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) held: Option<crate::held::HeldCommand>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) tokens: Vec<StoredToken>,
 }

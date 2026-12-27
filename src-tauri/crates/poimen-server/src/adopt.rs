@@ -51,6 +51,8 @@ pub(super) fn adopt_terminals(
         let reached = match reached {
             Ok(reached) => reached,
             Err(e) => {
+                // Nothing to type into, also not once it is started again from its history.
+                held::discard(t.held.as_ref());
                 // The host is gone (a reboot): what the log holds stays to look at (#1195).
                 if inner.layout.space(&t.space_id).is_ok()
                     && let Some(ended) = ended(shared, &t)
@@ -72,6 +74,7 @@ pub(super) fn adopt_terminals(
         };
         if inner.layout.space(&t.space_id).is_err() {
             dropped(&format!("its space {} is gone", t.space_id));
+            held::discard(t.held.as_ref());
             reached.kill();
             continue;
         }
@@ -84,7 +87,11 @@ pub(super) fn adopt_terminals(
                 reached.version()
             ),
         );
+        let held = t.held.is_some().then(|| t.id.clone());
         inner.terminals.push(adopted(shared, t, reached));
+        if let Some(id) = held {
+            held::wait(shared, &id);
+        }
     }
     // Now that it is known which terminals still run (#2217).
     crate::scripts::restored(shared, inner);
@@ -169,6 +176,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
         last_typed_ms: None,
         question_reported_ms: None,
         last_agent: t.last_agent.clone(),
+        held: None,
     })
 }
 
@@ -302,6 +310,7 @@ fn adopted(
         last_typed_ms: None,
         question_reported_ms: None,
         last_agent: t.last_agent,
+        held: t.held,
     }
 }
 

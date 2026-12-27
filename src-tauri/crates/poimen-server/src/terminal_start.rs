@@ -254,6 +254,7 @@ pub(crate) fn start_terminal<'a>(
         last_typed_ms: None,
         question_reported_ms: None,
         last_agent: None,
+        held: None,
     });
     shared.publish(Event::TerminalCreated {
         terminal: info.clone(),
