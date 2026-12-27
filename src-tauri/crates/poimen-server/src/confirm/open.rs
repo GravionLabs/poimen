@@ -291,6 +291,7 @@ impl Shared {
 
     /// Records the questions a shutdown forgets; called before the state directory is sealed.
     pub(crate) fn log_forgotten_questions(&self) {
+        self.log_forgotten_worktree_questions();
         for (c, answer) in self.confirms.asks.forget() {
             // An answered one was logged with its answer.
             if answer.is_none() {

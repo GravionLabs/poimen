@@ -536,13 +536,15 @@ fn request(shared: &Shared, p: AgentGrantRequest) -> ApiResult {
             Err(_) => (None, ConfirmReason::Timeout),
         }
     };
-    shared.confirms.grants.asks.remove(&id);
+    let unlogged = shared.confirms.grants.asks.remove(&id);
     if sent {
         shared.publish_to_apps(&Event::AgentGrantResolved { id: id.clone() });
     }
     let result = settle(shared, id, &prepared.ask, outcome, reason);
     let made = result.as_ref().ok().and_then(|r| r.grant.as_ref());
-    shared.log_grant_request(&prepared.ask, reason.into(), made);
+    if unlogged {
+        shared.log_grant_request(&prepared.ask, reason.into(), made);
+    }
     result.map(|r| json!(r))
 }
 

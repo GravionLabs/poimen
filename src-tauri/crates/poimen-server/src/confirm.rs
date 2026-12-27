@@ -155,8 +155,9 @@ pub(crate) fn agent_confirm(shared: &Shared, p: AgentConfirm) -> ApiResult {
             },
         }
     };
-    shared.confirms.asks.remove(&id);
-    shared.log_confirmation(&asked, result.reason.into());
+    if shared.confirms.asks.remove(&id) {
+        shared.log_confirmation(&asked, result.reason.into());
+    }
     if sent {
         shared.publish_to_apps(&Event::AgentConfirmResolved { id });
     }

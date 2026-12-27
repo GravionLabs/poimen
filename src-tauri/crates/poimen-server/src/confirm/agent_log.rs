@@ -118,10 +118,10 @@ impl Shared {
     }
 
     /// The question whether worktree starts need one at all (ADR 0026).
-    pub(super) fn log_worktree_question(&self, p: &AgentWorktreeRuleAsk, reason: ConfirmReason) {
+    pub(super) fn log_worktree_question(&self, p: &AgentWorktreeRuleAsk, answer: Answer) {
         let who = (p.caller_terminal_id.as_str(), p.space_id.as_str(), None);
         let action = AgentWriteAction::StartAgent;
-        self.log_question("worktree_rule", action, who, &p.text, reason.into());
+        self.log_question("worktree_rule", action, who, &p.text, answer);
     }
 
     /// `spaces` are those asked for; `granted` is what the answer made, null for none.

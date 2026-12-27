@@ -271,6 +271,12 @@ fn a_session_prints_started_each_status_and_ended_then_exits_0() {
     assert_eq!(t.run.as_deref(), Some("run-7"));
     assert_eq!(t.task.as_deref(), Some("task-9"));
     assert_eq!(t.name, "my tab");
+    // The start is in the server's log with what allowed it, without the prompt (#2524).
+    let writes = crate::agents_log::of(&f.dir, "write");
+    assert_eq!(writes.len(), 1, "{writes:?}");
+    assert_eq!(writes[0]["action"], "start_agent");
+    assert_eq!(writes[0]["allowed_by"], "own_space");
+    assert_eq!(writes[0]["terminal"], terminal.as_str());
 
     report(&f.client, &terminal, 2, AgentStatus::Working);
     assert_eq!(p.record(), json!({"type": "status", "status": "working"}));

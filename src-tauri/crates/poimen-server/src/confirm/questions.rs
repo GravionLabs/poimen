@@ -143,8 +143,10 @@ impl<C: Clone, A: Clone> Questions<C, A> {
         self.insert(id, caller, context, None, now, due);
     }
 
-    pub(super) fn remove(&self, id: &str) {
-        lock(&self.map).remove(id);
+    /// Drops the question. False when a shutdown forgot it, and so recorded it already.
+    pub(super) fn remove(&self, id: &str) -> bool {
+        let dropped = lock(&self.map).remove(id);
+        !dropped.is_some_and(|q| q.waiter.is_some() && matches!(q.state, State::Used))
     }
 
     /// The user's answer, checked by `check` against the question under the lock. A held call
@@ -274,16 +276,19 @@ impl<C: Clone, A: Clone> Questions<C, A> {
     }
 
     /// Ends what the shutdown of the server forgets: every open question (`None`) and every
-    /// answer nobody took yet, each once.
+    /// answer nobody took yet, each once. No answer is taken for them any more; a held call keeps
+    /// its sender, so it is not woken.
     pub(super) fn forget(&self) -> Vec<(C, Option<A>)> {
-        let mut map = lock(&self.map);
-        let forgotten = map.values().filter_map(|q| match &q.state {
-            State::Open => Some((q.context.clone(), None)),
-            State::Answered(Settled::Answer(a)) => Some((q.context.clone(), Some(a.clone()))),
-            _ => None,
-        });
-        let forgotten = forgotten.collect();
-        map.clear();
+        let mut forgotten = Vec::new();
+        for q in lock(&self.map).values_mut() {
+            let answer = match &q.state {
+                State::Open => None,
+                State::Answered(Settled::Answer(a)) => Some(a.clone()),
+                _ => continue,
+            };
+            forgotten.push((q.context.clone(), answer));
+            q.state = State::Used;
+        }
         forgotten
     }
 }
@@ -424,6 +429,26 @@ mod tests {
             q.answer::<()>("c1", 170, |_| Ok(true)),
             Err(AnswerError::NotFound)
         );
+    }
+
+    #[test]
+    fn a_forgotten_question_is_reported_once_and_takes_no_answer() {
+        let q = Q::default();
+        let rx = q.wait("held", "lead", "h", 100, 1000);
+        q.open("polled", "lead", "p", 100, 1000);
+        q.answer::<()>("polled", 150, |_| Ok(true)).unwrap();
+        let mut forgotten = q.forget();
+        forgotten.sort();
+        assert_eq!(forgotten, [("h", None), ("p", Some(true))]);
+        assert!(q.forget().is_empty());
+        assert_eq!(
+            q.answer::<()>("held", 160, |_| Ok(true)),
+            Err(AnswerError::NotFound)
+        );
+        // The held call is not woken, and learns that its question was recorded.
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Empty));
+        assert!(!q.remove("held"));
+        assert!(q.remove("unknown"));
     }
 
     #[test]

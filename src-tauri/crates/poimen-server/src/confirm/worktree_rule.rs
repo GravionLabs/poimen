@@ -21,6 +21,7 @@ use poimen_protocol::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::agent_log;
 use crate::{ApiResult, Shared, invalid, lock, not_found, parsed};
 
 const FILE: &str = "worktree-workers.json";
@@ -50,6 +51,8 @@ type Answer = Sender<(bool, Option<u32>)>;
 #[derive(Default)]
 pub(super) struct Rules {
     asks: Mutex<HashMap<String, Answer>>,
+    /// The questions `agents.log` has no line of yet.
+    unlogged: Mutex<HashMap<String, AgentWorktreeRuleAsk>>,
     /// One question at a time: a second first start waits and reads the saved answer.
     gate: Mutex<()>,
     /// `None` until the file was read.
@@ -65,6 +68,14 @@ fn root_of(workers: &[Worker], terminal: &str) -> String {
 }
 
 impl Shared {
+    /// Records the worktree rule questions a shutdown forgets.
+    pub(super) fn log_forgotten_worktree_questions(&self) {
+        let forgotten = std::mem::take(&mut *lock(&self.confirms.rules.unlogged));
+        for ask in forgotten.values() {
+            self.log_worktree_question(ask, agent_log::Answer::Withdrawn);
+        }
+    }
+
     fn workers_file(&self) -> PathBuf {
         self.state_file.with_file_name(FILE)
     }
@@ -193,6 +204,7 @@ fn ask(shared: &Shared, p: AgentWorktreeRuleAsk) -> ApiResult {
     let id = shared.secret_id("worktree-rule");
     let (tx, rx) = mpsc::channel();
     lock(&shared.confirms.rules.asks).insert(id.clone(), tx);
+    lock(&shared.confirms.rules.unlogged).insert(id.clone(), p.clone());
     let sent = shared.publish_to_apps(&Event::AgentWorktreeRuleRequested {
         id: id.clone(),
         caller_terminal_id: p.caller_terminal_id.clone(),
@@ -210,7 +222,10 @@ fn ask(shared: &Shared, p: AgentWorktreeRuleAsk) -> ApiResult {
         Some(Ok((false, _))) => ConfirmReason::Declined,
         Some(Err(_)) => ConfirmReason::Timeout,
     };
-    shared.log_worktree_question(&p, reason);
+    // A shutdown under way may have recorded it.
+    if lock(&shared.confirms.rules.unlogged).remove(&id).is_some() {
+        shared.log_worktree_question(&p, reason.into());
+    }
     let outcome = answered.map(|a| a.unwrap_or((false, None)));
     lock(&shared.confirms.rules.asks).remove(&id);
     if sent {

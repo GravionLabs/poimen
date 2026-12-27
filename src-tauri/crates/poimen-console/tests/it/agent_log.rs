@@ -286,7 +286,7 @@ fn until(what: &str, mut ready: impl FnMut() -> bool) {
 #[test]
 fn a_question_a_task_polls_is_one_line_however_it_ends() {
     let f = fixture("polled");
-    let _rx = app(&f.client);
+    let rx = app(&f.client);
     let answered = open(&f, "agent.confirm_open", ask(&f, 30_000));
     f.client.answer_agent_confirm(&answered, true).unwrap();
     let of_lead = |id: &str| json!({"caller_terminal_id": f.lead, "id": id});
@@ -306,15 +306,28 @@ fn a_question_a_task_polls_is_one_line_however_it_ends() {
     until("timed out", || of(&f.dir, "confirmation").len() == 3);
     // A shutdown forgets this one.
     open(&f, "agent.confirm_open", ask(&f, 30_000));
+    // And a held call, which must not get a second line as a timeout.
+    let (client, held) = (f.client.clone(), ask(&f, 30_000));
+    let holding = thread::spawn(move || {
+        let _ = client.request("agent.confirm", held);
+    });
+    // The shutdown comes once the fifth question, the held one, is asked.
+    for _ in 0..5 {
+        next(&rx, confirm_id);
+    }
     f.client.shutdown().unwrap();
     until("logged at the shutdown", || {
-        of(&f.dir, "confirmation").len() == 4
+        of(&f.dir, "confirmation").len() == 5
     });
+    drop(holding);
     let answers: Vec<_> = of(&f.dir, "confirmation")
         .iter()
         .map(|l| l["answer"].clone())
         .collect();
-    assert_eq!(answers, ["approved", "withdrawn", "timeout", "withdrawn"]);
+    assert_eq!(
+        answers,
+        ["approved", "withdrawn", "timeout", "withdrawn", "withdrawn"]
+    );
 }
 
 fn request(f: &Fixture, duration_s: u64) -> Value {
