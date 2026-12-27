@@ -1,6 +1,7 @@
 //! A worktree for a branch name (no issue): "New worktree space…" and the MCP `worktree` spec
 //! with a bare branch. [`add`] is the part `worktree::ensure` shares with it.
 
+use crate::fetched_ref::FetchedRef;
 use crate::tasks::TaskVars;
 use crate::worktree::parse_worktrees;
 use crate::worktree::{Worktree, git, git_ok, listed_path, main_worktree};
@@ -81,13 +82,14 @@ pub fn for_ref(
         )
         .ok()
     };
+    // Held until the worktree is made: dropping it removes the temporary ref.
+    let fetched;
     let commit = match commit_of(git_ref) {
         Some(commit) => commit,
         None => {
-            if !git_ok(&root, &["fetch", "--quiet", "origin", "--", git_ref]) {
-                return Err(format!("{} (not fetched from origin either)", unknown()));
-            }
-            let commit = commit_of("FETCH_HEAD").ok_or_else(unknown)?;
+            fetched = FetchedRef::fetch(&root, git_ref)
+                .map_err(|_| format!("{} (not fetched from origin either)", unknown()))?;
+            let commit = fetched.commit().ok_or_else(unknown)?;
             // Keep the fetched commit under a remote-tracking ref: the cleanup of a finished
             // worktree counts the commits on no `--remotes` ref as unpushed (a fork PR head).
             let name: String = git_ref
@@ -193,6 +195,7 @@ pub(crate) fn add(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::worktree::tests::fetch_in_between;
     use std::path::PathBuf;
     use tempfile::TempDir;
 
@@ -330,6 +333,51 @@ mod tests {
             pushed: None,
         };
         crate::finished_worktree::check_local(&check).unwrap();
+    }
+
+    /// `origin` (`app`) with pull request 7 at `topic` and 8 at `main`, and a clone of it.
+    fn pulls() -> (TempDir, PathBuf, PathBuf) {
+        let (tmp, repo) = repo();
+        let clone = tmp.path().join("clone");
+        run(
+            tmp.path(),
+            &["clone", repo.to_str().unwrap(), clone.to_str().unwrap()],
+        );
+        run(&repo, &["update-ref", "refs/pull/7/head", "topic"]);
+        run(&repo, &["update-ref", "refs/pull/8/head", "main"]);
+        (tmp, repo, clone)
+    }
+
+    fn temporary_refs(repo: &Path) -> String {
+        run(repo, &["for-each-ref", "refs/poimen"])
+    }
+
+    #[test]
+    fn a_fetch_of_another_ref_in_between_does_not_change_the_commit() {
+        let (_tmp, repo, clone) = pulls();
+        let ran = fetch_in_between(&clone, "refs/pull/8/head");
+        let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
+        assert!(ran.exists(), "the second fetch ran");
+        assert_eq!(wt.commit, run(&repo, &["rev-parse", "topic"]));
+        assert_eq!(run(Path::new(&wt.path), &["rev-parse", "HEAD"]), wt.commit);
+        assert_eq!(temporary_refs(&clone), "");
+    }
+
+    #[test]
+    fn a_failure_after_the_fetch_leaves_no_temporary_ref() {
+        let (tmp, repo, clone) = pulls();
+        let short = run(&repo, &["rev-parse", "topic"])[..7].to_owned();
+        std::fs::create_dir(tmp.path().join(format!("clone-pull-7-head-{short}"))).unwrap();
+        let err = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap_err();
+        assert!(err.contains("already exists"), "{err}");
+        assert_eq!(temporary_refs(&clone), "");
+
+        // A ref that is fetched but is no commit.
+        let blob = run(&repo, &["hash-object", "-w", "--stdin"]);
+        run(&repo, &["update-ref", "refs/pull/9/head", &blob]);
+        let err = for_ref(clone.to_str().unwrap(), "refs/pull/9/head", DIR).unwrap_err();
+        assert!(err.contains("is not a commit"), "{err}");
+        assert_eq!(temporary_refs(&clone), "");
     }
 
     #[test]
