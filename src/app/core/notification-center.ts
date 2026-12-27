@@ -370,7 +370,7 @@ export class NotificationCenter {
 
   /**
    * Records how a script run ended (#1094): `ok` is a finish or a cancel, the entry opens the pane
-   * that ran it. Quiet, like the other entries: no toast (AGENTS.md "Feedback").
+   * that ran it. Quiet, like the other entries: no toast (docs/STYLEGUIDE.md "Feedback").
    */
   recordScriptRun(paneId: string, name: string, end: { ok: boolean; text: string }, now: number) {
     const entry: NotificationEntry = {

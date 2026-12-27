@@ -2,7 +2,7 @@
 
 What a useful test is.
 Read before you add or review a test.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 The mechanics (Vitest, `cargo nextest`, read-only live tests) are in the `ng-test`, `ts-test` and `rs-test` skills and in `AGENTS.md`.
 
 Every change ships with tests, and every test earns its place with three rules.

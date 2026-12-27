@@ -2,7 +2,7 @@
 
 The Angular app (`src/`): shell, tabs, sidebar, boards and how the UI is wired and checked.
 The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI style guide](../STYLEGUIDE.md).
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 
 - `frontend/shell.md`: before you touch the app shell, the split tab, the tab strip or the order of spaces and tabs.

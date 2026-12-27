@@ -1,7 +1,7 @@
 # Transcripts, token totals and agent runs
 
 Transcripts, the Flow tab, token totals, `run.events` and the Runs view.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 
 - `transcripts-and-runs/transcripts.md`: before you touch transcript reading, the Output tab, main agent messages or the text of the agent board cards.

@@ -1,7 +1,7 @@
 # Console (`poimen` TUI and CLI)
 
 `poimen-console`: the one `poimen` binary with the CLI, the TUI, `poimen attach` and the MCP server `poimen mcp`, all clients of `poimen-server`.
-Notes follow the rule in `AGENTS.md`, Areas.
+Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 
 - `console/cli.md`: before you touch a CLI command, `poimen attach`, the server start, `integration`, `doctor`, `limits` or `--machine`.
