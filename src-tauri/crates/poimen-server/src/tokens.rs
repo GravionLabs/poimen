@@ -7,7 +7,13 @@ use poimen_protocol::{
 };
 use serde_json::json;
 
-use crate::{ApiResult, Shared, TerminalEntry, TokenEntry, invalid, lock, terminal_mut};
+use crate::{ApiResult, Shared, TerminalEntry, invalid, lock, terminal_mut};
+
+pub(crate) struct TokenEntry {
+    pub(crate) name: String,
+    pub(crate) source: String,
+    pub(crate) expires: Option<Instant>,
+}
 
 pub(crate) fn tokens_changed(shared: &Shared, entry: &TerminalEntry) {
     shared.publish(Event::TerminalTokensChanged {

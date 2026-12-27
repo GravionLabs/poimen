@@ -57,7 +57,8 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   The setup tab reports its end through a marker file in the temp directory, so this needs a setup
   typed into a shell that understands `&&`/`||` (sh, bash, zsh, fish, PowerShell 7). If the setup
   fails (or does not end within 30 minutes) the root pane stays at its prompt and shows a notice
-  instead. It has no effect without a `setup`, in an untrusted project or for later panes. Any
+  instead. The held command survives a restart of the server, and the 30 minutes count from the
+  first start; closing the root pane or ending its shell drops it. It has no effect without a `setup`, in an untrusted project or for later panes. Any
   other value is a warning and counts as `"start"`.
 - `teardown`: a command. It runs in the worktree through your shell (`$SHELL -lc`; on Windows `pwsh`, else `powershell.exe`, with `-NoProfile -Command`) before "Clean up merged tasks" removes a worktree (and before "Clean up task…" removes the worktrees of a multi-repo task, where a failing teardown keeps the whole task), and from the palette entry "Project: Run teardown" (in the directory of the focused space). Timeout 5 minutes, output capped at 1 MB. A failing or timed-out teardown stops the removal of that worktree and shows its output; it does not run when a space closes. In an untrusted project it does not run; the cleanup then asks whether to remove without it.
 - `verify`: a command that checks the work in the repository, such as the tests. The server

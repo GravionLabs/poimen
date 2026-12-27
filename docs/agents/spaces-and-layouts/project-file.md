@@ -14,6 +14,7 @@ Read before you touch `.poimen/config.json`, setup, teardown, the workspace envi
 - A teardown runs through `$SHELL -lc` with a 5 minute timeout and at most 1 MB of output.
 - With `setupPolicy: "wait"` the setup writes `ok` or `fail` into a file in the temp directory, and the root command is typed only on `ok`.
   The wait ends after 30 minutes at most.
+  The held command is stored with its terminal, and its removal is saved before it is typed: a crash there loses the command instead of starting two agents.
 
 ## Detected entries
 
