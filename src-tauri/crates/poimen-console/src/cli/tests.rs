@@ -388,3 +388,16 @@ fn open_is_for_this_computer() {
         Err("`poimen open` shows the item on this computer; it takes no --machine".into())
     );
 }
+
+#[test]
+fn integration_changes_this_machine_only() {
+    const REASON: &str = "`poimen integration` changes this machine only; run it on the machine";
+    for action in ["install", "uninstall", "status"] {
+        for machine in [&["--machine", "box"][..], &["--machine=box"]] {
+            let mut args = machine.to_vec();
+            args.extend(["integration", action, "claude"]);
+            let args: Vec<String> = args.into_iter().map(String::from).collect();
+            assert_eq!(parse_invocation(&args), Err(REASON.into()), "{args:?}");
+        }
+    }
+}
