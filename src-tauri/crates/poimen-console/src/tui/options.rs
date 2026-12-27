@@ -14,7 +14,7 @@ pub struct Options {
     /// The terminal the TUI itself runs in (`POIMEN_TERMINAL_ID`): never attached to.
     pub own_terminal: Option<String>,
     /// The server is that of a machine (`--machine`): a space's directory is a path there, so
-    /// its project file and trust are not read from the local disk.
+    /// its project file and trust are not read from the local disk and no task is started.
     pub machine: bool,
     /// Receives a copy of every drawn frame (tests read the screen through it).
     pub mirror: Option<Arc<Mutex<Buffer>>>,

@@ -487,6 +487,43 @@ fn on_a_machine_the_local_project_file_at_the_same_path_is_not_offered() {
     r.detach();
 }
 
+#[test]
+fn on_a_machine_no_task_start_is_offered_also_after_a_local_one() {
+    let f = fixture("machine-task", TASK_CONFIG);
+    f.space_with_terminal("app", &f.dir.join("work").display().to_string());
+    // Used last on the local server.
+    let used = Used {
+        key: "task:start".into(),
+        dir: None,
+    };
+    recent::record(&f.home, used.clone(), None);
+    let (read, reads) = mpsc::channel::<String>();
+    let source: poimen_console::tui::actions::IssueSource = Arc::new(move |dir| {
+        read.send(dir.to_owned()).unwrap();
+        Err("no issues".into())
+    });
+    let r = start_on(&f, Some(source), true);
+    r.wait_for("shell");
+    r.open_palette();
+    r.wait_for("Space: Rename");
+    let text = r.text();
+    assert!(!text.contains("Task:"), "{text}");
+    // Typing its name finds nothing to start.
+    r.typed("Task: Start");
+    r.wait_gone("Space: Rename");
+    r.key(KeyCode::Enter);
+    r.key(KeyCode::Esc);
+    r.wait_gone("Command palette");
+    // Using the palette here keeps the local TUI's recent task start.
+    r.pick("Tab: New");
+    wait_until("the new tab is recorded", || {
+        recent::load(&f.home).iter().any(|u| u.key == "tab:new")
+    });
+    assert!(recent::load(&f.home).contains(&used));
+    r.detach();
+    assert!(reads.try_recv().is_err(), "issues were read");
+}
+
 const TABS_PROJECT: &str = r#"{"presets": [{"name": "pair", "tabs": [
     {"name": "api", "command": "echo $POIMEN_TERMINAL_ID > api.id",
      "children": [{"name": "logs", "command": "echo $POIMEN_TERMINAL_ID > logs.id"}]},
