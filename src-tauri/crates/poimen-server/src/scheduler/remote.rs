@@ -7,7 +7,7 @@
 //! from the claiming app set the run and the last result. While no app claims, the due time
 //! stays pending: a newer one replaces it (several missed give one run), and one older than the
 //! grace time is skipped and recorded. Pause, switch, overlap and runs per day hold as for local
-//! scripts (#1597).
+//! scripts (#1597). A claim whose end nobody reports is given up after [`CLAIM_LIMIT_MS`].
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use super::alerts::Alerts;
 use super::script_runs::outcome_of;
 use super::scripts::{self, ScriptRegistration, StoredTrigger};
 use super::{DAY_MS, KEEP_RUNS, configured};
-use crate::{ApiResult, Shared, lock};
+use crate::{ApiResult, Inner, Shared, lock};
 
 /// Machine, root and path.
 pub(crate) type RemoteKey = (String, String, String);
@@ -36,8 +36,12 @@ pub(crate) type Remote = BTreeMap<RemoteKey, ScriptRegistration>;
 /// How often a due time that stays pending is sent to the apps again.
 const ANNOUNCE_EVERY_MS: u64 = 60_000;
 const MISSED: &str = "no app started it within 12 hours";
+/// A claim this old is lost: the runner ends a script long before, and a longer limit would
+/// still refuse the next due time of a daily schedule.
+const CLAIM_LIMIT_MS: u64 = 12 * 60 * 60 * 1000;
+const LOST: &str = "the earlier run did not report its end";
 
-/// The due time an app claimed (`server.json`), until it reports the end.
+/// The due time an app claimed (`server.json`), until it reports the end or the claim is lost.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Claim {
     /// Not guessable: only the claiming app reports the run.
@@ -185,6 +189,24 @@ impl ScriptRegistration {
             .collect()
     }
 
+    /// Gives up a claim that is [`CLAIM_LIMIT_MS`] old and ends its started run as failed;
+    /// `true` when it did. A claim from the future (the clock went back) counts as young.
+    fn give_up_lost(&mut self, alerts: &mut Alerts, now: u64) -> bool {
+        let lost = |c: &mut Claim| now.saturating_sub(c.claimed_ms) >= CLAIM_LIMIT_MS;
+        let Some(claim) = self.claim.take_if(lost) else {
+            return false;
+        };
+        if let Some(run) = (self.runs.iter_mut()).find(|r| {
+            Some(&r.terminal_id) == claim.terminal_id.as_ref()
+                && r.outcome == ScheduleOutcome::Running
+        }) {
+            run.outcome = ScheduleOutcome::Failed;
+            run.ended_ms = Some(now);
+        }
+        self.record(alerts, ScheduleOutcome::Failed, now, Some(LOST.to_owned()));
+        true
+    }
+
     /// The starts of the last 24 hours, a claimed run that has not reported its start included.
     fn starts_today(&self, now: u64) -> usize {
         let day = now.saturating_sub(DAY_MS);
@@ -289,6 +311,19 @@ impl ScriptRegistration {
 }
 
 impl Shared {
+    /// Gives up the lost claims before a request of an app looks at one, so it does not matter
+    /// whether the sweep saw the limit pass first.
+    fn give_up_lost_claims(&self, inner: &mut Inner, now: u64) {
+        let state = &mut inner.schedules;
+        let mut changed = false;
+        for reg in state.remote.values_mut() {
+            changed |= reg.give_up_lost(&mut state.alerts, now);
+        }
+        if changed && !self.persist(inner) {
+            self.log("scheduler", "server.json could not be written");
+        }
+    }
+
     /// The id of the newest subscription of an app; 0 without one.
     fn newest_app(&self) -> u64 {
         (lock(&self.subscribers).iter())
@@ -326,6 +361,8 @@ impl Shared {
             let state = &mut inner.schedules;
             let (mut changed, mut fresh) = (false, false);
             for reg in state.remote.values_mut() {
+                // Before the due times, also while switched off or paused.
+                changed |= reg.give_up_lost(&mut state.alerts, now);
                 let untrusted = reg.untrusted(&trusted);
                 fresh |= reg.decide_remote(config, now, untrusted, &mut state.alerts, &mut changed);
             }
@@ -428,6 +465,7 @@ pub(super) fn claim(shared: &Shared, params: ScheduleClaim) -> ApiResult {
     let now = shared.clock_ms();
     let mut guard = lock(&shared.inner);
     let inner = &mut *guard;
+    shared.give_up_lost_claims(inner, now);
     let state = &mut inner.schedules;
     let Some(reg) = state.remote.get_mut(&key) else {
         return Err((
@@ -498,6 +536,7 @@ pub(super) fn started(shared: &Shared, params: ScheduleStarted) -> ApiResult {
     let now = shared.clock_ms();
     let mut guard = lock(&shared.inner);
     let inner = &mut *guard;
+    shared.give_up_lost_claims(inner, now);
     let state = &mut inner.schedules;
     let reg = claimed(&mut state.remote, &params.claim)?;
     let Some(claim) = reg.claim.as_mut() else {
@@ -534,6 +573,7 @@ pub(super) fn ended(shared: &Shared, params: ScheduleEnded) -> ApiResult {
     let now = shared.clock_ms();
     let mut guard = lock(&shared.inner);
     let inner = &mut *guard;
+    shared.give_up_lost_claims(inner, now);
     let state = &mut inner.schedules;
     let reg = claimed(&mut state.remote, &params.claim)?;
     let claim = reg.claim.take();

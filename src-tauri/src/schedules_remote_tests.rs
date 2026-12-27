@@ -14,7 +14,7 @@ struct Local {
     /// The local server cannot be reached for `ended`.
     down: RefCell<bool>,
     /// The claim is not known any more.
-    forgotten: bool,
+    forgotten: RefCell<bool>,
     registered: Vec<(String, String)>,
     log: RefCell<Vec<String>>,
 }
@@ -33,6 +33,16 @@ impl Local {
 
     fn log(&self) -> Vec<String> {
         self.log.borrow().clone()
+    }
+
+    fn known(&self) -> Result<(), ClientError> {
+        if *self.forgotten.borrow() {
+            return Err(ClientError::Server {
+                code: ErrorCode::NotFound,
+                message: "no such claim".into(),
+            });
+        }
+        Ok(())
     }
 }
 
@@ -53,7 +63,7 @@ impl LocalServer for Local {
     fn started(&self, s: &ScheduleStarted) -> Result<(), ClientError> {
         let log = format!("started {} {}", s.claim, s.terminal_id);
         self.log.borrow_mut().push(log);
-        Ok(())
+        self.known()
     }
 
     fn ended(&self, e: &ScheduleEnded) -> Result<(), ClientError> {
@@ -62,13 +72,7 @@ impl LocalServer for Local {
         }
         let log = format!("ended {} {:?} {:?}", e.claim, e.exit_code, e.reason);
         self.log.borrow_mut().push(log);
-        if self.forgotten {
-            return Err(ClientError::Server {
-                code: ErrorCode::NotFound,
-                message: "no such claim".into(),
-            });
-        }
-        Ok(())
+        self.known()
     }
 
     fn registered(&self, _machine: &str) -> Result<Vec<(String, String)>, ClientError> {
@@ -236,6 +240,8 @@ fn a_due_time_is_claimed_started_on_the_machine_and_its_end_reported() {
         [
             "claim box /srv/app .agents/scripts/nightly.md 1000",
             "started c1 t1",
+            // Looked at again at the next due time.
+            "started c1 t1",
             "ended c1 Some(3) None",
         ]
     );
@@ -287,6 +293,62 @@ fn a_claimed_run_that_cannot_start_is_reported_as_ended_with_the_reason() {
         assert_eq!(local.log()[1], format!("ended c1 None Some({reason:?})"));
         assert!(runs.runs().is_empty());
     }
+}
+
+#[test]
+fn a_failed_start_that_did_not_arrive_is_reported_again_also_after_a_restart() {
+    let dir = TestDir::new("remote-schedules-failed");
+    let file = dir.join("runs.json");
+    let ended = "ended c1 None Some(\"the machine refused the terminal\")";
+    let (local, mut machine) = (Local::claiming(), Machine::new());
+    machine.can_start = false;
+    *local.down.borrow_mut() = true;
+    let runs = RemoteSchedules::with_file(file.clone());
+    runs.on_due(&local, Some(&machine), &due());
+    assert_eq!(runs.runs().len(), 1);
+    // Still not reachable at the next due time: nothing new is claimed.
+    assert_eq!(
+        runs.on_due(&local, Some(&machine), &due()),
+        DueOutcome::Busy
+    );
+    assert_eq!(local.log().len(), 1, "{:?}", local.log());
+
+    // After a restart and the next connection of the machine.
+    *local.down.borrow_mut() = false;
+    let again = RemoteSchedules::with_file(file.clone());
+    again.recover(&local, "box", &machine);
+    assert_eq!(local.log()[1..], [ended]);
+    assert!(RemoteSchedules::with_file(file).runs().is_empty());
+
+    // At the next due time, also while the machine is not connected.
+    *local.down.borrow_mut() = true;
+    let runs = RemoteSchedules::default();
+    runs.on_due(&local, Some(&machine), &due());
+    *local.down.borrow_mut() = false;
+    assert_eq!(runs.on_due(&local, None, &due()), DueOutcome::NotConnected);
+    assert_eq!(local.log().last().unwrap(), ended);
+    assert!(runs.runs().is_empty());
+
+    // Delivered at the next due time: that one is claimed at once.
+    *local.down.borrow_mut() = true;
+    runs.on_due(&local, Some(&machine), &due());
+    *local.down.borrow_mut() = false;
+    machine.can_start = true;
+    let outcome = runs.on_due(&local, Some(&machine), &due());
+    assert_eq!(outcome, DueOutcome::Started("t1".into()));
+}
+
+#[test]
+fn a_run_whose_claim_was_given_up_is_not_followed_any_more() {
+    let (local, machine) = (Local::claiming(), Machine::new());
+    let runs = RemoteSchedules::default();
+    runs.on_due(&local, Some(&machine), &due());
+    *local.forgotten.borrow_mut() = true;
+
+    // Still running on the machine: the report of its start says the claim is gone.
+    runs.recover(&local, "box", &machine);
+
+    assert!(runs.runs().is_empty());
 }
 
 #[test]
@@ -348,12 +410,10 @@ fn an_end_the_local_server_did_not_take_is_kept_and_a_forgotten_claim_is_dropped
     runs.recover(&local, "box", &machine);
     assert!(runs.runs().is_empty());
 
-    let forgetting = Local {
-        forgotten: true,
-        ..Local::claiming()
-    };
+    let forgetting = Local::claiming();
     let runs = RemoteSchedules::default();
     runs.on_due(&forgetting, Some(&machine), &due());
+    *forgetting.forgotten.borrow_mut() = true;
     runs.on_exit(&forgetting, "box", "t2", None);
     assert!(runs.runs().is_empty());
 }

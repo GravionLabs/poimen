@@ -9,7 +9,9 @@
 //! the machine is connected again: its terminal there tells the exit code, a terminal that is gone
 //! ends it without one. Until then the runner's lock on the machine refuses an overlapping run, and
 //! the claim keeps the local server from handing out the next due time. The claims are kept in a
-//! private file, so an app restart reads them again too.
+//! private file, so an app restart reads them again too. A start that failed is kept there as well
+//! until its `schedule.ended` arrived. The local server gives up a claim that stays without an end;
+//! `not_found` for a report then ends following the run.
 //!
 //! The registrations follow the schedule consent of `trustedScripts` under `<machine>::<root>`
 //! (#1357): a consented script whose content on the machine is the consented one is registered
@@ -76,17 +78,20 @@ pub trait MachineSide {
     fn state(&self, terminal_id: &str) -> Result<RunState, String>;
 }
 
-/// A claimed run this app started (or is starting) and has not reported the end of.
+/// A claimed run this app started, or failed to start, and has not reported the end of.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tracked {
     pub claim: String,
     pub machine: String,
     pub root: String,
     pub path: String,
-    /// The run's terminal on the machine.
+    /// The run's terminal on the machine; empty when the start failed.
     pub terminal_id: String,
     /// `schedule.started` reached the local server.
     pub reported: bool,
+    /// Why the run did not start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
 }
 
 /// What [`RemoteSchedules::on_due`] did.
@@ -94,7 +99,7 @@ pub struct Tracked {
 pub enum DueOutcome {
     /// The machine is not connected here: nothing was claimed, another app may take it.
     NotConnected,
-    /// This app already follows a run of the script.
+    /// This app still follows a run of the script.
     Busy,
     /// The claim was refused or failed; the reason.
     NotClaimed(String),
@@ -181,18 +186,27 @@ impl RemoteSchedules {
     }
 
     /// A due time of `schedule.due`: claims it when `machine` (the connected machine of the due
-    /// time) is given, starts the run there and reports it.
+    /// time) is given, starts the run there and reports it. A run of the script this app still
+    /// follows is looked at first: what is left to report of it is reported.
     pub fn on_due(
         &self,
         local: &dyn LocalServer,
         machine: Option<&dyn MachineSide>,
         due: &Due,
     ) -> DueOutcome {
+        let same =
+            |t: &Tracked| t.machine == due.machine && t.root == due.root && t.path == due.path;
+        let followed: Vec<Tracked> = lock(&self.runs)
+            .iter()
+            .filter(|r| same(r))
+            .cloned()
+            .collect();
+        for run in &followed {
+            self.check(local, machine, run);
+        }
         let Some(side) = machine else {
             return DueOutcome::NotConnected;
         };
-        let same =
-            |t: &Tracked| t.machine == due.machine && t.root == due.root && t.path == due.path;
         if lock(&self.runs).iter().any(same) {
             return DueOutcome::Busy;
         }
@@ -209,39 +223,25 @@ impl RemoteSchedules {
             return DueOutcome::NotClaimed(claimed.reason.unwrap_or_else(|| "refused".into()));
         };
         let sha256 = claimed.sha256.unwrap_or_else(|| due.sha256.clone());
-        match start(side, due, &sha256) {
+        let started = start(side, due, &sha256);
+        let run = Tracked {
+            claim,
+            machine: due.machine.clone(),
+            root: due.root.clone(),
+            path: due.path.clone(),
+            terminal_id: started.clone().unwrap_or_default(),
+            reported: false,
+            failed: started.clone().err(),
+        };
+        // Kept before the report: an end seen meanwhile, or a restart, still finds the run.
+        self.change(|runs| runs.push(run.clone()));
+        match started {
             Ok(terminal_id) => {
-                let mut run = Tracked {
-                    claim: claim.clone(),
-                    machine: due.machine.clone(),
-                    root: due.root.clone(),
-                    path: due.path.clone(),
-                    terminal_id: terminal_id.clone(),
-                    reported: false,
-                };
-                // Kept before the report: an end seen meanwhile still finds the run.
-                self.change(|runs| runs.push(run.clone()));
-                run.reported = local
-                    .started(&ScheduleStarted {
-                        claim,
-                        terminal_id: terminal_id.clone(),
-                    })
-                    .is_ok();
-                if run.reported {
-                    self.change(|runs| {
-                        if let Some(r) = runs.iter_mut().find(|r| r.claim == run.claim) {
-                            r.reported = true;
-                        }
-                    });
-                }
+                self.report_start(local, &run);
                 DueOutcome::Started(terminal_id)
             }
             Err(reason) => {
-                let _ = local.ended(&ScheduleEnded {
-                    claim,
-                    exit_code: None,
-                    reason: Some(reason.clone()),
-                });
+                self.report_end(local, &run, None, Some(reason.clone()));
                 DueOutcome::NotStarted(reason)
             }
         }
@@ -257,10 +257,31 @@ impl RemoteSchedules {
     ) {
         let run = lock(&self.runs)
             .iter()
-            .find(|r| r.machine == machine && r.terminal_id == terminal_id)
+            .find(|r| r.failed.is_none() && r.machine == machine && r.terminal_id == terminal_id)
             .cloned();
         if let Some(run) = run {
             self.report_end(local, &run, exit_code, None);
+        }
+    }
+
+    fn forget(&self, claim: &str) {
+        self.change(|runs| runs.retain(|r| r.claim != claim));
+    }
+
+    /// Reports the start of `run`, again when it was reported before: a claim the local server
+    /// gave up is not followed any more.
+    fn report_start(&self, local: &dyn LocalServer, run: &Tracked) {
+        match local.started(&ScheduleStarted {
+            claim: run.claim.clone(),
+            terminal_id: run.terminal_id.clone(),
+        }) {
+            Ok(()) => self.change(|runs| {
+                if let Some(r) = runs.iter_mut().find(|r| r.claim == run.claim) {
+                    r.reported = true;
+                }
+            }),
+            Err(e) if claim_gone(&e) => self.forget(&run.claim),
+            Err(e) => eprintln!("poimen: schedule.started of {} failed: {e}", run.path),
         }
     }
 
@@ -271,25 +292,45 @@ impl RemoteSchedules {
         exit_code: Option<u32>,
         reason: Option<String>,
     ) {
-        if !run.reported {
-            let _ = local.started(&ScheduleStarted {
-                claim: run.claim.clone(),
-                terminal_id: run.terminal_id.clone(),
-            });
+        if !run.reported && run.failed.is_none() {
+            self.report_start(local, run);
         }
-        let ended = local.ended(&ScheduleEnded {
+        match local.ended(&ScheduleEnded {
             claim: run.claim.clone(),
             exit_code,
             reason,
-        });
-        // Kept while the local server cannot be reached: the next check reports it.
-        if ended.as_ref().is_ok() || ended.as_ref().is_err_and(claim_gone) {
-            self.change(|runs| runs.retain(|r| r.claim != run.claim));
+        }) {
+            Ok(()) => self.forget(&run.claim),
+            Err(e) if claim_gone(&e) => self.forget(&run.claim),
+            // Kept while the local server cannot be reached: the next check reports it.
+            Err(e) => eprintln!("poimen: schedule.ended of {} failed: {e}", run.path),
+        }
+    }
+
+    /// Reports what is known of a followed run: a failed start, or the start and the end its
+    /// terminal on the machine tells.
+    fn check(&self, local: &dyn LocalServer, side: Option<&dyn MachineSide>, run: &Tracked) {
+        if let Some(reason) = &run.failed {
+            self.report_end(local, run, None, Some(reason.clone()));
+            return;
+        }
+        let Some(side) = side else { return };
+        match side.state(&run.terminal_id) {
+            Ok(RunState::Running) => self.report_start(local, run),
+            Ok(RunState::Exited(code)) => self.report_end(local, run, code, None),
+            Ok(RunState::Gone) => self.report_end(
+                local,
+                run,
+                None,
+                Some("the run's terminal is gone on the machine; its end is not known".into()),
+            ),
+            // Read again at the next connection or due time.
+            Err(_) => {}
         }
     }
 
     /// After a (re)connection of `machine`: reads the runs of the machine whose end was not seen
-    /// and reports those that ended meanwhile.
+    /// and reports those that ended meanwhile, and the failed starts not reported yet.
     pub fn recover(&self, local: &dyn LocalServer, machine: &str, side: &dyn MachineSide) {
         let runs: Vec<Tracked> = lock(&self.runs)
             .iter()
@@ -297,33 +338,7 @@ impl RemoteSchedules {
             .cloned()
             .collect();
         for run in runs {
-            match side.state(&run.terminal_id) {
-                Ok(RunState::Running) => {
-                    if !run.reported
-                        && local
-                            .started(&ScheduleStarted {
-                                claim: run.claim.clone(),
-                                terminal_id: run.terminal_id.clone(),
-                            })
-                            .is_ok()
-                    {
-                        self.change(|runs| {
-                            if let Some(r) = runs.iter_mut().find(|r| r.claim == run.claim) {
-                                r.reported = true;
-                            }
-                        });
-                    }
-                }
-                Ok(RunState::Exited(code)) => self.report_end(local, &run, code, None),
-                Ok(RunState::Gone) => self.report_end(
-                    local,
-                    &run,
-                    None,
-                    Some("the run's terminal is gone on the machine; its end is not known".into()),
-                ),
-                // Read again at the next connection.
-                Err(_) => {}
-            }
+            self.check(local, Some(side), &run);
         }
     }
 }

@@ -11,6 +11,8 @@ The wire side is in `docs/protocol.md`, "Schedules".
 - Switching a disabled script on catches nothing up.
 - The server never reads the file of a remote script: the app sends its triggers, the server holds the due time and the app claims it.
   Remote runs are not ended as lost, because their terminals are on the machine.
+- A claim of a remote run is not given up when the claiming app's connection ends, only by its age: the run goes on on the machine and the app reports its end after the next connection, so giving up at once would let a second run overlap it.
+  The limit is below a day because a daily schedule's claim is made a moment after its due time.
 - A run's ended tab does not survive a server restart.
 - Alerts are never a toast.
 - The limits inside a triggered run belong to the script runner (`--triggered`), not the server.
