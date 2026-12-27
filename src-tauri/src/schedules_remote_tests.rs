@@ -339,6 +339,39 @@ fn a_failed_start_that_did_not_arrive_is_reported_again_also_after_a_restart() {
 }
 
 #[test]
+fn a_failed_start_is_reported_again_while_the_server_holds_its_claim() {
+    let (local, mut machine) = (Local::claiming(), Machine::new());
+    let runs = RemoteSchedules::default();
+    runs.on_due(&local, Some(&machine), &due());
+    machine.can_start = false;
+    let other = Due {
+        path: ".agents/scripts/weekly.md".into(),
+        ..due()
+    };
+    *local.claim.borrow_mut() = Some(ScheduleClaimed {
+        claimed: true,
+        claim: Some("c2".into()),
+        sha256: Some(HASH.into()),
+        reason: None,
+    });
+    *local.down.borrow_mut() = true;
+    runs.on_due(&local, Some(&machine), &other);
+    *local.down.borrow_mut() = false;
+    let before = local.log().len();
+
+    // The server skips the due times of a claimed script without an event: no `on_due` follows.
+    runs.retry_failed(&local);
+
+    assert_eq!(
+        local.log()[before..],
+        ["ended c2 None Some(\"the machine refused the terminal\")"]
+    );
+    // The running run is left to its exit event and the next connection.
+    assert_eq!(runs.runs().len(), 1);
+    assert_eq!(runs.runs()[0].claim, "c1");
+}
+
+#[test]
 fn a_run_whose_claim_was_given_up_is_not_followed_any_more() {
     let (local, machine) = (Local::claiming(), Machine::new());
     let runs = RemoteSchedules::default();

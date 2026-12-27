@@ -13,6 +13,7 @@ The wire side is in `docs/protocol.md`, "Schedules".
   Remote runs are not ended as lost, because their terminals are on the machine.
 - A claim of a remote run is not given up when the claiming app's connection ends, only by its age: the run goes on on the machine and the app reports its end after the next connection, so giving up at once would let a second run overlap it.
   The limit is below a day because a daily schedule's claim is made a moment after its due time.
+- The app reports the end of a failed remote start again on a timer: the server holds the claim and skips the script's due times without `schedule.due`, so no event would lead to the retry.
 - A run's ended tab does not survive a server restart.
 - Alerts are never a toast.
 - The limits inside a triggered run belong to the script runner (`--triggered`), not the server.

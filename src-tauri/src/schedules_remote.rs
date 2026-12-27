@@ -10,7 +10,7 @@
 //! ends it without one. Until then the runner's lock on the machine refuses an overlapping run, and
 //! the claim keeps the local server from handing out the next due time. The claims are kept in a
 //! private file, so an app restart reads them again too. A start that failed is kept there as well
-//! until its `schedule.ended` arrived. The local server gives up a claim that stays without an end;
+//! until its `schedule.ended` arrived, and reported again every minute. The local server gives up a claim that stays without an end;
 //! `not_found` for a report then ends following the run.
 //!
 //! The registrations follow the schedule consent of `trustedScripts` under `<machine>::<root>`
@@ -35,6 +35,10 @@ use serde_json::{Value, json};
 use crate::backend::{Backend, BackendEvent};
 use crate::scripts::schedule::{ScheduleAsk, schedule_ask};
 use tauri::{AppHandle, Manager};
+
+#[path = "schedules_remote_retry.rs"]
+mod retry;
+pub use retry::start_retries;
 
 /// A due time of `schedule.due`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -326,6 +330,19 @@ impl RemoteSchedules {
             ),
             // Read again at the next connection or due time.
             Err(_) => {}
+        }
+    }
+
+    /// Reports the failed starts that did not arrive. The local server still holds their claims,
+    /// so it sends no due time that would lead to them.
+    pub fn retry_failed(&self, local: &dyn LocalServer) {
+        let failed: Vec<Tracked> = lock(&self.runs)
+            .iter()
+            .filter(|r| r.failed.is_some())
+            .cloned()
+            .collect();
+        for run in failed {
+            self.check(local, None, &run);
         }
     }
 
