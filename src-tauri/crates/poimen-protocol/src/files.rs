@@ -26,6 +26,10 @@ pub fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// The record of agent writes, confirmations and grants, next to `server.json`: one JSON object
+/// per line. A full one moves to `agents.log.1`.
+pub const AGENT_LOG: &str = "agents.log";
+
 /// `YYYY-MM-DDTHH:MM:SSZ` of now.
 pub fn utc_now() -> String {
     utc(now_secs())

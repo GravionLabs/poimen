@@ -10,6 +10,7 @@ use poimen_client::protocol::AgentWriteAction;
 use poimen_client::protocol::prompt_text::hidden_char;
 use serde_json::{Value, json};
 
+use super::write::own_allowance;
 use super::{
     Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, agent_error, announce, authorize, group, is_final,
     limit_gate, owns, report, runs, server_error, status_of, text_arg,
@@ -64,8 +65,10 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
         let argv = [kind.to_owned()];
         limit_gate::check(client, env, &argv, target.account.as_deref())?;
     }
-    let confirmed = !owns(client, env, terminal)
-        && authorize(
+    let allowed = if owns(client, env, terminal) {
+        own_allowance(client, env, &space_id)?
+    } else {
+        authorize(
             client,
             env,
             &space_id,
@@ -73,7 +76,8 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
             Some(terminal),
             text,
             false,
-        )?;
+        )?
+    };
     // The dispatch is made only once the agent can take the prompt: a refused prompt leaves the
     // running assignment current. A slash command is typed as it is and is no assignment.
     let mut dispatch = None;
@@ -96,7 +100,7 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
                 AgentWriteAction::PromptAgent,
                 Some(terminal),
                 text,
-                confirmed,
+                allowed.clone(),
             );
             Ok(
                 json!({"terminal": terminal, "sent": true, "started": true, "status": status, "dispatch": dispatch}),
@@ -110,7 +114,7 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
                 AgentWriteAction::PromptAgent,
                 Some(terminal),
                 text,
-                confirmed,
+                allowed.clone(),
             );
             Ok(json!({
                 "terminal": terminal,

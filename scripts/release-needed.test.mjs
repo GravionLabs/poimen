@@ -154,5 +154,8 @@ test("release.yml skips the release steps and every build and carry job without 
       `${name} depends on a version output`,
     );
   }
-  assert.equal(condition("release-next-version"), "${{ needs.release.outputs.version != '' }}");
+  assert.equal(
+    condition("release-next-version"),
+    "${{ !cancelled() && needs.release.outputs.version != '' && needs.publish.result == 'success' }}",
+  );
 });

@@ -152,6 +152,22 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 
 <Screenshot src="agent-confirm-dialog-dark.png" light="agent-confirm-dialog-light.png" alt="The dialog claude wants to start an agent in billing-api: the prompt it runs, the note that the space is not the one of claude and that it waits up to 60 seconds, and the buttons Decline and Allow once" caption="An agent asks to start an agent in another space; poimen waits for your answer (demo data, follows the site theme)." />
 
+### The agent log
+
+poimen-server records in `agents.log`, next to its `server.json` (macOS and Linux: `~/.local/state/poimen/agents.log`, Windows: `%LOCALAPPDATA%\poimen-server\agents.log`, see [logs](/guide/faq#where-are-the-logs)), which agent wrote where and who or what allowed it, also while the app is closed. [`poimen agent-log`](/guide/console#poimen-agent-log) prints it. Each line is one JSON object with a `time` (UTC) and an `event`:
+
+| `event` | Written for | Holds |
+| :-- | :-- | :-- |
+| `write` | every `start_agent`, `start_shell`, `create_space`, `prompt_agent`, `write_terminal` and `stop_terminal` | `action`, `caller` (terminal), `space` (`id`, `name`; for `create_space` the caller's space), `terminal` (the target), `allowed_by`, `grant`, `text_len` |
+| `confirmation` | every question you were asked, or would have been (`question`: `write`, or `worktree_rule` for agents on new worktrees) | `action`, `caller`, `space`, `terminal`, `answer`, `text_len` |
+| `grant_request` | every `request_grant` | `caller`, the `spaces`, `tools`, `max_agents` and `worktrees` asked for, `plan_len`, `answer`, and `granted` (`id`, `spaces`, `tools`, `max_agents`, `worktrees`, `ends`; `null` when nothing was granted) |
+| `grant_space_added` | a new worktree space that joined a grant | `grant`, `caller`, `space` |
+| `grant_end` | every end of a grant | `grant`, `caller`, `spaces`, `reason` (`revoked`, `expired`, `lead_gone`, or `not_restored` after a server restart) |
+
+`allowed_by` is `own_space`, `own_terminal` (a terminal the agent started itself, in another space), `dialog`, `grant` (with its id in `grant`), `worktree_rule` (agents on new worktrees), `cross_space_setting` (starts in other spaces) or `unknown` (an older `poimen mcp` that does not say). `answer` is `approved`, `declined`, `timeout`, `no_app`, or `withdrawn` (the agent took the question back, or the server shut down before you answered). The line of a grant request that an agent waits for as a task is written when the grant is made.
+
+The log never holds the text of a prompt, a command or a plan, a value of an environment variable or the name of a terminal; only the length of the text, in characters. It does hold the names of spaces. A full log (256 KiB) moves to `agents.log.1`, replacing the older one; only your user can read the files. A line that cannot be written is dropped and changes nothing else. The log is a record, not a proof: the reason of a write is the one `poimen mcp` reports, and a process that runs as your user can change the file.
+
 ### Agents on new worktrees
 
 The first time an agent starts an agent on a worktree, poimen asks once: **Allow agents to start agents on new worktrees without asking?** with the limit shown and editable. The answer is saved; no answer in 60 seconds counts as no. Change both at any time in **Settings > Backend > Agents** (`agents.worktreeStarts`, `agents.worktreeStartLimit`).

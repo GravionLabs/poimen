@@ -95,6 +95,30 @@ pub struct AgentWriteNotice {
     /// the directory of the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
+    /// What allowed the write, for the server's `agents.log`; absent from an older console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_by: Option<WriteAllowance>,
+}
+
+/// What allowed an agent's write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum WriteAllowance {
+    /// It went into the caller's own space.
+    OwnSpace,
+    /// It went into a terminal the caller had started itself, in another space.
+    OwnTerminal,
+    /// The user said yes in the app.
+    Dialog,
+    /// A grant covered it (ADR 0018).
+    Grant { id: String },
+    /// The user's setting for worktree starts (ADR 0026).
+    WorktreeRule,
+    /// The user's setting for starts in other spaces (ADR 0034).
+    CrossSpaceSetting,
+    /// A reason this version does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 /// The place of a terminal's tab in the app (ADR 0010).

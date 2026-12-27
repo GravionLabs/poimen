@@ -2,7 +2,8 @@
 // Writes one released version into the manifests (#2284; before, sed lines of release.yml):
 // [workspace.package] of src-tauri/Cargo.toml (inherited by the app and the poimen-* crates), every poimen* entry of
 // src-tauri/Cargo.lock, and the first "version" of package.json and src-tauri/tauri.conf.json.
-// release.yml runs it on main for the release and, through release-carry.mjs, on release/next, so a poimen* crate added
+// release.yml runs it through release-stamp.mjs for a stable release (the build jobs and the release commit on main)
+// and through release-carry.mjs on release/next, so a poimen* crate added
 // there after the release gets the released version in the lock and the release PR has no version drift on its merge ref.
 // Usage: node scripts/release-set-version.mjs <x.y.z> [root]
 import { readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +17,8 @@ export const FILES = {
   tauriConf: "src-tauri/tauri.conf.json",
 };
 
-const VERSION_LINE = /^version = "[^"]*"$/;
+// A checkout on a Windows runner has CRLF lines; the group keeps the \r.
+const VERSION_LINE = /^version = "[^"]*"(\r?)$/;
 
 // The version of [workspace.package]; other sections keep theirs.
 export function setWorkspaceVersion(cargoToml, version) {
@@ -25,7 +27,7 @@ export function setWorkspaceVersion(cargoToml, version) {
     .split("\n")
     .map((line) => {
       if (line.startsWith("[")) inWorkspacePackage = line.trim() === "[workspace.package]";
-      return inWorkspacePackage && VERSION_LINE.test(line) ? `version = "${version}"` : line;
+      return inWorkspacePackage ? line.replace(VERSION_LINE, `version = "${version}"$1`) : line;
     })
     .join("\n");
 }
@@ -34,8 +36,8 @@ export function setWorkspaceVersion(cargoToml, version) {
 export function setLockVersions(cargoLock, version) {
   const lines = cargoLock.split("\n");
   for (let i = 0; i < lines.length - 1; i++) {
-    if (/^name = "poimen(-[a-z]+)*"$/.test(lines[i]) && VERSION_LINE.test(lines[i + 1])) {
-      lines[i + 1] = `version = "${version}"`;
+    if (/^name = "poimen(-[a-z]+)*"\r?$/.test(lines[i])) {
+      lines[i + 1] = lines[i + 1].replace(VERSION_LINE, `version = "${version}"$1`);
     }
   }
   return lines.join("\n");

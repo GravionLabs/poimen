@@ -126,7 +126,10 @@ fn main() -> ExitCode {
             if local
                 && !matches!(
                     cmd,
-                    Command::Doctor { .. } | Command::Integration(_) | Command::SandboxSetup
+                    Command::AgentLog(_)
+                        | Command::Doctor { .. }
+                        | Command::Integration(_)
+                        | Command::SandboxSetup
                 )
                 && !start_server() =>
         {
@@ -173,6 +176,7 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Ok(Command::AgentLog(a)) => agent_log(&a),
         Ok(Command::Devices(c)) => devices(&c, &target),
         Ok(Command::Request(r)) => {
             let client = target.client();
@@ -188,6 +192,20 @@ fn main() -> ExitCode {
             poimen_console::note!("poimen: {e}\n{USAGE}");
             ExitCode::from(2)
         }
+    }
+}
+
+/// `poimen agent-log`: reads files only, so no server is needed or started.
+fn agent_log(args: &poimen_console::agent_log::AgentLogArgs) -> ExitCode {
+    let state_file = poimen_protocol::files::state_file_path();
+    let dir = state_file.parent().unwrap_or(std::path::Path::new("."));
+    let now = poimen_protocol::files::now_secs();
+    match poimen_console::agent_log::run(dir, args, now, &mut std::io::stdout().lock()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+            poimen_console::note!("poimen: {e}");
+            ExitCode::FAILURE
+        }
+        _ => ExitCode::SUCCESS,
     }
 }
 

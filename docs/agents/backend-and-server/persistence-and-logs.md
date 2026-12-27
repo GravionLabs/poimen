@@ -22,3 +22,6 @@ Read before you touch `server.json`, its backup or the server and host logs.
   So a new writer below the state directory takes `sealed::writing` for the whole write, or it can bring a removed directory back (`create_dir_all`, then the test process exits: a directory left in `/tmp`, sometimes empty).
 - A host's log is removed when its terminal exits and kept when the host vanished.
 - `poimen-server report` never fails its caller (hooks run it); only a usage error exits non-zero.
+- `agents.log` appends under a lock of its own: `log::append` alone lets two threads rotate a full log twice (the second move replaces the full `.1` with an almost empty one) or mix their lines.
+- A yes to a grant request that a task polls is logged when `take` makes the grant, not at the answer: only then are the id in use and the end known.
+  Whatever drops such a yes unused (withdraw, sweep, shutdown) writes the line instead.

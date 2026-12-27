@@ -256,6 +256,25 @@ fn allowed_starts_need_no_app_and_no_grant_and_are_announced() {
         assert_eq!(r["isError"], Value::Null, "{r}");
         next_write(&seen);
     }
+    // What the server recorded as the reason of each write (#2524).
+    let reasons: Vec<_> = crate::agents_log::of(&f.dir, "write")
+        .iter()
+        .map(|l| {
+            let text = |k: &str| l[k].as_str().unwrap().to_owned();
+            (text("action"), text("allowed_by"))
+        })
+        .collect();
+    let expected = [
+        ("start_shell", "cross_space_setting"),
+        ("start_agent", "cross_space_setting"),
+        ("create_space", "cross_space_setting"),
+        ("write_terminal", "own_terminal"),
+        ("prompt_agent", "own_terminal"),
+        ("stop_terminal", "own_terminal"),
+        ("stop_terminal", "own_terminal"),
+    ]
+    .map(|(a, b)| (a.to_owned(), b.to_owned()));
+    assert_eq!(reasons, expected);
 }
 
 #[test]

@@ -26,6 +26,8 @@ When the user is asked in the app:
 
 The confirmation of `start_shell` shows the command line, the `cwd` and each `env` variable as `NAME=value`. Its notice in the notification center shows the command line, the `cwd` and the variable names, never their values.
 
+Every write, question and grant is recorded in the server's `agents.log` without the text; `poimen agent-log` prints it.
+
 Every tool refuses a parameter it does not know and names it.
 
 Start with `whoami`: `in_poimen: false` means the tools have no terminal of their own.
