@@ -1,5 +1,5 @@
-//! The single-request commands of `poimen` (`ls`, `status`, `new`, `send`, `prompt`, `limits`) over
-//! `poimen-client`. Output goes to any `Write`; an error carries the exit code.
+//! The single-request commands of `poimen` (`ls`, `status`, `new`, `send`, `prompt`, `read`,
+//! `close`, `limits`) over `poimen-client`. Output goes to any `Write`; an error carries the exit code.
 
 use std::io::Write;
 use std::path::Path;
@@ -111,7 +111,14 @@ pub fn run(
         | Request::TabRename { .. }
         | Request::TabClose { .. }
         | Request::TabSplit { .. }
-        | Request::TabFocus { .. } => crate::space_tab::run(client, request, out),
+        | Request::TabFocus { .. }
+        | Request::Close { .. } => crate::space_tab::run(client, request, out),
+        Request::Read {
+            terminal,
+            lines,
+            agent,
+            json,
+        } => read(client, terminal, *lines, *agent, *json, out),
         Request::Status { terminal, json } => status(client, terminal, *json, out),
         Request::New {
             space,
@@ -177,7 +184,7 @@ pub(crate) fn find_space(client: &Client, key: &str) -> Result<Space, Failure> {
     }
 }
 
-fn status_word(s: AgentStatus) -> &'static str {
+pub(crate) fn status_word(s: AgentStatus) -> &'static str {
     match s {
         AgentStatus::Idle => "idle",
         AgentStatus::Working => "working",
@@ -294,9 +301,57 @@ fn status(client: &Client, id: &str, json: bool, out: &mut dyn Write) -> Result<
     Ok(())
 }
 
+fn read(
+    client: &Client,
+    terminal: &str,
+    lines: Option<usize>,
+    agent: bool,
+    json: bool,
+    out: &mut dyn Write,
+) -> Result<(), Failure> {
+    if !client
+        .list_terminals(None)?
+        .iter()
+        .any(|t| t.id == terminal)
+    {
+        return Err(Failure(format!("terminal {terminal} not found")));
+    }
+    let (answer, field) = if agent {
+        (crate::mcp::agent_text(client, terminal), "message")
+    } else {
+        (crate::mcp::screen_text(client, terminal, lines), "text")
+    };
+    let answer = answer.map_err(Failure)?;
+    if json {
+        writeln!(out, "{answer}")?;
+        return Ok(());
+    }
+    if let Some(note) = answer["note"].as_str() {
+        eprintln!("poimen: {note}");
+    }
+    let text = printable(answer[field].as_str().unwrap_or_default());
+    if !text.is_empty() {
+        writeln!(out, "{}", text.trim_end_matches('\n'))?;
+    }
+    Ok(())
+}
+
+/// `text` without the control characters that would steer the reader's terminal; lines and tabs
+/// stay. An agent's message is not ours to trust.
+fn printable(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect()
+}
+
 #[cfg(test)]
 mod state_word_tests {
     use super::*;
+
+    #[test]
+    fn a_read_text_keeps_lines_and_tabs_and_no_other_control() {
+        assert_eq!(printable("a\u{1b}]0;x\u{7}\n\tb\r"), "a]0;x\n\tb");
+    }
 
     fn ended(extra: serde_json::Value) -> Terminal {
         let mut t = serde_json::json!({"id":"t1","space_id":"s1","name":"claude","cwd":"/","cols":80,"rows":24,"status":"exited","from_history":true});

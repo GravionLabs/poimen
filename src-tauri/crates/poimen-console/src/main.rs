@@ -135,6 +135,12 @@ fn main() -> ExitCode {
         Ok(Command::Tui) => tui(&target),
         Ok(Command::Attach(a)) => attach(a, &target),
         Ok(Command::SessionRun(a)) => session_run(&a, &target),
+        Ok(Command::Wait(a)) => ExitCode::from(poimen_console::wait::run(
+            &target.client(),
+            &a,
+            &mut std::io::stdout(),
+            &mut std::io::stderr(),
+        )),
         Ok(Command::Mcp) => {
             let client = Client::new(poimen_protocol::terminal_socket_path());
             let terminal = std::env::var(poimen_protocol::ENV_TERMINAL_ID).ok();

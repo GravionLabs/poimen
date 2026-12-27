@@ -1,4 +1,4 @@
-//! `poimen space ...` and `poimen tab ...` (#1172): only `space.*`, `tab.*` and `terminal.*`
+//! `poimen space ...`, `poimen tab ...` (#1172) and `poimen close`: only `space.*`, `tab.*` and `terminal.*`
 //! requests of `poimen-client`. Spaces and tabs are found by id, else by exact name.
 
 use std::io::Write;
@@ -13,7 +13,7 @@ use poimen_client::protocol::{
 use crate::cli::{Request, TrustFlag};
 use crate::commands::{Failure, find_space};
 
-/// Runs a space or tab request; any other request is not this module's.
+/// Runs a space, tab or close request; any other request is not this module's.
 pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<(), Failure> {
     match request {
         Request::SpaceNew { dir, name, trust } => {
@@ -27,7 +27,7 @@ pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<()
         Request::SpaceClose { space, yes } => {
             let space = find_space(client, space)?;
             if !yes {
-                refuse_running(client, &space.name, "space", Some(&space.id), None)?;
+                refuse_running(client, &space.name, "space", Some(&space.id), |_| true)?;
             }
             client.close_space(&space.id)?;
             Ok(())
@@ -45,7 +45,9 @@ pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<()
         Request::TabClose { tab, yes } => {
             let tab = find_tab(client, tab)?;
             if !yes {
-                refuse_running(client, &tab.name, "tab", None, Some(&tab))?;
+                refuse_running(client, &tab.name, "tab", None, |t| {
+                    tab.root.contains_terminal(&t.id)
+                })?;
             }
             client.close_tab(&tab.tab_id)?;
             Ok(())
@@ -71,7 +73,19 @@ pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<()
             client.focus_tab(&tab.tab_id, terminal.as_deref())?;
             Ok(())
         }
-        _ => unreachable!("not a space or tab request"),
+        Request::Close { terminal, yes } => {
+            let t = client
+                .list_terminals(None)?
+                .into_iter()
+                .find(|t| &t.id == terminal)
+                .ok_or_else(|| Failure(format!("terminal {terminal} not found")))?;
+            if !yes {
+                refuse_running(client, &t.name, "terminal", None, |other| other.id == t.id)?;
+            }
+            client.close_terminal(&t.id)?;
+            Ok(())
+        }
+        _ => unreachable!("not a space, tab or close request"),
     }
 }
 
@@ -230,19 +244,20 @@ fn find_tab(client: &Client, key: &str) -> Result<Tab, Failure> {
     }
 }
 
-/// Refuses a close while a terminal of the space (`space_id`) or of the tab runs an agent.
+/// Refuses a close while a terminal of the space (`space_id`, else all) that `closing` picks runs
+/// an agent.
 fn refuse_running(
     client: &Client,
     name: &str,
     kind: &str,
     space_id: Option<&str>,
-    tab: Option<&Tab>,
+    closing: impl Fn(&Terminal) -> bool,
 ) -> Result<(), Failure> {
     let running: Vec<Terminal> = client
         .list_terminals(space_id)?
         .into_iter()
         .filter(|t| t.status == TerminalStatus::Running && t.agent.is_some())
-        .filter(|t| tab.is_none_or(|tab| tab.root.contains_terminal(&t.id)))
+        .filter(|t| closing(t))
         .collect();
     if running.is_empty() {
         return Ok(());

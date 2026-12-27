@@ -48,7 +48,7 @@ Inside a poimen terminal the console uses the server of that terminal (`POIMEN_S
 
 ## The CLI
 
-Each command makes one request to the server and exits. Read commands take `--json` for scripts. `poimen --help` prints the overview, `poimen --version` the version.
+Each command asks the server and exits; only [`wait`](#poimen-wait) (and `session run`) stay until something happens. Read commands take `--json` for scripts. `poimen --help` prints the overview, `poimen --version` the version.
 
 <Screenshot src="console-cli-dark.png" light="console-cli-light.png" alt="A shell: poimen status t2 shows the api agent blocked with the message Bash: cargo test -p limits, poimen send t2 --enter y answers it, and the next poimen status t2 shows it working" caption="A blocked agent answered from a shell: status, send, status again (demo agents)." />
 
@@ -187,6 +187,47 @@ poimen prompt <terminal> [--] <text..>
 
 Prompts the agent in a terminal. Unlike `send` it checks the agent first and is **refused** (exit 1) while the agent is working or blocked, or when no agent has reported in that terminal. After sending it waits up to 10 seconds for the agent to start and prints `started: agent is working`, or `sent, but the agent did not report any activity yet`. Agents report their status through hooks, see [Agents](/guide/agents).
 
+### `poimen wait`
+
+```sh
+poimen wait <terminal>.. [--timeout <seconds>] [--json]
+```
+
+Waits until the first of the terminals is `done`, `error`, `blocked` or `gone`, then prints which and why: the id and the status, for a blocked agent its message, and for a process that exited its exit code. With `--json` one object: `{"terminal": "t36", "status": "blocked", "message": "..."}`, with `exit_code` when there is one. It waits on the server's events and never polls. When several terminals are in such a state already, the first one you named is answered.
+
+| Code | Outcome |
+| :-- | :-- |
+| 0 | `done` |
+| 1 | The server refused the request, or an argument is no terminal id. |
+| 4 | `error` |
+| 5 | The connection to the server was lost, or there is none. |
+| 7 | `blocked`: the agent waits for an answer. |
+| 8 | `gone`: the terminal was closed, its process exited, or no agent runs in it. |
+| 9 | Nothing happened within `--timeout`. `--json` prints `{"terminal": null, "status": "timeout"}`. |
+
+- Without `--timeout` it waits without an end. `--timeout 0` only looks.
+- A terminal started with a command (`new .. -- cmd`) whose program reports no agent status is waited for until it exits. A shell in which no agent has reported is `gone` at once.
+- An id the server no longer lists (`t12`) is `gone`; any other unknown word is an error.
+- A `done` whose [verify](/guide/mcp) still runs does not end the wait until the verify ends.
+- The status is the current one: an agent that is `done` since before the call ends it at once. `poimen prompt` returns after the agent started, so a `wait` after it waits for the new turn, unless `prompt` said that the agent did not report any activity yet.
+
+### `poimen read`
+
+```sh
+poimen read <terminal> [--lines <n>] [--json]
+poimen read <terminal> --agent [--json]
+```
+
+Prints the end of the screen and scrollback of a terminal as plain text: 50 lines, or `--lines` (1 to 500), at most 64 KiB. It sends nothing and takes no control. With `--agent` it prints the last message of the agent's transcript instead (Claude Code, Copilot CLI and Codex CLI with [poimen's hooks](/guide/agents)); it fails when there is no such message. Control characters are left out of the text.
+
+### `poimen close`
+
+```sh
+poimen close <terminal> [--yes]
+```
+
+Closes one terminal and ends its processes. As `tab close`, it is refused while the terminal runs an agent, unless you pass `--yes`.
+
 ### `poimen attach`
 
 ```sh
@@ -257,17 +298,25 @@ Makes `srt`, the engine of the agent sandbox, available on this machine: it uses
 | Code | Meaning |
 | :-- | :-- |
 | 0 | Done. |
-| 1 | The request failed: no server, unknown terminal or space, a refused prompt, a doctor error. The reason is on stderr, prefixed `poimen:`. |
+| 1 | The request failed: no server, unknown terminal or space, a refused prompt or close, a doctor error. The reason is on stderr, prefixed `poimen:`. |
 | 2 | Usage error: unknown command or option, a missing argument. The usage follows. |
 | 3 | `poimen open`: the system could not open the link. |
+| 4 | `poimen wait`: an agent ended in `error`. |
+| 5 | `poimen wait`: no connection to the server. |
+| 7 | `poimen wait`: an agent is `blocked`. |
+| 8 | `poimen wait`: a terminal is `gone`. |
+| 9 | `poimen wait`: the timeout passed. |
+
+`poimen session run` has codes of its own; `poimen --help` lists them.
 
 ### Scripting examples
 
-Wait until an agent is done, then show its last message:
+Wait for an agent, print its last message and close its terminal; a blocked, failed or closed agent ends the script too:
 
 ```sh
-until poimen status t36 --json | jq -e '.agent.status == "done"' >/dev/null; do sleep 5; done
-poimen status t36
+poimen wait t36 --timeout 3600 || exit
+poimen read t36 --agent
+poimen close t36 --yes
 ```
 
 All blocked agents:

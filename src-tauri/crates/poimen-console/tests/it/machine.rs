@@ -53,8 +53,8 @@ fn machine_needs_a_name_and_mcp_stays_local() {
     );
 }
 
-struct Bridge {
-    socket: PathBuf,
+pub(crate) struct Bridge {
+    pub(crate) socket: PathBuf,
 }
 
 impl Connector for Bridge {
