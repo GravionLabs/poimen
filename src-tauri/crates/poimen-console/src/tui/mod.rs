@@ -14,8 +14,8 @@
 //! stopped.
 //!
 //! The command palette (prefix, then `:`) lists what prefix keys do not cover: new, rename and
-//! close of spaces and terminals, the entries of the project file and starting a task from an
-//! issue; `palette` is its state and drawing, `actions` what it does against the server, the
+//! close of spaces and terminals, the entries of the project file (not on the server of a
+//! machine) and starting a task from an issue; `palette` is its state and drawing, `actions` what it does against the server, the
 //! disk and `gh`. A project file that is not trusted yet is asked about in the palette (hash and
 //! commands) and the request is sent again with the answer.
 //!
@@ -85,6 +85,9 @@ pub struct Options {
     pub home: Option<String>,
     /// The terminal the TUI itself runs in (`POIMEN_TERMINAL_ID`): never attached to.
     pub own_terminal: Option<String>,
+    /// The server is that of a machine (`--machine`): a space's directory is a path there, so
+    /// its project file and trust are not read from the local disk.
+    pub machine: bool,
     /// Receives a copy of every drawn frame (tests read the screen through it).
     pub mirror: Option<Arc<Mutex<Buffer>>>,
     /// Where the task picker reads issues from; `None`: `gh` (cached under the home directory).
@@ -161,6 +164,8 @@ pub struct App {
     pub palette: Palette,
     pub home: Option<String>,
     pub own_terminal: Option<String>,
+    /// [`Options::machine`].
+    machine: bool,
     pub model: Model,
     repo_cache: sidebar::RepoCache,
     pub rows: Vec<Row>,
@@ -195,6 +200,7 @@ impl App {
             config: opts.config.clone(),
             home: opts.home.clone(),
             own_terminal: opts.own_terminal.clone(),
+            machine: opts.machine,
             model: Model::default(),
             repo_cache: sidebar::RepoCache::default(),
             rows: Vec::new(),

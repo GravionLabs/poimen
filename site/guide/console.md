@@ -294,4 +294,5 @@ poimen integration uninstall claude
 
 - The GitHub, Changes, Flow and Runs views exist only in the app. The console starts tasks from issues, but shows no pull requests or diffs.
 - No settings dialog: the TUI reads `config.json` and nothing else, and only at start.
+- No project commands and presets on a machine: with [`--machine`](#remote-machines-machine-and-poimen-machines) the palette of the TUI has no `Project:` and no `Preset:` entries, as the console does not read the project file of the machine for them.
 - No machine switching inside the TUI: it talks to one server, the local one or the one of [`--machine`](#remote-machines-machine-and-poimen-machines).

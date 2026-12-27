@@ -112,6 +112,7 @@ fn start(f: &Fixture) -> Running {
         config: Config::default(),
         home: None,
         own_terminal: None,
+        machine: false,
         mirror: Some(screen.clone()),
         issues: None,
     };

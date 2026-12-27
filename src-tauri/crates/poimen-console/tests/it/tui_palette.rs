@@ -14,6 +14,7 @@ use crossterm::event::{Event as InputEvent, KeyCode, KeyEvent, KeyModifiers};
 use poimen_client::Client;
 use poimen_console::session::Error;
 use poimen_console::tui::config::Config;
+use poimen_console::tui::recent::{self, Used};
 use poimen_console::tui::sidebar::Model;
 use poimen_console::tui::{self, Options, Outcome};
 use poimen_core::github::OpenIssue;
@@ -118,6 +119,15 @@ struct Running {
 }
 
 fn start(f: &Fixture, issues: Option<poimen_console::tui::actions::IssueSource>) -> Running {
+    start_on(f, issues, false)
+}
+
+/// `machine`: the TUI is told that its server is that of a machine.
+fn start_on(
+    f: &Fixture,
+    issues: Option<poimen_console::tui::actions::IssueSource>,
+    machine: bool,
+) -> Running {
     let (input, rx) = mpsc::channel();
     let screen = Arc::new(Mutex::new(Buffer::empty(Default::default())));
     let client = Client::new(f.client.socket());
@@ -125,6 +135,7 @@ fn start(f: &Fixture, issues: Option<poimen_console::tui::actions::IssueSource>)
         config: Config::default(),
         home: Some(f.home.display().to_string()),
         own_terminal: None,
+        machine,
         mirror: Some(screen.clone()),
         issues,
     };
@@ -436,6 +447,43 @@ fn project_entries_are_listed_and_run_behind_the_trust_gate() {
             .iter()
             .any(|t| t.name == "duo" && t.root.terminal_ids().len() == 2)
     });
+    r.detach();
+}
+
+#[test]
+fn on_a_machine_the_local_project_file_at_the_same_path_is_not_offered() {
+    let f = fixture("machine", "{}");
+    let dir = f.project("proj", ENTRIES_PROJECT);
+    // Trusted here, and its command was used last: nothing of it may show or run.
+    let hash = poimen_core::trust::sha256_hex(ENTRIES_PROJECT);
+    poimen_core::settings::trust_project(&f.home, &dir, &hash).unwrap();
+    let used = Used {
+        key: "project:check".into(),
+        dir: Some(dir.clone()),
+    };
+    recent::record(&f.home, used.clone(), None);
+    f.space_with_terminal("proj", &dir);
+    let r = start_on(&f, None, true);
+    r.wait_for("shell");
+    r.open_palette();
+    r.wait_for("Space: Rename");
+    let text = r.text();
+    assert!(
+        !text.contains("Project:") && !text.contains("Preset:"),
+        "{text}"
+    );
+    r.typed("Project: check");
+    r.wait_gone("Space: Rename");
+    r.key(KeyCode::Enter);
+    r.key(KeyCode::Esc);
+    r.wait_gone("Command palette");
+    // A command used on the machine does not drop the local project's entry from the list.
+    r.pick("Tab: New");
+    wait_until("the new tab is recorded", || {
+        recent::load(&f.home).iter().any(|u| u.key == "tab:new")
+    });
+    assert!(recent::load(&f.home).contains(&used));
+    assert_eq!(f.tab_names().len(), 2, "{:?}", f.tab_names());
     r.detach();
 }
 

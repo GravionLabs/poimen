@@ -134,6 +134,7 @@ fn start(f: &Fixture, own_terminal: Option<String>) -> Running {
         config: Config::default(),
         home: None,
         own_terminal,
+        machine: false,
         mirror: Some(screen.clone()),
         issues: None,
     };
