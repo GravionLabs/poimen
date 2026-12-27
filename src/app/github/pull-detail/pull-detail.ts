@@ -136,7 +136,7 @@ export class PullDetailPane {
   protected async submit(action: PrAction): Promise<void> {
     const body = this.text().trim();
     if (action !== "close" && !body) return;
-    if (await this.pulls.act(action, action === "close" ? undefined : body)) this.text.set("");
+    await this.pulls.act(action, action === "close" ? undefined : body);
   }
 
   protected setMethod(method: MergeMethod): void {
