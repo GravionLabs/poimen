@@ -25,7 +25,6 @@
               "node_modules/@gravionlabs/helix-ui/styles.css",
               "node_modules/@gravionlabs/helix-app/styles.css",
               "node_modules/@gravionlabs/helix-app/workbench.css",
-              "node_modules/@foblex/flow/styles/default.scss",
               "src/styles.css"
             ]
           },
@@ -98,7 +97,6 @@
               "node_modules/@gravionlabs/helix-ui/styles.css",
               "node_modules/@gravionlabs/helix-app/styles.css",
               "node_modules/@gravionlabs/helix-app/workbench.css",
-              "node_modules/@foblex/flow/styles/default.scss",
               "src/styles.css"
             ],
             "index": "src/fixtures/index.html"

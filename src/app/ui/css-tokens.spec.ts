@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  * (#856): an undefined one makes the declaration invalid (no border, normal text color), and a hex
  * fallback beside it ignores the color scheme. Defined = declared or set somewhere in `src/` or by
  * helix-ui (`tokens.css`, `styles.css`, `core.css`) or by helix-app (`styles.css` and the frame's
- * `workbench.css`, global stylesheets of `angular.json`).
+ * `workbench.css`, global stylesheets of `angular.json`) or by the component styles of helix-flow.
  */
 const HELIX = "node_modules/@gravionlabs/helix-ui";
 const SOURCE = /\.(css|ts|html)$/;
@@ -40,6 +40,8 @@ function defined(): Set<string> {
     ...["styles.css", "workbench.css"].map((f) =>
       text(join("node_modules/@gravionlabs/helix-app", f)),
     ),
+    // `hx-flow` brings its styles in its code.
+    text("node_modules/@gravionlabs/helix-flow/fesm2022/gravionlabs-helix-flow.mjs"),
   ];
   for (const content of all) {
     for (const m of content.matchAll(/(--[A-Za-z0-9_-]+)\s*:/g)) names.add(m[1]);

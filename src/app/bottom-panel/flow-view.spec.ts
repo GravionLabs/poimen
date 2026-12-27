@@ -4,14 +4,16 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { ConnectionLineBuilder, EFConnectableSide, FCanvasComponent } from "@foblex/flow";
+import { FCanvasComponent } from "@foblex/flow";
 import { HxFlow } from "@gravionlabs/helix-flow";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAIN_NODE_ID } from "../core/flow-graph";
+import type { DeliverStatus, RunEventRow } from "../deliver/deliver-status";
+import { MAIN_NODE_ID, type StartedTerminal } from "../core/flow-graph";
 import { SpacesStore } from "../core/spaces-store";
 import { TokenTotalsService } from "../core/token-totals";
 import { Subagents, type MainCall } from "../core/transcripts";
 import { UiState } from "../core/ui-state";
+import type { RunFlowInput } from "./run-events";
 import { FlowView } from "./flow-view";
 import { FLOW_MIN_SCALE } from "./flow-keep-view";
 
@@ -209,7 +211,7 @@ describe("FlowView on hx-flow", () => {
     expect(at.get("t-a")!.y).toBe(at.get("t-b")!.y);
   });
 
-  it("keeps 56 between ranks and 24 within one, also after a change of direction", async () => {
+  it("keeps the distances of hx-flow, 96 between ranks and 56 within one, also after a change of direction", async () => {
     calls.set([]);
     agents.set([agent("a"), agent("b")]);
     const { settle, places } = await render();
@@ -221,32 +223,13 @@ describe("FlowView on hx-flow", () => {
         beside: { x: Math.abs(b!.x - a!.x), y: Math.abs(b!.y - a!.y) },
       };
     };
-    expect(steps().rank.x).toBe(220 + 56);
-    expect(steps().beside).toEqual({ x: 0, y: 100 + 24 });
+    expect(steps().rank.x).toBe(220 + 96);
+    expect(steps().beside).toEqual({ x: 0, y: 100 + 56 });
 
     direction.set("TB");
     await settle();
-    expect(steps().rank.y).toBe(100 + 56);
-    expect(steps().beside).toEqual({ x: 220 + 24, y: 0 });
-  });
-
-  it("draws the edges in right-angled segments with rounded corners", async () => {
-    const { fixture } = await render();
-    // jsdom measures no nodes, so the line builder of the canvas is asked directly.
-    const canvas = fixture.debugElement.query(By.directive(FCanvasComponent));
-    const { path } = canvas.injector.get(ConnectionLineBuilder).handle({
-      type: "hx-flow-route",
-      payload: {
-        source: { x: 0, y: 0 },
-        sourceSide: EFConnectableSide.RIGHT,
-        target: { x: 56, y: 100 },
-        targetSide: EFConnectableSide.LEFT,
-        waypoints: [],
-        radius: 0,
-        offset: 0,
-      },
-    });
-    expect(path).toMatch(/^M 0 0 L 20 0 Q 28 0 28 8 L 28 92 Q 28 100 36 100 L 56(\.\d+)? 100/);
+    expect(steps().rank.y).toBe(100 + 96);
+    expect(steps().beside).toEqual({ x: 220 + 56, y: 0 });
   });
 
   it("shows a minimap inside the canvas and removes it with the view", async () => {
@@ -310,16 +293,145 @@ describe("FlowView on hx-flow", () => {
     expect(centered).toHaveBeenCalledOnce();
   });
 
-  it("gives the dot background the zoom and position of the canvas", async () => {
-    const { fixture, el, move } = await render();
-    move();
-    const canvas = fixture.debugElement.query(By.directive(FCanvasComponent))
-      .componentInstance as FCanvasComponent;
-    canvas.redraw();
-    await Promise.resolve();
-    const style = el.querySelector<HTMLElement>("hx-flow")!.style;
-    expect(
-      ["--flow-x", "--flow-y", "--flow-scale"].map((name) => style.getPropertyValue(name)),
-    ).toEqual(["-123px", "45px", "0.5"]);
+  it("draws the grid of hx-flow", async () => {
+    const { el } = await render();
+    expect(el.querySelector("f-background circle, f-background f-circle-pattern")).not.toBeNull();
+  });
+
+  /** What a person reads on the node of `title`, and what Helix draws it from. */
+  function look(node: HTMLElement) {
+    return {
+      tone: node.dataset["tone"],
+      word: node.querySelector(".hx-flow-kind")!.textContent!.trim(),
+      icon: node.querySelector(".hx-flow-icon svg") !== null,
+    };
+  }
+
+  it("shows the kind of each node by color, icon and word", async () => {
+    agents.set([agent("a")]);
+    const { node } = await render();
+    expect(["s1", "Agent a"].map((title) => look(node(title)))).toEqual([
+      { tone: "teal", word: "skill", icon: true },
+      { tone: "blue", word: "subagent", icon: true },
+    ]);
+  });
+
+  /** The state of a node as `hx-flow` draws it and as the node says it. */
+  const state = (node: HTMLElement) => [
+    node.dataset["state"],
+    node.querySelector(".hx-flow-badge")!.textContent!.trim(),
+    node.querySelector(".status")!.textContent!.trim(),
+  ];
+
+  /** The ways of the screen reader's list, which name the node they lead to and its state. */
+  const ways = (el: HTMLElement) =>
+    [...el.querySelectorAll(".hx-flow-list ul li")].map((li) => li.textContent!.trim()).sort();
+
+  const lineStates = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLElement>("f-connection")].map((l) => l.dataset["state"]).sort();
+
+  it("shows a running and a done node, and their lines, by their state", async () => {
+    agents.set([agent("a"), agent("b")]);
+    const { el, node, settle } = await render();
+    expect(state(node("Agent a"))).toEqual(["current", "▶", "running"]);
+    expect(state(node("s1"))).toEqual(["done", "✓", "done"]);
+    // Every running node has a line that moves.
+    expect(lineStates(el)).toEqual(["current", "current", "done"]);
+    expect(ways(el)).toEqual(["to Agent a, current", "to Agent b, current", "to s1, done"]);
+
+    agents.set([{ ...agent("a"), status: "done" }, agent("b")]);
+    await settle();
+    expect(lineStates(el)).toEqual(["current", "done", "done"]);
+  });
+
+  it("shows a failed node and its line as failed", async () => {
+    calls.set([{ ...skill("s1"), is_error: true }]);
+    const { el, node } = await render();
+    expect(state(node("s1"))).toEqual(["failed", "✕", "failed"]);
+    expect(lineStates(el)).toEqual(["failed"]);
+  });
+
+  const row = (type: string, over: Partial<RunEventRow> = {}) =>
+    ({
+      ts: "2026-11-02T04:00:00Z",
+      type,
+      task: "1",
+      step: null,
+      outcome: null,
+      reason: null,
+      subject: null,
+      text: "",
+      tone: "neutral",
+      ...over,
+    }) as RunEventRow;
+
+  const run = (events: RunEventRow[]): RunFlowInput => ({
+    status: {
+      run: "r1",
+      status: "running",
+      updated: "2026-11-02T04:00:30Z",
+      finished: false,
+      succeeded: null,
+      aborted: null,
+      events,
+    } as unknown as DeliverStatus,
+    root: "poimen",
+    tokens: "",
+    remote: false,
+  });
+
+  it("shows the kinds and states of a script's run", async () => {
+    const rendering = await render();
+    rendering.fixture.componentRef.setInput(
+      "run",
+      run([
+        row("task.started", { subject: "Task one" }),
+        row("step.started", { step: "build" }),
+        row("step.started", { step: "review" }),
+        row("deliver.worker", {
+          step: "review",
+          worker: { handle: "h", name: "w1", role: "coder" },
+        }),
+        row("task.started", { task: "2", subject: "Task two" }),
+        row("task.finished", { task: "2", outcome: "cancelled" }),
+      ]),
+    );
+    await rendering.settle();
+    const { node } = rendering;
+    expect(["build", "review", "w1", "Task two"].map((title) => look(node(title)))).toEqual([
+      { tone: "neutral", word: "step", icon: true },
+      { tone: "neutral", word: "step", icon: true },
+      { tone: "blue", word: "worker", icon: true },
+      { tone: "teal", word: "task", icon: true },
+    ]);
+    expect(state(node("build"))).toEqual(["done", "✓", "done"]);
+    expect(state(node("review"))).toEqual(["current", "▶", "running"]);
+    expect(state(node("w1"))).toEqual(["current", "▶", "coder · running"]);
+    expect(state(node("Task two"))).toEqual(["open", "○", "cancelled"]);
+    expect(ways(rendering.el)).toContain("to Task two, open");
+  });
+
+  it("tells a closed terminal from an open one, and stops its line", async () => {
+    const started = (paneId: string, closed: boolean): StartedTerminal => ({
+      terminalId: paneId,
+      name: paneId,
+      status: "working",
+      tokens: null,
+      closed,
+    });
+    const rendering = await render();
+    const view = rendering.fixture.componentInstance as unknown as {
+      started: () => StartedTerminal[];
+    };
+    Object.defineProperty(view, "started", {
+      value: signal([started("open-pane", false), started("shut-pane", true)]),
+    });
+    // The graph was built from the real signal: a new set of calls builds it again.
+    calls.set([]);
+    await rendering.settle();
+    const { node } = rendering;
+    expect(state(node("open-pane"))).toEqual(["current", "▶", "working"]);
+    expect(state(node("shut-pane"))).toEqual(["open", "○", "closed, last: working"]);
+    expect(lineStates(rendering.el)).toEqual(["current", "open"]);
   });
 });
