@@ -1,0 +1,9 @@
+{
+  "comment": "The limits of .github/workflows/server-load.yml, checked by scripts/server-load-check.mjs; a number above its limit fails the job, null is no limit yet. `runs` holds the outputs of scripts/server-load.mjs on the CI runner that the limits come from (docs/agents/backend-and-server/server-load.md).",
+  "limits": {
+    "memoryPerTerminalBytes": null,
+    "inputP99Ms": null,
+    "adoptionSeconds": null
+  },
+  "runs": []
+}
