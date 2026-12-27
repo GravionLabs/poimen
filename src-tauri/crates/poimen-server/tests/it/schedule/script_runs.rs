@@ -15,7 +15,7 @@ const HOURLY: &str = "---\nformat: 1\ntools: [Read, Edit]\n\
 impl Dirs {
     /// A git repository with the script `tidy.md` of `text`, trusted with the schedule consent;
     /// `triggers` goes to the user config. Its relative path.
-    fn tidy(&self, text: &str, triggers: Value) -> String {
+    pub(super) fn tidy(&self, text: &str, triggers: Value) -> String {
         self.git();
         let path = self.script("tidy.md", text);
         self.trusting(&[(&path, text)], triggers);

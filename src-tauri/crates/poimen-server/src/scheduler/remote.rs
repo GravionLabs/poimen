@@ -326,6 +326,12 @@ impl Shared {
             let state = &mut inner.schedules;
             let (mut changed, mut fresh) = (false, false);
             for reg in state.remote.values_mut() {
+                if self.clock_went_back(reg.handled_ms, now, || reg.key()) {
+                    reg.handled_ms = now;
+                    // A due time only the wrong clock reached: it is due when the clock gets there.
+                    reg.pending_ms = reg.pending_ms.filter(|&due| due <= now);
+                    changed = true;
+                }
                 let untrusted = reg.untrusted(&trusted);
                 fresh |= reg.decide_remote(config, now, untrusted, &mut state.alerts, &mut changed);
             }

@@ -2,7 +2,7 @@
 
 - Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
-- Amended: 2026-12-26 (#2581: the pull request watch; #2582: its prompt about failed checks; #2585: its prompts about conflicts and review comments)
+- Amended: 2026-12-26 (#2581: the pull request watch; #2582: its prompt about failed checks; #2585: its prompts about conflicts and review comments); 2026-12-27 (#2667: a system clock that went back)
 - Issues: #2144, #2217
 - Supersedes: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md)
 - Supersedes: [ADR 0017](0017-script-environment-for-runs.md)
@@ -259,7 +259,8 @@ Scripts and bots run only in the desktop apps, never on iOS.
 - **Registration:** `server.json` keeps repository, file and trusted hash.
   At every due time the server reads the schedule from the file again and runs it with `--expect-sha256`.
 - **Clock:** wall clock, so sleep counts as downtime.
-  A handled due time is persisted before the run starts and is never handled again.
+  A handled due time is persisted before the run starts and is never handled again, also when the clock goes back by 5 minutes or less.
+  When the handled time is more than 5 minutes after the clock (it was ahead and was corrected), it is set back to now: nothing is caught up, and the next due time after now starts, also one that ran while the clock was ahead.
   A new schedule counts from its registration.
 - **Missed runs:** after downtime a schedule runs **once**, at the first server start or wake, when the newest missed time is at most **12 hours** old; otherwise it is skipped and recorded.
 - **No autostart:** `poimen-server` is not started at login; it keeps running after the app window closes, and schedules fire while it runs.

@@ -3,7 +3,8 @@
 //! keeps in `server.json` which due time it handled (written before the run starts, so none is
 //! handled twice), the last result and the runs. A missed run is caught up once within the grace
 //! time, two runs of a schedule never overlap, and the global pause and the runs per day limit
-//! hold. Only the user config is read: nothing of a project starts anything.
+//! hold. A clock that went back by more than 5 minutes sets the handled time back to now. Only the
+//! user config is read: nothing of a project starts anything.
 //!
 //! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
 //! (`scripts.rs`); `script_runs.rs` fires them (#1597). The scripts of remote machines are
@@ -56,6 +57,9 @@ pub(crate) const SWEEP: Duration = Duration::from_secs(1);
 const PRECHECK_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const PRECHECK_POLL: Duration = Duration::from_millis(50);
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+/// A handled due time this far after the clock is still a small correction of it, not a clock
+/// that went back.
+const CLOCK_BACK_MS: u64 = 5 * 60 * 1000;
 /// The runs kept per schedule: at least a day's worth of the highest runs per day limit.
 const KEEP_RUNS: usize = 96;
 
@@ -368,6 +372,21 @@ impl Shared {
         (self.clock.read().unwrap_or_else(|e| e.into_inner()))()
     }
 
+    /// Whether `handled_ms` is more than [`CLOCK_BACK_MS`] after `now`, which is logged: the
+    /// clock was ahead and was corrected, and nothing would be due until it got there again. The
+    /// caller then sets it back to `now`.
+    fn clock_went_back(&self, handled_ms: u64, now: u64, key: impl FnOnce() -> String) -> bool {
+        if handled_ms <= now.saturating_add(CLOCK_BACK_MS) {
+            return false;
+        }
+        let key = key();
+        self.log(
+            "scheduler",
+            &format!("schedule {key}: the clock went back, due times count from now"),
+        );
+        true
+    }
+
     /// One pass of the scheduler at the current time of the clock.
     pub(crate) fn schedule_sweep(self: &Arc<Self>) {
         let Some(config) = configured(self.home.as_deref()) else {
@@ -408,6 +427,10 @@ impl Shared {
                         ..StoredSchedule::default()
                     }
                 });
+                if self.clock_went_back(entry.handled_ms, now, || s.key.clone()) {
+                    entry.handled_ms = now;
+                    changed = true;
+                }
                 if entry.off == s.enabled {
                     // Switched off or on: what was due meanwhile is not caught up.
                     entry.off = !s.enabled;
