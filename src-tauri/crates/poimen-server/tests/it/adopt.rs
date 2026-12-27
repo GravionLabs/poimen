@@ -69,6 +69,20 @@ impl Env {
     }
 }
 
+/// The hosts of the stored terminals are gone, as after a reboot: their endpoints are removed, and
+/// `server.json` names one where nothing listens. Removing alone is not enough on Windows, where a
+/// fake host's pipe lasts as long as one of its connections, which counts as busy and so as late.
+pub(crate) fn forget_hosts(state_file: &Path) {
+    let text = std::fs::read_to_string(state_file).unwrap();
+    let mut state: Value = serde_json::from_str(&text).unwrap();
+    for terminal in state["terminals"].as_array_mut().unwrap() {
+        let endpoint = PathBuf::from(terminal["endpoint"].as_str().unwrap());
+        let _ = std::fs::remove_file(&endpoint);
+        terminal["endpoint"] = json!(endpoint.with_file_name("gone"));
+    }
+    std::fs::write(state_file, state.to_string()).unwrap();
+}
+
 /// Binds and serves a server; the receiver gets a value once a `server.shutdown` is done.
 pub(crate) fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
     let server = ServerDir::bind_after_restart(config);
@@ -685,7 +699,6 @@ fn host_gone_after_a_shutdown(name: &str) -> (Env, String, PathBuf) {
         peer.output(1, "early ");
         peer.output(2, "middle\r\n");
         while peer.read().is_some() {}
-        // The listener goes with the script: nobody answers at the endpoint any more.
     });
     let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
@@ -700,8 +713,7 @@ fn host_gone_after_a_shutdown(name: &str) -> (Env, String, PathBuf) {
     wait_for_screen(&a, &id, "middle");
     a.shutdown_keeping_terminals().unwrap();
     a_down.recv_timeout(WAIT).unwrap();
-    let endpoint = env.state()["terminals"][0]["endpoint"].clone();
-    let _ = std::fs::remove_file(endpoint.as_str().unwrap());
+    forget_hosts(&env.state_file());
     let log = env.state_file().with_file_name("history").join(&id);
     (env, id, log)
 }

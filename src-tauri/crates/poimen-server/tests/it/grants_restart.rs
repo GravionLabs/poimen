@@ -337,6 +337,7 @@ fn a_grant_whose_lead_was_not_adopted_is_not_restored() {
     let l = lead(&a, &env);
     let id = grant(&a, &l);
     stop(&a, &a_down);
+    crate::adopt::forget_hosts(&env.state_file());
 
     let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert!(b.agent_grants().unwrap().grants.is_empty());

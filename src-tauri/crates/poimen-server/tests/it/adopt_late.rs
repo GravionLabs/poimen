@@ -3,9 +3,9 @@
 //! without a `hello` until the test releases it.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,9 @@ use poimen_client::transport::Conn;
 use poimen_server::{AdoptTimes, PtyHost};
 use serde_json::json;
 
-use crate::adopt::{Env, Peer, WAIT, fake, no_new_host, screen, start, wait_for_screen};
+use crate::adopt::{
+    Env, Peer, WAIT, fake, forget_hosts, no_new_host, screen, start, wait_for_screen,
+};
 use crate::server_dir::ServerDir;
 
 /// What the fake host does with the connections after the first server's.
@@ -26,14 +28,13 @@ use crate::server_dir::ServerDir;
 enum Later {
     /// Held until released, then greeted at this `seq`.
     Held(u64),
-    /// The host is gone: nothing listens.
+    /// The host is gone: nothing listens at its endpoint.
     Gone,
     /// Something other than a `hello`.
     Garbage,
 }
 
 struct Late {
-    _stop: mpsc::Sender<()>,
     env: Env,
     release: Arc<AtomicBool>,
     /// What the host read from the server that greeted it after the release.
@@ -48,23 +49,12 @@ fn left_running(name: &str, later: Later) -> Late {
     let release = Arc::new(AtomicBool::new(false));
     let (tx, heard) = mpsc::channel();
     let released = Arc::clone(&release);
-    // The test says when a gone host stops listening, and hears that it did.
-    let (stop, stopping) = mpsc::channel::<()>();
-    let (stopped, has_stopped) = mpsc::channel::<()>();
-    let stopping = Mutex::new(stopping);
     let (host, _) = fake(move |listener, start, _| {
         let mut first = Peer::accept(&listener, 0, &start.endpoint);
         first.read();
         first.output(1, "early ");
         match later {
-            Later::Gone => {
-                let stopping = stopping.lock().unwrap();
-                let _ = stopping.recv();
-                drop(listener);
-                let _ = stopped.send(());
-                // Until the test ends: the first server still reads `first`.
-                let _ = stopping.recv();
-            }
+            Later::Gone => while first.read().is_some() {},
             Later::Garbage => loop {
                 let conn = listener.accept().unwrap();
                 let _ = std::io::Write::write_all(&mut &conn, b"what\n");
@@ -90,11 +80,9 @@ fn left_running(name: &str, later: Later) -> Late {
     a.shutdown_keeping_terminals().unwrap();
     a_down.recv_timeout(WAIT).unwrap();
     if later == Later::Gone {
-        stop.send(()).unwrap();
-        has_stopped.recv_timeout(WAIT).unwrap();
+        forget_hosts(&env.state_file());
     }
     Late {
-        _stop: stop,
         env,
         release,
         heard,
@@ -172,7 +160,7 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + WAIT;
     while !done() {
         assert!(Instant::now() < deadline, "{what} never happened");
-        thread::sleep(Duration::from_millis(10));
+        thread::yield_now();
     }
 }
 
