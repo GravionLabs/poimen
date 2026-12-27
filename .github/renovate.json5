@@ -78,6 +78,13 @@
       allowedVersions: "<6.1.0",
     },
     {
+      // notify 9 brings xxhash-rust, whose license BSL-1.0 is not in the allow list of src-tauri/deny.toml, so cargo-deny
+      // fails. Lift it when a notify release no longer brings that license, or deny.toml allows it.
+      matchManagers: ["cargo"],
+      matchPackageNames: ["notify"],
+      allowedVersions: "<9.0.0",
+    },
+    {
       // Majors come in their own grouped pull request (`all major dependencies`), labelled, and a person decides.
       matchUpdateTypes: ["major"],
       addLabels: ["major"],
