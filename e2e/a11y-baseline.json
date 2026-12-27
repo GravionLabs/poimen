@@ -1,4 +1,56 @@
 {
+  "agent-board:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "agent-board:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "agent-board:color-contrast": {
+    "dark": 12,
+    "light": 16
+  },
+  "agent-board:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "changes:aria-input-field-name": {
+    "dark": 1,
+    "light": 1
+  },
+  "changes:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "changes:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "changes:color-contrast": {
+    "dark": 7,
+    "light": 9
+  },
+  "changes:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "chat:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "chat:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "chat:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "chat:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
   "command-palette:aria-required-children": {
     "dark": 1,
     "light": 1
@@ -11,8 +63,76 @@
     "dark": 5,
     "light": 8
   },
+  "file-preview:aria-input-field-name": {
+    "dark": 1,
+    "light": 1
+  },
+  "file-preview:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "file-preview:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "file-preview:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "file-preview:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
   "first-run-setup:color-contrast": {
     "light": 2
+  },
+  "flow:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "flow:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "flow:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "flow:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "github-issues:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "github-issues:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "github-issues:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "github-issues:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "github-pulls:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "github-pulls:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "github-pulls:color-contrast": {
+    "dark": 5,
+    "light": 9
+  },
+  "github-pulls:nested-interactive": {
+    "dark": 1,
+    "light": 1
   },
   "pane-editor:aria-input-field-name": {
     "dark": 1,
@@ -95,6 +215,38 @@
   "sidebar:color-contrast": {
     "dark": 5,
     "light": 8
+  },
+  "space-board:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "space-board:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "space-board:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "space-board:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "space-overview:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "space-overview:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "space-overview:color-contrast": {
+    "dark": 5,
+    "light": 12
+  },
+  "space-overview:nested-interactive": {
+    "dark": 1,
+    "light": 1
   },
   "space-panel:aria-required-children": {
     "dark": 1,

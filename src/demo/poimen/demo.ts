@@ -298,6 +298,8 @@ export function createPoimenDemo(): DemoBackend {
     repo_root: (args) => text(args, "dir"),
     fs_list: (args) => FILES[text(args, "dir")] ?? [],
     fs_pane_root: () => POIMEN,
+    // The space overview reads the project file of its space; the demo spaces have none yet.
+    project_file: (args) => ({ root: text(args, "dir"), exists: false, text: "" }),
     preview_read: (args) => {
       const path = text(args, "path").replace(`${POIMEN}/`, "");
       const content = FILE_TEXTS[path] ?? '{\n  "name": "poimen"\n}\n';
