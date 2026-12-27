@@ -393,6 +393,10 @@ fn a_claim_that_is_12_hours_old_is_given_up_and_the_next_due_time_can_be_claimed
         if started {
             app.started(&claim, "t1").unwrap();
         }
+        // The clock went back: a claim from the future is young.
+        d.at(NINE - HOUR);
+        assert!(!app.claim(NINE).claimed);
+        assert!(d.stored_remote().get("claim").is_some());
         // Claimed at NINE: one millisecond before the limit it blocks as before.
         env.tick(NINE + 12 * HOUR - 1);
         assert_eq!(env.last_reason(), skipped("the last run is still running"));
