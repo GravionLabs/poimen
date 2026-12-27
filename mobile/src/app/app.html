@@ -45,8 +45,13 @@
   >
     Allow notifications
   </button>
-  }
-  <app-machine-list [machines]="list" [snapshots]="fleet.snapshots()" />
+  } } @if (list.length > 0 || fleet.startError()) {
+  <app-machine-list
+    [machines]="list"
+    [snapshots]="fleet.snapshots()"
+    [startError]="fleet.startError()"
+    (retryStart)="fleet.start()"
+  />
   }
   <button hx-button type="button" class="pair" (click)="view.set('pairing')">
     Pair with a machine

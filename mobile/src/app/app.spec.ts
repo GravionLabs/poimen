@@ -212,6 +212,23 @@ describe("App", () => {
     expect(el.querySelector(".machine")).not.toBeNull();
   });
 
+  it.each([
+    ["without a machine", []],
+    ["with a machine", [STUDIO]],
+  ])("shows a failed start in the machine list %s and retries it", async (_name, machines) => {
+    const connection = new FakeConnection();
+    const listen = vi.spyOn(connection, "listen");
+    listen.mockRejectedValueOnce(new Error("not allowed"));
+    const { el, settle } = await setup(() => Promise.resolve(machines), connection);
+    expect(el.querySelector("app-machine-list .start-error")?.textContent).toContain(
+      "Error: not allowed",
+    );
+    el.querySelector<HTMLButtonElement>(".retry-start")!.click();
+    await settle();
+    expect(el.querySelector(".start-error")).toBeNull();
+    expect(listen).toHaveBeenCalledTimes(2);
+  });
+
   it("shows the spaces of a machine with their agents and keeps the status live", async () => {
     const connection = new FakeConnection();
     // The first lists arrive before the view listens.

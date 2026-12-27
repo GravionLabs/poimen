@@ -10,6 +10,10 @@ export class Fleet {
   private readonly destroyRef = inject(DestroyRef);
   private started = false;
 
+  private readonly failure = signal<string | null>(null);
+  /** Why the last start failed; `null` while one runs or once one worked. */
+  readonly startError = this.failure.asReadonly();
+
   private readonly byMachine = signal<ReadonlyMap<string, Snapshot>>(new Map());
   readonly snapshots = this.byMachine.asReadonly();
 
@@ -46,22 +50,32 @@ export class Fleet {
   }
 
   /** Listens, then applies what the core sent before, then what arrived meanwhile: a list or a
-   * status event carries the whole state, so one applied twice changes nothing. */
+   * status event carries the whole state, so one applied twice changes nothing. A start that
+   * fails leaves no listener behind and sets `startError`, so that it can be run again. */
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
+    this.failure.set(null);
     let early: MachineData[] | null = [];
-    const stop = await this.bridge.onMachineData((data) => {
-      if (early) early.push(data);
-      else this.receive([data]);
-    });
-    this.destroyRef.onDestroy(stop);
+    let remove: (() => void) | undefined;
     try {
+      const stop = await this.bridge.onMachineData((data) => {
+        if (early) early.push(data);
+        else this.receive([data]);
+      });
+      const forget = this.destroyRef.onDestroy(stop);
+      remove = () => {
+        forget();
+        stop();
+      };
       this.receive(await this.bridge.machineData());
-    } finally {
       const arrived = early;
       early = null;
       this.receive(arrived);
+    } catch (error) {
+      remove?.();
+      this.started = false;
+      this.failure.set(String(error));
     }
   }
 
