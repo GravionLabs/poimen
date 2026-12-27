@@ -163,11 +163,17 @@ fn ok(f: &Fixture, tool: &str, args: Value) {
     assert_eq!(r["isError"], Value::Null, "{r}");
 }
 
-/// After a moment the prompted agent reports `working`, which ends the wait of `prompt_agent`.
+/// Once the prompt's dispatch is made, so the agent was seen idle, it reports `working`, which
+/// ends the wait of `prompt_agent`.
 fn work_soon(f: &Fixture, terminal: &str, seq: u64) {
     let (client, terminal) = (f.client.clone(), terminal.to_owned());
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(400));
+        until("dispatched", || {
+            let terminals = client.list_terminals(None).unwrap();
+            terminals
+                .iter()
+                .any(|t| t.id == terminal && t.dispatch.is_some())
+        });
         report(&client, &terminal, seq, AgentStatus::Working);
     });
 }
@@ -279,7 +285,7 @@ fn until(what: &str, mut ready: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !ready() {
         assert!(Instant::now() < deadline, "never {what}");
-        thread::sleep(Duration::from_millis(50));
+        thread::yield_now();
     }
 }
 
