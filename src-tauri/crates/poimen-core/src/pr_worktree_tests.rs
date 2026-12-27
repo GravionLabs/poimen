@@ -109,6 +109,30 @@ fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
     assert!(!f.base.join("app-fresh").exists());
 }
 
+/// The head of the pull request arrives, then `origin` hangs: without an answer about the head
+/// branch the worktree is not put on `pr/<nr>`.
+#[cfg(unix)]
+#[test]
+fn a_hanging_fetch_of_the_head_branch_is_an_error_and_not_a_fork() {
+    let f = Fixture::new(false);
+    f.fork_pull(1, "fork.txt");
+    let asked = f.base.join("asked");
+    let once = format!(
+        "test -e '{0}' && exec sleep 30; touch '{0}'; git-upload-pack",
+        asked.display()
+    );
+    run(&f.repo, &["config", "remote.origin.uploadpack", &once]);
+    let repo = f.repo.to_str().unwrap();
+    let err = within_a_second(|| pr_worktree(repo, 1, Some("main"), TEMPLATE)).unwrap_err();
+    assert!(
+        err.ends_with(
+            "git fetch origin +refs/heads/main:refs/remotes/origin/main did not answer within 1 s"
+        ),
+        "{err}"
+    );
+    assert!(!f.base.join("app-pr1").exists());
+}
+
 #[cfg(unix)]
 fn within_a_second<T>(f: impl FnOnce() -> T) -> T {
     crate::remote_git::with_limit(std::time::Duration::from_secs(1), f)

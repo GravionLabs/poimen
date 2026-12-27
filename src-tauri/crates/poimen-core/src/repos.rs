@@ -440,6 +440,31 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn ensure_gives_up_on_a_fetch_that_hangs() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let clone = home.join("acme-app");
+        std::fs::create_dir(&clone).unwrap();
+        git(&clone, &["init", "-q"]).unwrap();
+        let url = "https://github.com/acme/app.git";
+        git(&clone, &["remote", "add", "origin", url]).unwrap();
+        // The URL is rewritten to a local repository whose server never answers.
+        let key = format!("url.{}.insteadOf", clone.display());
+        git(&clone, &["config", &key, url]).unwrap();
+        crate::remote_git::tests::hang_origin(&clone);
+        let template = home.join("{owner}-{repo}").to_string_lossy().into_owned();
+        let gh = MakeDir(Default::default());
+        let err = crate::remote_git::with_limit(std::time::Duration::from_secs(1), || {
+            ensure(&gh, Some(&home), &template, &[], "acme", "app")
+        });
+        assert!(
+            matches!(&err, Err(EnsureError::Failed(e)) if e == "git fetch origin did not answer within 1 s"),
+            "{err:?}"
+        );
+    }
+
     #[test]
     fn locate_refuses_a_foreign_directory_at_the_root_target() {
         let dir = tempfile::tempdir().unwrap();
