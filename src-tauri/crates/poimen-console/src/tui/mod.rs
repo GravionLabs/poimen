@@ -1006,9 +1006,8 @@ fn run_entry(
         decision.as_ref(),
     );
     match result {
-        Ok(actions::EntryResult::Done { terminal, warning }) => {
-            let warning = warning.map(|w| format!(" ({w})"));
-            started(app, format!("done{}", warning.unwrap_or_default()));
+        Ok(actions::EntryResult::Done { terminal, note }) => {
+            started(app, format!("done{note}"));
             show_terminal(app, client, tx, terminal);
         }
         Ok(actions::EntryResult::Agent(command)) => {

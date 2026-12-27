@@ -156,10 +156,11 @@ pub fn project_entries(dir: &str, home: Option<&Path>) -> Entries {
 /// What running a project entry came to.
 #[derive(Debug, PartialEq)]
 pub enum EntryResult {
-    /// The tabs were created; `terminal` is the one to show, `warning` what was left out.
+    /// The tabs were created; `terminal` is the one to show, `note` follows the status text
+    /// (empty, or what was left out).
     Done {
         terminal: Option<String>,
-        warning: Option<String>,
+        note: String,
     },
     /// An `agent` command: type it into the agent of the space.
     Agent(String),
@@ -242,7 +243,7 @@ pub fn run_entry(
         let terminal = tab_with_command(client, space_id, &c.name, &c.command)?;
         return Ok(EntryResult::Done {
             terminal: Some(terminal),
-            warning: None,
+            note: String::new(),
         });
     }
     let preset = preset.ok_or("the preset is gone")?;
@@ -287,7 +288,7 @@ pub fn run_entry(
     }
     Ok(EntryResult::Done {
         terminal: Some(root.id),
-        warning: None,
+        note: String::new(),
     })
 }
 
@@ -315,7 +316,10 @@ fn apply_preset(
         }
         SpaceApplyLayoutResult::Applied(applied) => Ok(EntryResult::Done {
             terminal: applied.tabs.first().map(|t| t.active_terminal.clone()),
-            warning: applied.warnings.into_iter().next(),
+            note: applied
+                .warnings
+                .first()
+                .map_or_else(String::new, |w| format!(" ({w})")),
         }),
     }
 }
