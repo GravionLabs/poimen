@@ -24,9 +24,9 @@ use crate::{
     deliver_start, devices, editor, file_ops, file_preview, file_write, files, gh_aw_cloud, hooks,
     layout_file, limits, notify_settings, pane_commands, paste, pr_watch, project, pull_request,
     quit, remote_files, remote_source, repo_groups, review_threads, schedules, scripts,
-    server_auto_restart, server_paths, settings_write, setup_checks, skill_stubs, snippets,
-    source_roots, space_create, space_status, stream_commands, system_notifications, task_start,
-    terminal_colors, terminal_resources, updater, worktree_commands,
+    server_auto_restart, server_paths, server_recovery, settings_write, setup_checks, skill_stubs,
+    snippets, source_roots, space_create, space_status, stream_commands, system_notifications,
+    task_start, terminal_colors, terminal_resources, updater, worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -83,6 +83,7 @@ commands! {
         limits::limits_start_gate,
         setup_checks::local_check,
         quit::quit_and_stop_server,
+        server_recovery::recover_server,
         app::restart_server,
         server_paths::server_log_path,
         server_paths::server_socket_path,

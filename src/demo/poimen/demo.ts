@@ -64,6 +64,7 @@ export function createPoimenDemo(): DemoBackend {
     app_channel: "stable",
     app_updates: true,
     ensure_backend: { state: "running", reason: null },
+    recover_server: { state: "ignored" },
     backend_info: { version: "0.31.0", protocol: 1, supported: 1 },
     get_settings: {
       ...DEFAULT_SETTINGS,

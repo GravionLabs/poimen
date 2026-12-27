@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from "@angula
 import { AgentConfirm } from "./agent-confirm";
 import { AgentGrants } from "./agent-grants";
 import { AgentPrompts } from "./agent-prompt";
+import { NotificationCenter } from "./notification-center";
 import { Schedules } from "./schedules";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore, type BackendStatus } from "./spaces-store";
@@ -30,6 +31,14 @@ interface AutoRestartStatus {
   reason?: string | null;
 }
 
+/** What `recover_server` did (`server_recovery.rs`). */
+interface Recovery {
+  state: "started" | "connected" | "ignored" | "held" | "failed";
+  reason?: string | null;
+  log?: string;
+  status?: BackendStatus | null;
+}
+
 /** An error value as text. */
 function errorText(error: unknown): string {
   if (typeof error === "string") return error;
@@ -47,6 +56,10 @@ function errorText(error: unknown): string {
  * finds every terminal kept and no grant or waiting client. At most once per app session; a failed
  * restart shows the notice with the error. `incompatible` and machines are never restarted by
  * themselves.
+ *
+ * When the connection to the local server ends, `recover_server` starts it again if it crashed
+ * (not when it was stopped on purpose, and at most once in ten minutes) and the notification
+ * center says so.
  */
 @Injectable({ providedIn: "root" })
 export class ServerRestart {
@@ -58,6 +71,7 @@ export class ServerRestart {
   private readonly grants = inject(AgentGrants);
   private readonly confirms = inject(AgentConfirm);
   private readonly actions = inject(SpaceActions);
+  private readonly notifications = inject(NotificationCenter);
 
   private readonly _later = signal(false);
   /** The automatic restart: not asked yet, running, or decided (done, held or failed). */
@@ -86,6 +100,9 @@ export class ServerRestart {
   constructor() {
     effect(() => {
       if (this.store.backend()?.state === "outdated") untracked(() => void this.autoRestart());
+    });
+    effect(() => {
+      if (this.store.losses() > 0) untracked(() => void this.recover());
     });
   }
 
@@ -194,6 +211,26 @@ export class ServerRestart {
       this._autoError.set(errorText(error));
     } finally {
       this._auto.set("decided");
+    }
+  }
+
+  /** Asks for the start of a crashed server; the backend decides and serializes the starts. */
+  private async recover(): Promise<void> {
+    try {
+      const result = await this.bridge.invoke<Recovery | undefined>("recover_server");
+      if (result?.state === "started") {
+        this.notifications.recordFailure(
+          "poimen-server",
+          `poimen-server ended unexpectedly and was started again; see ${result.log}`,
+          Date.now(),
+        );
+      }
+      if (result?.status) await this.store.recovered(result.status);
+      if (result?.state === "held" || result?.state === "failed") {
+        this.store.recoveryStopped(result.reason ?? "poimen-server could not be started");
+      }
+    } catch (error) {
+      this.store.recoveryStopped(errorText(error));
     }
   }
 

@@ -74,6 +74,7 @@ mod scripts;
 mod server_auto_restart;
 mod server_install;
 mod server_paths;
+mod server_recovery;
 mod settings;
 mod settings_sound_parse;
 mod settings_transfer;
@@ -115,7 +116,7 @@ use watches::{SubagentWatch, TokenWatch};
 /// The backend the commands talk to (poimen-server).
 type Shared = std::sync::Arc<dyn Backend>;
 
-/// Serializes `ensure_backend`.
+/// Serializes every start, restart and stop of the server.
 #[derive(Default)]
 struct StartLock(std::sync::Arc<Mutex<()>>);
 

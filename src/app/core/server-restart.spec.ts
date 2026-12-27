@@ -8,6 +8,7 @@ import { Schedules } from "./schedules";
 import { AgentConfirm } from "./agent-confirm";
 import { AgentGrants } from "./agent-grants";
 import { AgentPrompts } from "./agent-prompt";
+import { NotificationCenter } from "./notification-center";
 import { SpaceActions } from "./space-actions";
 import { QuitGuard } from "./quit-guard";
 import { ServerRestart, serverNotice } from "./server-restart";
@@ -38,8 +39,14 @@ function setup(
 ) {
   const backend = signal<BackendStatus | null>(status);
   const ensureBackend = vi.fn(async () => backend.set({ state: "running", reason: null }));
+  const losses = signal(0);
+  const recovered = vi.fn(async (next: BackendStatus) => backend.set(next));
+  const recoveryStopped = vi.fn();
   const store = {
     backend,
+    losses,
+    recovered,
+    recoveryStopped,
     ensureBackend,
     snapshot: signal({ spaces: [], tabs: [], terminals }),
   };
@@ -79,6 +86,10 @@ function setup(
     drafts,
     grantAsks,
     confirmAsks,
+    losses,
+    recovered,
+    recoveryStopped,
+    notifications: TestBed.inject(NotificationCenter),
   };
 }
 
@@ -311,5 +322,64 @@ describe("ServerRestart", () => {
       await restart.autoRestart();
       expect(autoRestart).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("ServerRestart after the connection ended", () => {
+  const running: BackendStatus = { state: "running", reason: null };
+
+  async function lose(answer: () => Promise<unknown>) {
+    const invoke = vi.fn(answer);
+    const fake = setup(running, invoke);
+    fake.losses.set(1);
+    TestBed.tick();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("recover_server"));
+    // The command's answer is handled in the microtasks after it.
+    await (invoke.mock.results[0]!.value as Promise<unknown>).catch(() => undefined);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    return { ...fake, invoke };
+  }
+
+  it("says in the notification center that the crashed server was started again", async () => {
+    const started: BackendStatus = { state: "started", reason: null };
+    const fake = await lose(async () => ({
+      state: "started",
+      log: "/s/server.log",
+      status: started,
+    }));
+    expect(fake.recovered).toHaveBeenCalledWith(started);
+    expect(fake.notifications.entries().map((e) => e.message)).toEqual([
+      "poimen-server ended unexpectedly and was started again; see /s/server.log",
+    ]);
+    expect(fake.recoveryStopped).not.toHaveBeenCalled();
+  });
+
+  it("connects to a server another client started without a notification", async () => {
+    const fake = await lose(async () => ({
+      state: "connected",
+      status: running,
+    }));
+    expect(fake.recovered).toHaveBeenCalledWith(running);
+    expect(fake.notifications.entries()).toEqual([]);
+  });
+
+  it("does nothing for a wanted stop or an unknown end", async () => {
+    const fake = await lose(async () => ({ state: "ignored", status: null }));
+    expect(fake.recovered).not.toHaveBeenCalled();
+    expect(fake.recoveryStopped).not.toHaveBeenCalled();
+    expect(fake.notifications.entries()).toEqual([]);
+  });
+
+  it.each(["held", "failed"])("hands the reason of a %s start to the sidebar", async (state) => {
+    const fake = await lose(async () => ({ state, reason: "no luck" }));
+    expect(fake.recoveryStopped).toHaveBeenCalledWith("no luck");
+    expect(fake.notifications.entries()).toEqual([]);
+  });
+
+  it("shows an error of the command as the reason", async () => {
+    const fake = await lose(async () => {
+      throw "gone";
+    });
+    expect(fake.recoveryStopped).toHaveBeenCalledWith("gone");
   });
 });
