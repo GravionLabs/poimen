@@ -16,6 +16,7 @@ import {
   type ChangeList,
   type ChangedFile,
 } from "../changes/changes";
+import { PrBases, baseArgs } from "../changes/pr-base";
 import { Attention } from "../core/attention";
 import { EditorTabs } from "../core/editor-tabs";
 import { ExternalEditor, joinPath } from "../core/external-editor";
@@ -46,9 +47,9 @@ export function changeMenu(file: ChangedFile): MenuGroup[] {
 
 /**
  * The Changes section of the space panel (#1427): the files `changes_list` reports against the base
- * branch, as the Changes tab shows them first. A click opens the file's diff there. Reads when the
- * space or its git state changes, when an agent of the directory turns done and when the window
- * gets the focus; never polls.
+ * of the branch's pull request, else the base branch, as the Changes tab shows them first. A click
+ * opens the file's diff there. Reads when the space or its git state changes, when an agent of the
+ * directory turns done and when the window gets the focus; never polls.
  */
 @Component({
   selector: "app-space-panel-changes",
@@ -61,6 +62,7 @@ export class ChangesSection {
   private readonly bridge = inject(TauriBridge);
   private readonly store = inject(SpacesStore);
   private readonly tabs = inject(EditorTabs);
+  private readonly prBases = inject(PrBases);
   private readonly externalEditor = inject(ExternalEditor);
   private readonly space = inject(ActiveSpace).space;
 
@@ -112,8 +114,14 @@ export class ChangesSection {
     if (!dir) return;
     const run = ++this.run;
     try {
+      const prBase = await this.prBases.of(dir);
+      if (run !== this.run) return;
       const [list, root] = await Promise.all([
-        this.bridge.invoke<ChangeList>("changes_list", { dir, scope: "base" }),
+        this.bridge.invoke<ChangeList>("changes_list", {
+          dir,
+          scope: "base",
+          ...baseArgs(prBase),
+        }),
         this.bridge.invoke<string>("repo_root", { dir }),
       ]);
       if (run === this.run) this.read.set({ dir, root: root || dir, list, error: null });

@@ -43,6 +43,7 @@ import {
   type TreeEdit,
 } from "./file-tree-model";
 import { TreeView } from "./file-tree-state";
+import { PrBases } from "../changes/pr-base";
 import { GitStatus } from "./git-status";
 import { NameField } from "./name-field";
 import { TreeEditing } from "./tree-editing";
@@ -111,7 +112,7 @@ export class FileTree {
   @ViewChild(HxTree) private tree?: HxTree;
   protected readonly menu = signal<MenuTarget | null>(null);
 
-  private readonly git = signal(new GitStatus(this.bridge));
+  private readonly git = signal(new GitStatus(this.bridge, inject(PrBases)));
   private readonly listings = new DirListings(
     this.bridge,
     () => void this.git().refresh(this.rootDir()),
