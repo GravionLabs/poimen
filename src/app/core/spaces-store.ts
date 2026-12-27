@@ -518,16 +518,19 @@ export class SpacesStore {
   /**
    * Looks up the pull request of each directory's branch. It runs with the repo reads, so it has
    * the same triggers; the 30 s cache of the gh client keeps it from asking GitHub more often. A
-   * failure keeps the previous values.
+   * failure keeps the previous values. Reads overlap (`refreshPulls`), so an answer counts only
+   * while no newer read was started.
    */
   private async readPulls(dirs: string[]): Promise<void> {
     this.pullDirs = dirs;
+    const read = ++this.pullRead;
     if (dirs.length === 0) return;
     try {
       const found = await this.bridge.invoke<Record<string, BranchPull> | undefined>(
         "branch_pulls",
         { dirs },
       );
+      if (read !== this.pullRead) return;
       this._pulls.set(new Map(Object.entries(found ?? {})));
     } catch {
       // keep the previous values
@@ -535,6 +538,8 @@ export class SpacesStore {
   }
 
   private pullDirs: string[] = [];
+  /** Number of the newest pull request read. */
+  private pullRead = 0;
 
   /** Reads the pull requests of the known directories again (#995: while checks are pending). */
   async refreshPulls(): Promise<void> {
