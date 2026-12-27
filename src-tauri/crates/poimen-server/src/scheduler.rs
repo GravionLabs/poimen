@@ -148,6 +148,9 @@ impl From<Vec<StoredSchedule>> for Persisted {
 pub(crate) struct State {
     /// By schedule key.
     entries: BTreeMap<String, StoredSchedule>,
+    /// Held for a whole sweep, so that the clock readings of sweeps are used in their order: an
+    /// older one applied last would look like a clock that went back.
+    sweeping: Arc<Mutex<()>>,
     /// The schedules whose precheck or start is under way; they count as running.
     starting: HashSet<String>,
     /// `server.shutdown` began: nothing starts any more.
@@ -189,6 +192,7 @@ impl State {
             scripts.into_iter().partition(|r| r.machine.is_some());
         Self {
             entries: list.into_iter().map(|s| (s.key.clone(), s)).collect(),
+            sweeping: Arc::default(),
             starting: HashSet::new(),
             halted: false,
             alerts,
@@ -392,6 +396,8 @@ impl Shared {
         let Some(config) = configured(self.home.as_deref()) else {
             return;
         };
+        let sweeping = Arc::clone(&lock(&self.inner).schedules.sweeping);
+        let _sweeping = lock(&sweeping);
         let now = self.clock_ms();
         let mut due = Vec::new();
         {
