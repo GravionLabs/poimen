@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, agent_error, announce, authorize, group, is_final,
-    limit_gate, owns, report, server_error, status_of, text_arg,
+    limit_gate, owns, report, runs, server_error, status_of, text_arg,
 };
 
 /// Why `wait_agent` or `wait_any` right after a stalled prompt may still see the previous turn.
@@ -127,6 +127,7 @@ pub(super) fn wait_agent(
     args: &Value,
     cancel: &AtomicBool,
 ) -> Result<Value, Fail> {
+    runs::only_keys(args, &["terminal", "timeout_s"])?;
     let terminal = text_arg(args, "terminal")
         .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
     let seconds = args

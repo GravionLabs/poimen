@@ -34,6 +34,10 @@ Every change ships with tests, and every test earns its place with three rules.
 
 An exception is not a loophole: a constant that is a wire value or a user-visible contract (a protocol version, a shortcut default) is tested as a contract, with the literal written out, and the test says why it is frozen.
 
+## Accessibility scan
+
+The screens the UI tests scan are `SCREENS` in `e2e/a11y.ts`; `frontend/ui-e2e.md` has the rule for a new one.
+
 ## Test directories and processes
 
 Run the Rust tests with `node ../scripts/gate.mjs test-dirs cargo nextest run` (from `src-tauri/`): it fails when they leave a directory behind.

@@ -5,13 +5,9 @@ import { DemoBackend, type DemoChannel } from "../kit/backend";
 import { GUIDE } from "./guide";
 import { MACHINE_CHECK } from "./machine-check";
 import {
-  BRANCH_PULL,
-  PULL_CHECKS,
   scriptFile,
   scriptList,
   CHANGED_FILE,
-  CHANGES,
-  CLOSED_ISSUES,
   CONTROLLED_ELSEWHERE,
   DETECTED,
   FILES,
@@ -20,7 +16,6 @@ import {
   MAIN_CALLS,
   MAIN_ENTRIES,
   MILESTONES,
-  OPEN_ISSUES,
   TOKENS,
   HOME,
   DEVICES,
@@ -36,7 +31,12 @@ import {
 import { CLOUD_RUNS } from "./cloud-runs";
 import { answerAgent } from "./agent-answer";
 import { deliverPlan } from "./deliver-plan";
-import { issueDetail, PULL_ROW } from "./github";
+import { DemoChanges } from "./changes-state";
+import { DemoIssues, type NewIssue } from "./issues-state";
+import { DemoPulls } from "./pulls-state";
+import { DemoTerminals } from "./terminals-state";
+import type { IssueEdit } from "../../app/github/issue-model";
+import type { PrAction, PrEdit } from "../../app/github/pulls";
 import { ITEM_PREVIEW, ITEM_TARGET } from "./item";
 import { LEADING_LABELS } from "./leading-labels";
 
@@ -53,6 +53,11 @@ const HIDE_CURSOR = "\x1b[?25l";
 export function createPoimenDemo(): DemoBackend {
   const backend = new DemoBackend();
   let nextStream = 1;
+  // What the writes of the demo keep (#2682).
+  const changes = new DemoChanges();
+  const pulls = new DemoPulls();
+  const issues = new DemoIssues();
+  const terminals = new DemoTerminals();
   backend.fixed({
     system_notify: true,
     app_version: "0.31.0",
@@ -60,7 +65,6 @@ export function createPoimenDemo(): DemoBackend {
     app_updates: true,
     ensure_backend: { state: "running", reason: null },
     backend_info: { version: "0.31.0", protocol: 1, supported: 1 },
-    snapshot: SNAPSHOT,
     get_settings: {
       ...DEFAULT_SETTINGS,
       githubHosts: ["ghe.example.com"],
@@ -125,7 +129,6 @@ export function createPoimenDemo(): DemoBackend {
     tokens_unwatch: null,
     github_pr_auto_merge: null,
     github_pr_disable_auto_merge: null,
-    github_pull_detail: { ...BRANCH_PULL, checks: PULL_CHECKS },
     hooks_status: [
       { agent: "claude", state: "installed", mcp: "installed" },
       { agent: "claude", account: "work", state: "installed", mcp: null },
@@ -223,17 +226,47 @@ export function createPoimenDemo(): DemoBackend {
     },
     scripts_schedules_reconcile: null,
     scripts_unwatch: null,
-    changes_pr_state: {
-      provider: "github",
-      branch: null,
-      base: null,
-      pushed: false,
-      existing: null,
-      error: null,
-    },
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
+    snapshot: () => terminals.snapshot(),
+    terminal_create: (args) => terminals.create(args?.["spaceId"], args?.["cwd"]),
+    changes_stage: (args) =>
+      changes.stage(text(args, "dir"), args?.["paths"] as string[], args?.["stage"] === true),
+    changes_commit: (args) => changes.commit(text(args, "dir"), text(args, "message")),
+    changes_push: (args) => changes.push(text(args, "dir")),
+    changes_create_pull_request: (args) =>
+      pulls.create(
+        text(args, "dir"),
+        text(args, "base"),
+        text(args, "title"),
+        text(args, "body"),
+        args?.["draft"] === true,
+      ),
+    // Nothing to offer until the demo pushed or has created a pull request.
+    changes_pr_state: (args) => {
+      const dir = text(args, "dir");
+      const repo = REPOS[dir];
+      const existing = changes.pushed(dir) ? pulls.existing(dir) : null;
+      const known = repo && changes.pushed(dir);
+      return {
+        provider: "github",
+        branch: known ? repo.branch : null,
+        base: known ? "main" : null,
+        pushed: !!known,
+        existing,
+        error: null,
+      };
+    },
+    github_pull_detail: (args) => pulls.detail(args?.["root"], args?.["number"]),
+    github_pr_action: (args) =>
+      pulls.action(args?.["root"], args?.["number"], args?.["action"] as PrAction, args?.["body"]),
+    github_pr_merge: (args) => pulls.merge(args?.["root"], args?.["number"]),
+    github_pr_edit: (args) =>
+      pulls.edit(args?.["root"], args?.["number"], args?.["edit"] as PrEdit),
+    github_labels: () => ["bug", "pbi"],
+    github_issue_edit: (args) => issues.edit(args?.["number"], args?.["edit"] as IssueEdit),
+    github_issue_create: (args) => issues.create(args?.["issue"] as NewIssue),
     // The offer expires five minutes after it was asked for, as the server's does.
     device_pair_start: () => ({
       ...PAIR_OFFER,
@@ -292,12 +325,14 @@ export function createPoimenDemo(): DemoBackend {
     }),
     changes_abort_operation: () => "",
     changes_continue_operation: () => "",
-    changes_list: (args) => ({ ...CHANGES, scope: text(args, "scope") }),
+    changes_list: (args) => changes.list(text(args, "dir"), text(args, "scope")),
     detected_entries: (args) => (text(args, "dir") === POIMEN ? DETECTED : []),
     remote_source: () => ({ base: null, sha: null, path: null, text: null }),
     repo_root: (args) => text(args, "dir"),
     fs_list: (args) => FILES[text(args, "dir")] ?? [],
     fs_pane_root: () => POIMEN,
+    // The space overview reads the project file of its space; the demo spaces have none yet.
+    project_file: (args) => ({ root: text(args, "dir"), exists: false, text: "" }),
     preview_read: (args) => {
       const path = text(args, "path").replace(`${POIMEN}/`, "");
       const content = FILE_TEXTS[path] ?? '{\n  "name": "poimen"\n}\n';
@@ -311,10 +346,15 @@ export function createPoimenDemo(): DemoBackend {
     github_pulls: (args) => ({
       viewer: "demo",
       repos: ((args?.["dirs"] as string[] | undefined) ?? [])
-        .filter((d) => d === POIMEN)
-        .map((root) => ({ root, repo: "acme/poimen", status: "ok", pulls: [PULL_ROW] })),
+        .filter((d) => d === POIMEN || pulls.has(d))
+        .map((root) => ({
+          root,
+          repo: `acme/${root.split("/").pop()}`,
+          status: "ok",
+          pulls: pulls.rows(root),
+        })),
     }),
-    github_issue_detail: (args) => issueDetail(args?.["number"]),
+    github_issue_detail: (args) => issues.detail(args?.["number"]),
     subagents_watch: (args, b) => {
       const id = text(args, "terminalId");
       const session = SNAPSHOT.terminals.find((t) => t.terminal_id === id)?.agent_session?.value;
@@ -367,7 +407,7 @@ export function createPoimenDemo(): DemoBackend {
           root,
           repo: "acme/poimen",
           status: "ok",
-          issues: args?.["closed"] ? CLOSED_ISSUES : OPEN_ISSUES,
+          issues: issues.list(!!args?.["closed"]),
           truncated: false,
           asOf: new Date(Date.now() - 3 * 60_000).toISOString(),
         })),
@@ -418,8 +458,7 @@ export function createPoimenDemo(): DemoBackend {
           const info = {
             branch: repo.branch,
             worktree: repo.worktree ?? false,
-            dirty: repo.dirty,
-            ahead: repo.ahead,
+            ...changes.counts(dir),
             behind: repo.behind,
             on_base: repo.branch === "main",
             common_dir: `${dir}/.git`,
@@ -428,9 +467,12 @@ export function createPoimenDemo(): DemoBackend {
         }),
       ),
     branch_pulls: (args) =>
-      ((args?.["dirs"] as string[] | undefined) ?? []).includes(POIMEN)
-        ? { [POIMEN]: BRANCH_PULL }
-        : {},
+      Object.fromEntries(
+        ((args?.["dirs"] as string[] | undefined) ?? []).flatMap((dir) => {
+          const pull = pulls.branchPull(dir);
+          return pull ? [[dir, pull]] : [];
+        }),
+      ),
     open_terminal: (args) => {
       const channel = args?.["onRecord"] as DemoChannel;
       const id = text(args, "target");

@@ -20,6 +20,15 @@ export const SCREENS = [
   "pane-editor",
   "space-panel",
   "item-dialog",
+  "github-pulls",
+  "github-issues",
+  "changes",
+  "chat",
+  "flow",
+  "agent-board",
+  "space-board",
+  "file-preview",
+  "space-overview",
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 
