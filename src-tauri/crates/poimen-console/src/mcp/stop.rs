@@ -7,6 +7,7 @@ use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, AgentWriteAction, Terminal, TerminalStatus};
 use serde_json::{Value, json};
 
+use super::write::own_allowance;
 use super::{Env, Fail, announce, authorize, owns, runs, server_error, text_arg};
 
 /// How long an interrupt may take to end the process before the answer says it still runs.
@@ -69,8 +70,10 @@ pub(super) fn stop_terminal(client: &Client, env: &Env, args: &Value) -> Result<
             "refused: terminal {id} runs an agent; closing it ends the agent. Set `force` to close it anyway"
         )));
     }
-    let confirmed = !owns(client, env, id)
-        && authorize(
+    let allowed = if owns(client, env, id) {
+        own_allowance(client, env, &target.space_id)?
+    } else {
+        authorize(
             client,
             env,
             &target.space_id,
@@ -78,7 +81,8 @@ pub(super) fn stop_terminal(client: &Client, env: &Env, args: &Value) -> Result<
             Some(id),
             mode,
             false,
-        )?;
+        )?
+    };
     let outcome = if close {
         client.close_terminal(id).map_err(server_error)?;
         if target.status == TerminalStatus::Exited {
@@ -99,7 +103,7 @@ pub(super) fn stop_terminal(client: &Client, env: &Env, args: &Value) -> Result<
         AgentWriteAction::StopTerminal,
         Some(id),
         mode,
-        confirmed,
+        allowed,
     );
     let mut answer = json!({"terminal": id, "mode": mode, "outcome": outcome});
     match (outcome, close) {

@@ -1,6 +1,7 @@
 //! Confirmations of an agent's writes into another space (ADR 0012, #615): `agent.confirm` asks
 //! the apps connected to the server and waits for `agent.confirm_answer`, and `agent.write_notice`
-//! tells them what an agent wrote. The server only relays; `poimen mcp` decides when to ask.
+//! tells them what an agent wrote. The server relays and records (`agents.log`); `poimen mcp`
+//! decides when to ask.
 
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::{ApiResult, Shared, lock, not_found, now_millis, parsed};
 
+mod agent_log;
 mod grants;
 mod open;
 mod questions;
@@ -120,6 +122,7 @@ pub(crate) fn agent_confirm(shared: &Shared, p: AgentConfirm) -> ApiResult {
         now,
         now.saturating_add(wait_ms),
     );
+    let asked = p.clone();
     let sent = shared.publish_to_apps(&Event::AgentConfirmRequested {
         id: id.clone(),
         caller_terminal_id: p.caller_terminal_id,
@@ -153,6 +156,7 @@ pub(crate) fn agent_confirm(shared: &Shared, p: AgentConfirm) -> ApiResult {
         }
     };
     shared.confirms.asks.remove(&id);
+    shared.log_confirmation(&asked, result.reason.into());
     if sent {
         shared.publish_to_apps(&Event::AgentConfirmResolved { id });
     }
@@ -162,13 +166,22 @@ pub(crate) fn agent_confirm(shared: &Shared, p: AgentConfirm) -> ApiResult {
 /// `agent.confirm_answer`: the user's answer; an id that is settled already is `not_found`. The
 /// answer of a question an MCP task polls is kept until the task takes it (#1601).
 pub(crate) fn agent_confirm_answer(shared: &Shared, p: AgentConfirmAnswer) -> ApiResult {
-    match shared
-        .confirms
-        .asks
-        .answer::<()>(&p.id, now_millis(), |_| Ok(p.approve))
-    {
+    let mut asked = None;
+    match shared.confirms.asks.answer::<()>(&p.id, now_millis(), |c| {
+        asked = Some(c.ask.clone());
+        Ok(p.approve)
+    }) {
         Ok(polled) => {
             if polled {
+                // A held call logs its own result.
+                if let Some(asked) = &asked {
+                    let reason = if p.approve {
+                        ConfirmReason::Approved
+                    } else {
+                        ConfirmReason::Declined
+                    };
+                    shared.log_confirmation(asked, reason.into());
+                }
                 shared.publish_to_apps(&Event::AgentConfirmResolved { id: p.id });
             }
             Ok(json!({ "accepted": true }))
@@ -177,8 +190,10 @@ pub(crate) fn agent_confirm_answer(shared: &Shared, p: AgentConfirmAnswer) -> Ap
     }
 }
 
-/// `agent.write_notice`: tells the apps what an agent wrote.
+/// `agent.write_notice`: records what an agent wrote and tells the apps.
 pub(crate) fn agent_write_notice(shared: &Shared, p: AgentWriteNotice) -> ApiResult {
+    // Before the lookup: the write happened, also when its caller or space is gone by now.
+    shared.log_write(&p);
     let (caller_name, space_name) = shared.names_for_write(&p.caller_terminal_id, &p.space_id)?;
     let delivered = shared.publish_to_apps(&Event::AgentWrote {
         caller_terminal_id: p.caller_terminal_id,

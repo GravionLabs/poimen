@@ -14,3 +14,5 @@
 - `poimen attach [--control [--takeover]] <terminal>`: interactive; not for agents.
 
 Exit codes: 0 done, 1 failure, 2 usage; `wait` has more, above.
+
+`poimen agent-log [--since <time or duration>] [--caller <terminal>] [--space <id or name>] [--json]` prints what agents wrote through `poimen mcp` and who or what allowed it, with confirmations and grants. It reads this computer only.

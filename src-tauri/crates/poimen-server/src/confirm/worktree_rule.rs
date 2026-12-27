@@ -15,8 +15,8 @@ use std::time::Duration;
 use poimen_core::worktree_rule::{self, WorktreeRuleSetting};
 use poimen_protocol::{
     AgentStatus, AgentWorktreeOwned, AgentWorktreeRegister, AgentWorktreeRule,
-    AgentWorktreeRuleAnswer, AgentWorktreeRuleAsk, CONFIRM_WAIT_MS, ErrorCode, Event, Request,
-    TerminalStatus, WorktreeRuleState, WorktreeStartMode, worktree_limit_refusal,
+    AgentWorktreeRuleAnswer, AgentWorktreeRuleAsk, CONFIRM_WAIT_MS, ConfirmReason, ErrorCode,
+    Event, Request, TerminalStatus, WorktreeRuleState, WorktreeStartMode, worktree_limit_refusal,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -199,14 +199,19 @@ fn ask(shared: &Shared, p: AgentWorktreeRuleAsk) -> ApiResult {
         caller_name,
         space_name,
         repository,
-        text: p.text,
+        text: p.text.clone(),
         limit: setting.limit,
         wait_ms,
     });
-    let outcome = sent.then(|| {
-        rx.recv_timeout(Duration::from_millis(wait_ms))
-            .unwrap_or((false, None))
-    });
+    let answered = sent.then(|| rx.recv_timeout(Duration::from_millis(wait_ms)));
+    let reason = match &answered {
+        None => ConfirmReason::NoApp,
+        Some(Ok((true, _))) => ConfirmReason::Approved,
+        Some(Ok((false, _))) => ConfirmReason::Declined,
+        Some(Err(_)) => ConfirmReason::Timeout,
+    };
+    shared.log_worktree_question(&p, reason);
+    let outcome = answered.map(|a| a.unwrap_or((false, None)));
     lock(&shared.confirms.rules.asks).remove(&id);
     if sent {
         shared.publish_to_apps(&Event::AgentWorktreeRuleResolved { id });

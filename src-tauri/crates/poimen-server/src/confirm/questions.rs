@@ -212,17 +212,26 @@ impl<C: Clone, A: Clone> Questions<C, A> {
         (taken, timed_out)
     }
 
+    /// The context of the question `id`, while it is kept.
+    pub(super) fn context(&self, id: &str) -> Option<C> {
+        lock(&self.map).get(id).map(|q| q.context.clone())
+    }
+
     /// Takes a polled question of `caller` back: an open or answered one is withdrawn and its
-    /// answer is never handed out.
-    pub(super) fn withdraw(&self, id: &str, caller: &str, now: u64) -> Withdrawal {
+    /// answer is never handed out; that answer comes back with the result.
+    pub(super) fn withdraw(&self, id: &str, caller: &str, now: u64) -> (Withdrawal, Option<A>) {
         let mut map = lock(&self.map);
         let Some(q) = map
             .get_mut(id)
             .filter(|q| q.waiter.is_none() && q.caller == caller)
         else {
-            return Withdrawal::Unknown;
+            return (Withdrawal::Unknown, None);
         };
-        match q.state {
+        let unused = match &q.state {
+            State::Answered(Settled::Answer(a)) => Some(a.clone()),
+            _ => None,
+        };
+        let found = match q.state {
             State::Used => Withdrawal::Used,
             State::Withdrawn => Withdrawal::Withdrawn,
             State::Open => {
@@ -234,12 +243,14 @@ impl<C: Clone, A: Clone> Questions<C, A> {
                 q.state = State::Withdrawn;
                 Withdrawal::Withdrawn
             }
-        }
+        };
+        (found, unused)
     }
 
     /// Settles the polled questions whose wait ran out as `Timeout` (their ids are returned, the
-    /// app still shows them) and drops those settled more than [`KEEP_MS`] ago.
-    pub(super) fn sweep(&self, now: u64) -> Vec<String> {
+    /// app still shows them) and drops those settled more than [`KEEP_MS`] ago; the answers
+    /// nobody took of the dropped ones come back with their context.
+    pub(super) fn sweep(&self, now: u64) -> (Vec<String>, Vec<(C, A)>) {
         let mut map = lock(&self.map);
         let mut timed_out = Vec::new();
         for (id, q) in map.iter_mut() {
@@ -249,12 +260,31 @@ impl<C: Clone, A: Clone> Questions<C, A> {
                 timed_out.push(id.clone());
             }
         }
+        let mut unused = Vec::new();
         map.retain(|_, q| {
-            q.waiter.is_some()
+            let keep = q.waiter.is_some()
                 || matches!(q.state, State::Open)
-                || q.settled_ms.saturating_add(KEEP_MS) > now
+                || q.settled_ms.saturating_add(KEEP_MS) > now;
+            if !keep && let State::Answered(Settled::Answer(a)) = &q.state {
+                unused.push((q.context.clone(), a.clone()));
+            }
+            keep
         });
-        timed_out
+        (timed_out, unused)
+    }
+
+    /// Ends what the shutdown of the server forgets: every open question (`None`) and every
+    /// answer nobody took yet, each once.
+    pub(super) fn forget(&self) -> Vec<(C, Option<A>)> {
+        let mut map = lock(&self.map);
+        let forgotten = map.values().filter_map(|q| match &q.state {
+            State::Open => Some((q.context.clone(), None)),
+            State::Answered(Settled::Answer(a)) => Some((q.context.clone(), Some(a.clone()))),
+            _ => None,
+        });
+        let forgotten = forgotten.collect();
+        map.clear();
+        forgotten
     }
 }
 
@@ -323,7 +353,7 @@ mod tests {
         let q = Q::default();
         q.open("c1", "lead", "ctx", 100, 200);
         q.open("c2", "lead", "ctx", 100, 10_000);
-        assert_eq!(q.sweep(250), vec!["c1".to_string()]);
+        assert_eq!(q.sweep(250).0, vec!["c1".to_string()]);
         // Settled by the sweep: the take hands out the timeout, and says nothing timed out now.
         let (taken, timed_out) = q.take("c1", "lead", 300);
         assert!(!timed_out);
@@ -334,7 +364,7 @@ mod tests {
                 ..
             }
         ));
-        assert!(q.sweep(250 + KEEP_MS).contains(&"c2".to_string()));
+        assert!(q.sweep(250 + KEEP_MS).0.contains(&"c2".to_string()));
         assert_eq!(q.take("c1", "lead", 250 + KEEP_MS).0, Taken::Unknown);
     }
 
@@ -344,7 +374,7 @@ mod tests {
         q.open("c1", "lead", "ctx", 100, 1000);
         q.answer::<()>("c1", 150, |_| Ok(true)).unwrap();
         assert_eq!(q.take("c1", "other", 200).0, Taken::Unknown);
-        assert_eq!(q.withdraw("c1", "other", 200), Withdrawal::Unknown);
+        assert_eq!(q.withdraw("c1", "other", 200).0, Withdrawal::Unknown);
         assert!(matches!(
             q.take("c1", "lead", 200).0,
             Taken::Answered { .. }
@@ -355,7 +385,7 @@ mod tests {
     fn a_withdrawn_question_hands_out_no_answer() {
         let q = Q::default();
         q.open("c1", "lead", "ctx", 100, 1000);
-        assert_eq!(q.withdraw("c1", "lead", 150), Withdrawal::WithdrawnOpen);
+        assert_eq!(q.withdraw("c1", "lead", 150).0, Withdrawal::WithdrawnOpen);
         assert_eq!(
             q.answer::<()>("c1", 160, |_| Ok(true)),
             Err(AnswerError::NotFound)
@@ -371,7 +401,7 @@ mod tests {
         // An answered question that was not taken yet is withdrawn without applying it.
         q.open("c2", "lead", "ctx", 100, 1000);
         q.answer::<()>("c2", 150, |_| Ok(true)).unwrap();
-        assert_eq!(q.withdraw("c2", "lead", 160), Withdrawal::Withdrawn);
+        assert_eq!(q.withdraw("c2", "lead", 160).0, Withdrawal::Withdrawn);
         assert!(matches!(
             q.take("c2", "lead", 170).0,
             Taken::Withdrawn { .. }
@@ -380,7 +410,7 @@ mod tests {
         q.open("c3", "lead", "ctx", 100, 1000);
         q.answer::<()>("c3", 150, |_| Ok(true)).unwrap();
         q.take("c3", "lead", 160);
-        assert_eq!(q.withdraw("c3", "lead", 170), Withdrawal::Used);
+        assert_eq!(q.withdraw("c3", "lead", 170).0, Withdrawal::Used);
     }
 
     #[test]

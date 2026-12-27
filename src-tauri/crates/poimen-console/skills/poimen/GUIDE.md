@@ -13,7 +13,7 @@ poimen coordinates AI coding agent sessions. `poimen-server` owns spaces, tabs a
 
 Read one reference when the task needs it:
 
-- `poimen skills get poimen --reference commands`: spaces, tabs, terminals, sending text, waiting, reading and closing.
+- `poimen skills get poimen --reference commands`: spaces, tabs, terminals, sending text, waiting, reading, closing and the agent log.
 - `poimen skills get poimen --reference sessions`: run one agent session and wait for its end.
 - `poimen skills get poimen --reference mcp`: the MCP server `poimen mcp` and its tools.
 

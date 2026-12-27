@@ -52,7 +52,9 @@ use poimen_client::Client;
 use poimen_client::agent::{
     self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_with,
 };
-use poimen_client::protocol::{AgentStatus, AgentWriteAction, AgentWriteNotice, TranscriptState};
+use poimen_client::protocol::{
+    AgentStatus, AgentWriteAction, AgentWriteNotice, TranscriptState, WriteAllowance,
+};
 use poimen_core::{agent_events, harness};
 use serde_json::{Value, json};
 
@@ -527,7 +529,7 @@ fn text_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// Allows a write into `space_id`: freely in the caller's own space, else only with the user's yes
-/// in the app. Returns whether the user confirmed.
+/// in the app. Returns what allowed it.
 fn authorize(
     client: &Client,
     env: &Env,
@@ -536,7 +538,7 @@ fn authorize(
     terminal_id: Option<&str>,
     text: &str,
     always_ask: bool,
-) -> Result<bool, Fail> {
+) -> Result<WriteAllowance, Fail> {
     let ask = WriteAsk {
         space_id,
         action,
@@ -546,7 +548,7 @@ fn authorize(
         worktree: false,
         grant: None,
     };
-    authorize_as(client, env, &ask).map(|a| a == Authorized::Confirmed)
+    authorize_as(client, env, &ask).map(Into::into)
 }
 
 /// [`authorize`], saying how the write was allowed (a covered one names its grant). A write the
@@ -604,7 +606,7 @@ fn announce(
     action: AgentWriteAction,
     terminal_id: Option<&str>,
     text: &str,
-    confirmed: bool,
+    allowed: WriteAllowance,
 ) {
     let Some(caller) = env.terminal_id.filter(|i| !i.is_empty()) else {
         return;
@@ -615,8 +617,9 @@ fn announce(
         space_id: space_id.to_owned(),
         terminal_id: terminal_id.map(str::to_owned),
         text: text.to_owned(),
-        confirmed,
+        confirmed: allowed == WriteAllowance::Dialog,
         repository: None,
+        allowed_by: Some(allowed),
     });
 }
 

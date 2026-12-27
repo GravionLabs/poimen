@@ -10,6 +10,7 @@ use poimen_protocol::{
 };
 use serde_json::{Value, json};
 
+use super::agent_log::Answer;
 use super::questions::{Settled, Taken, Withdrawal};
 use super::{ConfirmAsk, grants};
 use crate::{ApiResult, Shared, not_found, now_millis};
@@ -21,6 +22,7 @@ pub(super) fn confirm_open(shared: &Shared, p: AgentConfirmOpen) -> ApiResult {
     let (caller_name, space_name) =
         shared.names_for_write(&ask.caller_terminal_id, &ask.space_id)?;
     let wait_ms = ask.wait_ms.unwrap_or(CONFIRM_WAIT_MS).min(CONFIRM_WAIT_MS);
+    let logged = ask.clone();
     let id = shared.secret_id("confirm");
     let now = now_millis();
     shared.confirms.asks.open(
@@ -46,6 +48,7 @@ pub(super) fn confirm_open(shared: &Shared, p: AgentConfirmOpen) -> ApiResult {
     });
     if !sent {
         shared.confirms.asks.remove(&id);
+        shared.log_confirmation(&logged, ConfirmReason::NoApp.into());
         return Ok(json!(QuestionOpened {
             pending: None,
             result: Some(ConfirmResult {
@@ -86,6 +89,9 @@ pub(super) fn confirm_take(shared: &Shared, p: &QuestionRef) -> ApiResult {
         .asks
         .take(&p.id, &p.caller_terminal_id, now_millis());
     if timed_out {
+        if let Some(c) = shared.confirms.asks.context(&p.id) {
+            shared.log_confirmation(&c.ask, ConfirmReason::Timeout.into());
+        }
         shared.publish_to_apps(&Event::AgentConfirmResolved { id: p.id.clone() });
     }
     let empty = |state, created_ms, due_ms| ConfirmTaken {
@@ -131,11 +137,14 @@ fn withdrawn(found: Withdrawal, what: &str, id: &str) -> ApiResult {
 
 /// `agent.confirm_withdraw`: the question leaves the app and its answer is never handed out.
 pub(super) fn confirm_withdraw(shared: &Shared, p: &QuestionRef) -> ApiResult {
-    let found = shared
+    let (found, _) = shared
         .confirms
         .asks
         .withdraw(&p.id, &p.caller_terminal_id, now_millis());
     if found == Withdrawal::WithdrawnOpen {
+        if let Some(c) = shared.confirms.asks.context(&p.id) {
+            shared.log_confirmation(&c.ask, Answer::Withdrawn);
+        }
         shared.publish_to_apps(&Event::AgentConfirmResolved { id: p.id.clone() });
     }
     withdrawn(found, "confirmation", &p.id)
@@ -156,6 +165,7 @@ pub(super) fn grant_open(shared: &Shared, p: AgentGrantRequest) -> ApiResult {
     );
     if !shared.publish_to_apps(&prepared.requested(&id)) {
         shared.confirms.grants.asks.remove(&id);
+        shared.log_grant_request(&prepared.ask, ConfirmReason::NoApp.into(), None);
         return Ok(json!(QuestionOpened {
             pending: None,
             result: Some(GrantResult {
@@ -181,6 +191,9 @@ pub(super) fn grant_take(shared: &Shared, p: &QuestionRef) -> ApiResult {
             .asks
             .take(&p.id, &p.caller_terminal_id, now_millis());
     if timed_out {
+        if let Some(ask) = shared.confirms.grants.asks.context(&p.id) {
+            shared.log_grant_request(&ask, ConfirmReason::Timeout.into(), None);
+        }
         shared.publish_to_apps(&Event::AgentGrantResolved { id: p.id.clone() });
     }
     let empty = |state, created_ms, due_ms| GrantTaken {
@@ -207,7 +220,14 @@ pub(super) fn grant_take(shared: &Shared, p: &QuestionRef) -> ApiResult {
                 Settled::Answer(None) => (None, ConfirmReason::Declined),
                 Settled::Timeout => (None, ConfirmReason::Timeout),
             };
-            let result = grants::settle(shared, p.id.clone(), &context, outcome, reason)?;
+            let approved = outcome.is_some();
+            let result = grants::settle(shared, p.id.clone(), &context, outcome, reason);
+            // A no and a timeout were logged when they happened; a yes is now that it is applied.
+            if approved {
+                let made = result.as_ref().ok().and_then(|r| r.grant.as_ref());
+                shared.log_grant_request(&context, reason.into(), made);
+            }
+            let result = result?;
             GrantTaken {
                 state: QuestionState::Answered,
                 created_ms,
@@ -221,11 +241,23 @@ pub(super) fn grant_take(shared: &Shared, p: &QuestionRef) -> ApiResult {
 
 /// `agent.grant_withdraw`: the request leaves the app and no grant is made from it.
 pub(super) fn grant_withdraw(shared: &Shared, p: &QuestionRef) -> ApiResult {
-    let found = shared
-        .confirms
-        .grants
-        .asks
-        .withdraw(&p.id, &p.caller_terminal_id, now_millis());
+    let (found, unused) =
+        shared
+            .confirms
+            .grants
+            .asks
+            .withdraw(&p.id, &p.caller_terminal_id, now_millis());
+    // A yes nobody took makes no grant; a no was logged when it was given.
+    let line = match (found, unused) {
+        (Withdrawal::WithdrawnOpen, _) => Some(Answer::Withdrawn),
+        (_, Some(Some(_))) => Some(ConfirmReason::Approved.into()),
+        _ => None,
+    };
+    if let Some(answer) = line
+        && let Some(ask) = shared.confirms.grants.asks.context(&p.id)
+    {
+        shared.log_grant_request(&ask, answer, None);
+    }
     if found == Withdrawal::WithdrawnOpen {
         shared.publish_to_apps(&Event::AgentGrantResolved { id: p.id.clone() });
     }
@@ -237,11 +269,42 @@ impl Shared {
     /// old settled ones; run by the sweeper every second.
     pub(crate) fn sweep_questions(&self) {
         let now = now_millis();
-        for id in self.confirms.asks.sweep(now) {
+        for id in self.confirms.asks.sweep(now).0 {
+            if let Some(c) = self.confirms.asks.context(&id) {
+                self.log_confirmation(&c.ask, ConfirmReason::Timeout.into());
+            }
             self.publish_to_apps(&Event::AgentConfirmResolved { id });
         }
-        for id in self.confirms.grants.asks.sweep(now) {
+        let (timed_out, unused) = self.confirms.grants.asks.sweep(now);
+        for id in timed_out {
+            if let Some(ask) = self.confirms.grants.asks.context(&id) {
+                self.log_grant_request(&ask, ConfirmReason::Timeout.into(), None);
+            }
             self.publish_to_apps(&Event::AgentGrantResolved { id });
+        }
+        for (ask, answer) in unused {
+            if answer.is_some() {
+                self.log_grant_request(&ask, ConfirmReason::Approved.into(), None);
+            }
+        }
+    }
+
+    /// Records the questions a shutdown forgets; called before the state directory is sealed.
+    pub(crate) fn log_forgotten_questions(&self) {
+        for (c, answer) in self.confirms.asks.forget() {
+            // An answered one was logged with its answer.
+            if answer.is_none() {
+                self.log_confirmation(&c.ask, Answer::Withdrawn);
+            }
+        }
+        for (ask, answer) in self.confirms.grants.asks.forget() {
+            match answer {
+                None => self.log_grant_request(&ask, Answer::Withdrawn, None),
+                Some(Some(_)) => {
+                    self.log_grant_request(&ask, ConfirmReason::Approved.into(), None);
+                }
+                Some(None) => {}
+            }
         }
     }
 }
