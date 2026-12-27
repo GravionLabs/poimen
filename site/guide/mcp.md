@@ -55,7 +55,7 @@ Read tools work on every space and never ask.
 | `read_run` | `repository?`, `run?` | The recorded state of a lead run (see `record_run`): the run as the Runs view folds it, the newest plan, members, dependencies, grant, decisions and the lead terminal. Without `run` it reads your own open run, else lists the open lead runs of the repository so you can resume one. The record may lag: re-check terminals first. |
 | `get_events` | `run`, `repository?`, `after?`, `type?`, `limit?` | The raw events of one run after a sequence number (default 100, at most 1000), and whether there are more. |
 
-Where the server measures them (Linux and macOS), `list_terminals` and `get_terminal` add `memory_bytes` with `memory_kind` (`pss` or `rss`) and `cpu_percent`, `list_spaces` adds their sums per space, and `get_terminal` also `processes`, `memory_peak` and `cpu_peak`. A key is absent, never zero, where there is no value.
+Where the server measures them (Linux and macOS), `list_terminals` and `get_terminal` add `memory_bytes` with `memory_kind` (`pss` or `rss`) and `cpu_percent`, `list_terminals` called with `space` adds the sums of that space as `totals`, and `get_terminal` also `processes`, `memory_peak` and `cpu_peak`. A key is absent, never zero, where there is no value.
 
 Terminal output can hold secrets: `read_terminal` shows what the terminal shows, in any space.
 
