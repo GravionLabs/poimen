@@ -91,21 +91,47 @@ Gatekeeper warning about an unidentified developer or an unverified app may appe
 The Windows installer and its executables are not signed (no Authenticode certificate), so SmartScreen warns on the
 first start. `SHA256SUMS` and the build provenance attestation cover the Windows files.
 
+## Order of a release
+
+`release.yml` builds first and tags and publishes last (#2742):
+
+1. `test`, then `Release draft` (rc: `Pre-release draft`): the version, and one draft release for it with
+   `tauri/draft-release`. No commit and no tag.
+2. The installers, the server, the CLI and srt are built from the commit of the run and uploaded into the draft. For a
+   stable release each job first writes the version and the protocol table into its own checkout
+   (`scripts/release-stamp.mjs`). `sbom` attaches `sbom.spdx.json`.
+3. `checksums` attaches `SHA256SUMS` (it lists the SBOM) and attests the files of the draft.
+4. `publish` runs `gh-release`: for a stable release one commit with the version, the protocol table and
+   `CHANGELOG.md` on top of the built commit, pushed to `main` together with the tag, then the draft gets its notes
+   and is published. When `main` moved since the run started, it fails before the first write. An rc gets only the tag,
+   on the built commit (also when `release/next` moved), and is published as a pre-release.
+5. Only then `release-next-version`, `close-delivered`, Homebrew and the AUR run.
+
+A beta has no draft and no tag: its files are workflow artifacts.
+
+`latest.json` in the draft already has the URLs `releases/download/v<version>/`. They work once the release is
+published.
+
 ## Draft until complete
 
-The release or pre-release is created as a draft (`publish: "false"` of `gh-release`) and is never public before the
-final `publish` job: the installers are attached to the draft, and `publish` runs only after every installer, server
-archive, CLI package and the checksums succeeded. A macOS build whose signature check failed is therefore never
-downloadable, and `releases/latest` keeps naming the previous release until then.
+The release or pre-release is a draft until `publish`, visible only to people with write access. A macOS build whose
+signature check failed is therefore never downloadable, and `releases/latest` keeps naming the previous release until
+then. When a job before `publish` fails, there is no version commit, no changelog commit, no tag, no public release and
+no closed issue; the run summary says so.
 
-For a stable release the job `close-delivered` closes the delivered issues and shipped milestones after `publish`; a
-release that stays a draft closes nothing.
+To finish the release:
 
-After a failed run use "Re-run failed jobs" on the same run. The release id output is kept, the secrets are read again,
-a re-run of the Release job leaves the existing draft a draft, and `publish` runs after the repaired jobs. Do not delete the draft and dispatch again: for a stable release the tag
-exists and there is no dispatch on `main`. A left-over draft blocks nothing, it is only visible to maintainers.
+- A failure that a retry fixes: "Re-run failed jobs" on the same run. The draft and its files are used again.
+- A failure that needs a change, or `main` moved: fix it and release again (stable: the next push to `main`). A later
+  run for the same version uses the same draft, deletes the files of the older commit and names its own; there is no
+  second draft. Do not re-run the older run afterwards: its jobs refuse to upload into a draft that is not theirs
+  (`scripts/release-draft-check.sh`).
+- When `publish` failed after its push (the commit and the tag are on `main`): "Re-run failed jobs" on that run. It
+  publishes the draft for the tag and writes no second commit.
 
-When an asset job fails or times out, the run summary names the tag and says that the draft is kept.
+**A version that is given up** (the next run computed another version, or nothing will be released) leaves its draft
+behind. It blocks nothing and nobody outside sees it. Delete it by hand on the Releases page, or with
+`gh release delete v<version> --yes`; do not add `--cleanup-tag`.
 
 ## Timeouts and concurrency
 
@@ -124,8 +150,9 @@ read a tag or a tree, the run fails. rc and beta runs are not affected.
 
 ## A tag without a published release
 
-A stable run can leave its tag behind with no published release: the run timed out or failed before the draft was
-attached, or the draft was deleted. Then:
+A failed build no longer causes this: the tag is pushed by `publish`, after all files were built and checked. It can
+still happen when `publish` pushed the tag and then failed to publish the draft, or when somebody deleted the release.
+Then:
 
 1. If the run is still there, use "Re-run failed jobs" on it; the tag and the draft are reused.
 2. If no release can be finished, do not dispatch on `main` (refused). Record the version as skipped: one line in its

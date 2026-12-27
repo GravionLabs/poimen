@@ -41,3 +41,6 @@ src-tauri/binaries/
 
 # component fixture and app screenshots (pnpm fixtures:shot)
 /tmp/
+
+# The default output of git-cliff-action in gh-release; the release commit adds every file that is not ignored.
+git-cliff/
