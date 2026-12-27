@@ -154,7 +154,10 @@ mod tests {
             "space_name": "s", "host": "github.com", "repo": "o/r", "number": 7,
             "event": "conflict", "terminal_id": "t1"}]});
         let list: PrWatchList = serde_json::from_value(wire.clone()).unwrap();
-        assert_eq!(list.notes[0].event, PrWatchEvent::Conflict);
+        let note: &PrWatchNote = &list.notes[0];
+        assert_eq!(note.event, PrWatchEvent::Conflict);
+        let ack: PrWatchAck = serde_json::from_value(json!({"up_to": 2})).unwrap();
+        assert_eq!(serde_json::to_value(ack).unwrap(), json!({"up_to": 2}));
         assert_eq!(serde_json::to_value(&list).unwrap(), wire);
         use PrWatchEvent::*;
         assert_eq!(
