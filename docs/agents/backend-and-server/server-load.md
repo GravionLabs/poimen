@@ -6,7 +6,7 @@ Read before you change what grows with the number of terminals: scrollback, `ser
 
 Build with `cargo build --release -p poimen-server -p poimen-pty-host`, then `pnpm load:server --terminals <N>` (Linux only; `scripts/server-load.mjs` names the other arguments).
 It starts its own server and never touches the installed one.
-`pnpm load:test` runs it with three terminals; no CI job does.
+`pnpm load:test` runs it with three terminals; the `rust-server` job of CI does too, against the debug build.
 
 Each terminal prints 10,000 lines of 100 bytes to fill the scrollback and then 10 lines per second.
 Every tenth timed `terminal.input` has a `terminal.rename` beside it, so that `server.json` is written during the measurement; the worst latencies include that write.

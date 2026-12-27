@@ -3,7 +3,8 @@ name: CI
 # Checks of the frontend (src/), the server crates and the Tauri crate (src-tauri/). On pull requests the `changes`
 # job decides from the diff which areas changed (frontend, rust, or this workflow = both); jobs of an untouched area
 # are skipped. The Rust jobs follow the `rust` area: src-tauri/, rust-toolchain.toml, the root package.json (the version
-# test reads it) and the frontend fixtures that Rust tests read (src/app/deliver/fixtures/); the frontend job covers the
+# test reads it), the frontend fixtures that Rust tests read (src/app/deliver/fixtures/) and the scripts that
+# `rust-server` tests (scripts/srt/, the load measurement and the console video's server); the frontend job covers the
 # frontend build that the Rust jobs also run. The path rules are in scripts/changed-paths.json (also read by
 # `pnpm check:changed`). On a pull request the `changes` job takes the script and the rules from the base commit, and a
 # change of one of the two runs every area (#1916). The `ci` job always runs
@@ -142,7 +143,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts scripts/renovate-config.test.mjs scripts/release-version.test.mjs scripts/release-carry.test.mjs scripts/workflow-timeouts.test.mjs scripts/codeql-languages.test.mjs scripts/gate.test.mjs scripts/srt.test.mts scripts/srt/denials.test.mjs
+      - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts scripts/renovate-config.test.mjs scripts/release-version.test.mjs scripts/release-carry.test.mjs scripts/workflow-timeouts.test.mjs scripts/workflow-environments.test.mjs scripts/codeql-languages.test.mjs scripts/gate.test.mjs scripts/srt.test.mts scripts/srt/denials.test.mjs
       - run: node scripts/ratchets/run-ratchets.mts
 
   # The server crates and the formatting of the whole workspace: no Tauri libraries, no frontend build.
@@ -194,6 +195,15 @@ jobs:
           for p in $PACKAGES; do scope+=(-p "$p"); done
           cargo nextest run --locked "${scope[@]}"
           cargo test --doc --locked "${scope[@]}"
+      # The script tests that need the built binaries (poimen-server, poimen-pty-host, poimen), against the debug build.
+      - name: Test the scripts that drive a server
+        run: |
+          scope=()
+          for p in $PACKAGES; do scope+=(-p "$p"); done
+          (cd src-tauri && cargo build --locked "${scope[@]}")
+          bin="$PWD/src-tauri/target/debug"
+          POIMEN_SERVER_BIN="$bin/poimen-server" node --test scripts/server-load.test.mjs
+          PATH="$bin:$PATH" bash scripts/videos/console-env.test.sh
 
   # Advisories, licenses and sources of the Rust crates (src-tauri/deny.toml, #1021).
   cargo-deny:

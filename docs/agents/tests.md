@@ -75,5 +75,7 @@ It also fails when the baseline file grew against the base branch; `--base <ref>
 The other checks have no baseline: every violation fails.
 On a merge conflict in a baseline, keep the lower counts and run `pnpm ratchets --prune`.
 
+The `script-tests` check fails on a test under `scripts/` that nothing runs: a workflow counts only when a `run:` hands the file to `node`, `bash` or `sh`, so a test run through a `pnpm` script needs the direct call or an exception (`SCRIPT_TEST_EXCEPTIONS`).
+
 The usage rules of the UI style guide that count exceptions are the `raw-button`, `native-select`, `title-attributes` and `hand-built-rows` ratchets.
 For raw controls in templates ESLint is the check and `scripts/lint/helix-allow.json` the allowlist, so `raw-button` and `native-select` read only TypeScript.
