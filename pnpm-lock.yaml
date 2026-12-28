@@ -227,14 +227,14 @@ importers:
         specifier: 19.5.0
         version: 19.5.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
       '@gravionlabs/helix-app':
-        specifier: 23.17.0
-        version: 23.17.0(193dcb066e1c7eb6f7c50e5c4fb6a471)
+        specifier: 23.21.0
+        version: 23.21.0(664fda95acb5f905d8057b52804e86d4)
       '@gravionlabs/helix-flow':
-        specifier: 23.18.1
-        version: 23.18.1(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@foblex/flow@19.5.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))
+        specifier: 23.21.0
+        version: 23.21.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@foblex/flow@19.5.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@gravionlabs/helix-ui':
-        specifier: 23.17.0
-        version: 23.17.0(1451c33af360edb798ee4acb841a85d1)
+        specifier: 23.21.0
+        version: 23.21.0(1451c33af360edb798ee4acb841a85d1)
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -1419,8 +1419,8 @@ packages:
   '@fontsource-variable/inter@5.3.1':
     resolution: {integrity: sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ==}
 
-  '@gravionlabs/helix-app@23.17.0':
-    resolution: {integrity: sha512-Eh4JvLdQeAn5eolCsSaixrpm2tqWMdNtJLIghhrc99uOMUPucsshfBmG4tjp5kyOlJtwMbmTmI/4AuE2pedtCQ==}
+  '@gravionlabs/helix-app@23.21.0':
+    resolution: {integrity: sha512-IdVj0AfA16qpRxJVxGZR0AA9ERMiJ1+yKVDcnYuVnrhQ3T3tqauL64sB8yaiYQtuiQ5C7tPRTRCy8T1p5gosbQ==}
     peerDependencies:
       '@angular/cdk': '>=22'
       '@angular/common': '>=22'
@@ -1431,12 +1431,13 @@ packages:
       '@gravionlabs/helix-ui': '>=0.1.0'
       rxjs: '>=7'
 
-  '@gravionlabs/helix-flow@23.18.1':
-    resolution: {integrity: sha512-Lh0LUYjXb6qLfK9COPrZ3qy8Mjwl8WAbll9asndLdsx4700VfCUzL5wIFRBept6OYtpzukktNNFQoJ4mj1pMSQ==}
+  '@gravionlabs/helix-flow@23.21.0':
+    resolution: {integrity: sha512-y2E0lYyvpV+5yuITwpSp1T7EMrmBjU/viKd/hSl5LxrKQWK2Z2gXG0zBAKVSI1AvmJANGwXGTZ5eg+b4wM72BQ==}
     peerDependencies:
       '@angular/common': '>=22'
       '@angular/core': '>=22'
       '@foblex/flow': ^19.5.0
+      rxjs: '>=7'
 
   '@gravionlabs/helix-lint@23.17.0':
     resolution: {integrity: sha512-Wkf63z9gRW4LE6N9pSS4TgPDGmJtCoKjVBSGdK4U1wicIg5+FXcK8xAE4TzPl+dw7tbp5eTtvzvpUQY+o4FNKA==}
@@ -1454,6 +1455,19 @@ packages:
 
   '@gravionlabs/helix-ui@23.17.0':
     resolution: {integrity: sha512-W+0RDGytUPcogmrPCqJBqIQFIm2Mp8PvssRw27oBIw0hsFQYb2Y6SlyPryO4we63072fB/0AEyOUFoXMc6tsVQ==}
+    peerDependencies:
+      '@angular/cdk': '>=22'
+      '@angular/common': '>=22'
+      '@angular/core': '>=22'
+      '@angular/forms': '>=22'
+      '@angular/router': '>=22'
+      chart.js: ^4.4.0
+    peerDependenciesMeta:
+      chart.js:
+        optional: true
+
+  '@gravionlabs/helix-ui@23.21.0':
+    resolution: {integrity: sha512-VmHq7lBUW9sMQnqbQXdlyaS56exg7Tq+bPvfaNxhePeP/fJDtuXSWRp+yabGqYKvlT4Y+8T/SHsRbnE6YgFVkg==}
     peerDependencies:
       '@angular/cdk': '>=22'
       '@angular/common': '>=22'
@@ -7136,7 +7150,7 @@ snapshots:
 
   '@fontsource-variable/inter@5.3.1': {}
 
-  '@gravionlabs/helix-app@23.17.0(193dcb066e1c7eb6f7c50e5c4fb6a471)':
+  '@gravionlabs/helix-app@23.21.0(664fda95acb5f905d8057b52804e86d4)':
     dependencies:
       '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
@@ -7144,16 +7158,17 @@ snapshots:
       '@angular/forms': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/platform-browser': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
       '@angular/router': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
-      '@gravionlabs/helix-ui': 23.17.0(1451c33af360edb798ee4acb841a85d1)
+      '@gravionlabs/helix-ui': 23.21.0(1451c33af360edb798ee4acb841a85d1)
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  '@gravionlabs/helix-flow@23.18.1(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@foblex/flow@19.5.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))':
+  '@gravionlabs/helix-flow@23.21.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@foblex/flow@19.5.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)':
     dependencies:
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
       '@dagrejs/dagre': 3.1.5
       '@foblex/flow': 19.5.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
+      rxjs: 7.8.2
       tslib: 2.9.1
 
   '@gravionlabs/helix-lint@23.17.0(@angular-eslint/template-parser@22.6.0(eslint@10.16.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.16.0(supports-color@8.1.1))(stylelint@18.0.0)':
@@ -7169,6 +7184,15 @@ snapshots:
       astro: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@types/node@26.6.6)(esbuild@0.28.2)(sass-embedded@1.108.2)(sass@1.108.2)(yaml@2.9.0)
 
   '@gravionlabs/helix-ui@23.17.0(1451c33af360edb798ee4acb841a85d1)':
+    dependencies:
+      '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
+      '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
+      '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
+      '@angular/forms': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
+      '@angular/router': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
+      tslib: 2.9.1
+
+  '@gravionlabs/helix-ui@23.21.0(1451c33af360edb798ee4acb841a85d1)':
     dependencies:
       '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)

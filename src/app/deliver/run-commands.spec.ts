@@ -5,15 +5,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Machines } from "../core/machines";
 import { tauri } from "../core/tauri.mock";
 import { parseStatus, type DeliverCard, type DeliverStatus } from "./deliver-status";
-import {
-  RunCommands,
-  controlsOf,
-  outcomeLabel,
-  outcomeOf,
-  parseAccepts,
-  parseCommands,
-  type Sent,
-} from "./run-commands";
+import { parseAccepts, parseCommands } from "./command-outcomes";
+import { RunCommands, controlsOf, outcomeLabel, outcomeOf, type Sent } from "./run-commands";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,

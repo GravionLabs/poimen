@@ -17,7 +17,7 @@ use poimen_client::protocol::{
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::sandbox_runtime::PINNED_VERSION;
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies};
 use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(10);
@@ -114,14 +114,9 @@ impl Env {
             env!("CARGO_BIN_EXE_poimen-server")
         );
         write_script(&base.join("server"), &program);
-        let state = base.join("state");
         let config = Config {
-            socket: base.join("run/server.sock"),
-            state_file: state.join("server.json"),
-            history_dir: state.join("history"),
-            scrollback: 1000,
             home: Some(base.join("home")),
-            pty_host: crate::server_dir::pty_host(&base),
+            ..crate::server_dir::config_in(&base)
         };
         let user = Client::new(&config.socket);
         let mut env = Self {
@@ -131,14 +126,20 @@ impl Env {
             user,
             space: String::new(),
         };
-        env.serve(Server::bind(env.config.clone()).unwrap());
+        env.serve();
         let repo = env.base.join("repo").display().to_string();
         env.space = env.user.create_space("repo", &repo).unwrap().id;
         env
     }
 
-    fn serve(&self, server: Server) {
-        server.set_program(self.base.join("server").display().to_string());
+    /// Serves the first server, or the next one after a shutdown.
+    fn serve(&self) {
+        let program = self.base.join("server").display().to_string();
+        let dependencies = Dependencies {
+            program: Some(program),
+            ..Dependencies::default()
+        };
+        let server = ServerDir::bind_after_restart_with(&self.config, &dependencies);
         self.dir.serve(server);
     }
 
@@ -439,7 +440,7 @@ fn the_socket_lives_as_long_as_the_sandbox_also_over_a_restart() {
     std::fs::create_dir_all(&stale).unwrap();
 
     env.user.shutdown_keeping_terminals().unwrap();
-    env.serve(ServerDir::bind_after_restart(&env.config));
+    env.serve();
     assert!(!stale.exists());
     agent.client.input(&started, "hello\r").unwrap();
     refused(agent.client.input(&agent.terminal, "x"));

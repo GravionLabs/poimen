@@ -7,6 +7,7 @@ use std::path::Path;
 use poimen_core::terminal_priority::TerminalPriority;
 use serde_json::Value;
 
+use crate::home::Home;
 use crate::settings::Settings;
 
 /// The `agents` object of the config `root`; an invalid value warns and keeps the default.
@@ -82,9 +83,9 @@ pub fn save_deliver_enabled(home: &Path, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_deliver_enabled(on: bool) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_deliver_enabled(&home, on)
+pub fn set_deliver_enabled(home: Home, on: bool) -> Result<(), String> {
+    let home = home.path()?;
+    save_deliver_enabled(home, on)
 }
 
 /// `github.hosts`, `github.agentActions`, `github.leadingLabels` and `github.labelIcons`: invalid
@@ -131,9 +132,9 @@ pub fn save_github_issue_mirror(home: &Path, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_github_issue_mirror(on: bool) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_github_issue_mirror(&home, on)
+pub fn set_github_issue_mirror(home: Home, on: bool) -> Result<(), String> {
+    let home = home.path()?;
+    save_github_issue_mirror(home, on)
 }
 
 /// Writes only `agents.removeFinishedWorktrees` (#1556); the server reads it from the file itself.
@@ -148,9 +149,9 @@ pub fn save_remove_finished_worktrees(home: &Path, on: bool) -> Result<(), Strin
 }
 
 #[tauri::command]
-pub fn set_remove_finished_worktrees(on: bool) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_remove_finished_worktrees(&home, on)
+pub fn set_remove_finished_worktrees(home: Home, on: bool) -> Result<(), String> {
+    let home = home.path()?;
+    save_remove_finished_worktrees(home, on)
 }
 
 /// Returns `text` with `github.hosts` set to `hosts`, touching nothing else.
@@ -162,15 +163,15 @@ pub fn set_github_hosts_text(text: &str, hosts: &[String]) -> Result<String, Str
 /// Writes only `github.hosts`; the settings watcher emits the change. A host name is lowercased,
 /// an invalid one is refused.
 #[tauri::command]
-pub fn set_github_hosts(hosts: Vec<String>) -> Result<(), String> {
+pub fn set_github_hosts(home: Home, hosts: Vec<String>) -> Result<(), String> {
     let mut warnings = Vec::new();
     let list = serde_json::json!(hosts);
     let hosts = poimen_core::github_hosts::parse(&list, &mut warnings);
     if let Some(w) = warnings.into_iter().next() {
         return Err(w);
     }
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    poimen_core::settings::save_with(&home, |text| set_github_hosts_text(text, &hosts))
+    let home = home.path()?;
+    poimen_core::settings::save_with(home, |text| set_github_hosts_text(text, &hosts))
 }
 
 /// Returns `text` with `agents.keepAwake` set, touching nothing else.
@@ -200,9 +201,9 @@ pub fn save_claude_classic_renderer(home: &Path, on: bool) -> Result<(), String>
 /// Writes only `agents.claude.classicRenderer`; the settings watcher emits the change and applies
 /// it to the backend for terminals created afterwards.
 #[tauri::command]
-pub fn set_claude_classic_renderer(on: bool) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_claude_classic_renderer(&home, on)
+pub fn set_claude_classic_renderer(home: Home, on: bool) -> Result<(), String> {
+    let home = home.path()?;
+    save_claude_classic_renderer(home, on)
 }
 
 /// Returns `text` with `sandbox.profile` and `sandbox.hosts` set, touching nothing else.
@@ -216,16 +217,21 @@ pub fn set_sandbox_text(text: &str, profile: &str, hosts: &[String]) -> Result<S
 
 /// Writes only `sandbox` (ADR 0044); an unknown profile or an invalid host is refused.
 #[tauri::command]
-pub fn set_sandbox(profile: String, hosts: Vec<String>) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_sandbox(&home, &profile, &hosts)
+pub fn set_sandbox(home: Home, profile: String, hosts: Vec<String>) -> Result<(), String> {
+    let home = home.path()?;
+    save_sandbox(home, &profile, &hosts)
 }
 
 /// Writes only one entry of `triggers.workflowSandbox` (ADR 0044).
 #[tauri::command]
-pub fn set_workflow_sandbox(root: String, path: String, profile: String) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_workflow_sandbox(&home, &root, &path, &profile)
+pub fn set_workflow_sandbox(
+    home: Home,
+    root: String,
+    path: String,
+    profile: String,
+) -> Result<(), String> {
+    let home = home.path()?;
+    save_workflow_sandbox(home, &root, &path, &profile)
 }
 
 /// Writes the profile of a triggered workflow below `home`.
@@ -272,6 +278,7 @@ pub fn set_terminal_history_text(
 /// Writes only `terminalHistory` (#1196); the server reads it from the file itself.
 #[tauri::command]
 pub fn set_terminal_history(
+    home: Home,
     enabled: bool,
     per_terminal_mib: u64,
     total_mib: u64,
@@ -283,24 +290,25 @@ pub fn set_terminal_history(
             poimen_core::terminal_history::MAX_MIB
         ));
     }
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    let home = home.path()?;
     let value = poimen_core::terminal_history::TerminalHistory {
         enabled,
         per_terminal_mib,
         total_mib,
     };
-    poimen_core::settings::save_with(&home, |text| set_terminal_history_text(text, &value))
+    poimen_core::settings::save_with(home, |text| set_terminal_history_text(text, &value))
 }
 
 /// Writes only `agents.keepAwake` (#987); the server reads it from the file itself, the app's
 /// hold for connected machines (#2399) is checked again at once.
 #[tauri::command]
 pub fn set_keep_awake(
+    home: Home,
     awake: tauri::State<'_, std::sync::Arc<crate::remote_awake::RemoteAwake>>,
     on: bool,
 ) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    save_keep_awake(&home, on)?;
+    let home = home.path()?;
+    save_keep_awake(home, on)?;
     awake.refresh();
     Ok(())
 }
@@ -313,9 +321,9 @@ pub fn set_terminal_priority_text(text: &str, low: bool) -> Result<String, Strin
 
 /// Writes only `terminalPriority`; the server reads it from the file at each terminal start.
 #[tauri::command]
-pub fn set_terminal_priority(low: bool) -> Result<(), String> {
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    poimen_core::settings::save_with(&home, |text| set_terminal_priority_text(text, low))
+pub fn set_terminal_priority(home: Home, low: bool) -> Result<(), String> {
+    let home = home.path()?;
+    poimen_core::settings::save_with(home, |text| set_terminal_priority_text(text, low))
 }
 
 #[cfg(test)]
@@ -325,6 +333,98 @@ mod tests {
 
     fn rows(json: &str) -> crate::settings::Settings {
         resolve(Some(json), || None)
+    }
+
+    const NO_HOME: &str = "the home directory is not known (HOME or USERPROFILE)";
+
+    type Write = fn(Home) -> Result<(), String>;
+
+    /// Every command that writes: its call, the key it writes (a JSON pointer) and the value.
+    fn writes() -> Vec<(&'static str, Write, &'static str, Value)> {
+        use serde_json::json;
+        vec![
+            (
+                "set_deliver_enabled",
+                |h| set_deliver_enabled(h, true),
+                "/deliver/enabled",
+                json!(true),
+            ),
+            (
+                "set_github_issue_mirror",
+                |h| set_github_issue_mirror(h, false),
+                "/github/issueMirror",
+                json!(false),
+            ),
+            (
+                "set_remove_finished_worktrees",
+                |h| set_remove_finished_worktrees(h, false),
+                "/agents/removeFinishedWorktrees",
+                json!(false),
+            ),
+            (
+                "set_github_hosts",
+                |h| set_github_hosts(h, vec!["GHE.example.com".into()]),
+                "/github/hosts",
+                json!(["ghe.example.com"]),
+            ),
+            (
+                "set_claude_classic_renderer",
+                |h| set_claude_classic_renderer(h, true),
+                "/agents/claude/classicRenderer",
+                json!(true),
+            ),
+            (
+                "set_sandbox",
+                |h| set_sandbox(h, "worktree".into(), vec![]),
+                "/sandbox/profile",
+                json!("worktree"),
+            ),
+            (
+                "set_workflow_sandbox",
+                |h| {
+                    set_workflow_sandbox(
+                        h,
+                        "/repo".into(),
+                        ".github/workflows/a.yml".into(),
+                        "worktree".into(),
+                    )
+                },
+                "/triggers/workflowSandbox",
+                json!({"/repo": {".github/workflows/a.yml": "worktree"}}),
+            ),
+            (
+                "set_terminal_history",
+                |h| set_terminal_history(h, false, 4, 64),
+                "/terminalHistory",
+                json!({"enabled": false, "perTerminalMiB": 4, "totalMiB": 64}),
+            ),
+            (
+                "set_terminal_priority",
+                |h| set_terminal_priority(h, false),
+                "/terminalPriority",
+                json!("normal"),
+            ),
+        ]
+    }
+
+    #[test]
+    fn each_command_writes_the_settings_of_the_given_home() {
+        for (name, write, key, value) in writes() {
+            let dir = tempfile::tempdir().unwrap();
+            let home = Home::new(Some(dir.path().to_path_buf()));
+            assert_eq!(write(home), Ok(()), "{name}");
+            let path = poimen_core::settings::config_path(dir.path());
+            let text = std::fs::read_to_string(path).unwrap();
+            let written: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(written.pointer(key), Some(&value), "{name}");
+        }
+    }
+
+    #[test]
+    fn each_command_refuses_without_a_home_directory() {
+        for (name, write, ..) in writes() {
+            assert_eq!(write(Home::new(None)), Err(NO_HOME.into()), "{name}");
+        }
     }
 
     #[test]

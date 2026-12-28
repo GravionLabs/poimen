@@ -7,7 +7,6 @@
 //! `git worktree remove` that fails after the others succeeded can leave a part, and the report
 //! says which.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -15,9 +14,9 @@ use serde::{Deserialize, Serialize};
 use crate::finished_worktree::{Check, Removable, local_state, remove, tracking_head};
 use crate::multi_task::{TASK_FILE, TaskRepo};
 use crate::project::{self, ProcessRunner, TeardownPlan};
-use crate::sandbox_roots::could_write;
-use crate::trust::{Gate, Sources, gate};
-use crate::worktree::{Spaces, canonical, main_worktree, spaces_in};
+use crate::sandbox_roots::{Records, could_write};
+use crate::trust::{Gate, Sources, Trust, gate};
+use crate::worktree::{Spaces, canonical, main_worktree_with, spaces_in};
 
 /// What a repository of the task needs before it may go.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -136,7 +135,7 @@ pub fn plan(
     folder: &Path,
     repos: &[TaskRepo],
     merged: &MergedOf<'_>,
-    trusted: &BTreeMap<String, String>,
+    trust: Trust<'_>,
     spaces: &dyn Spaces,
 ) -> Result<Plan, String> {
     if repos.is_empty() {
@@ -161,7 +160,7 @@ pub fn plan(
     }
     let states = repos
         .iter()
-        .map(|r| repo_state(&root, r, merged, trusted))
+        .map(|r| repo_state(&root, r, merged, trust))
         .collect();
     Ok(Plan {
         folder: folder.to_string_lossy().into_owned(),
@@ -192,12 +191,7 @@ fn foreign_entries(root: &Path, repos: &[TaskRepo]) -> Result<Vec<String>, Strin
     Ok(out)
 }
 
-fn repo_state(
-    folder: &Path,
-    r: &TaskRepo,
-    merged: &MergedOf<'_>,
-    trusted: &BTreeMap<String, String>,
-) -> RepoState {
+fn repo_state(folder: &Path, r: &TaskRepo, merged: &MergedOf<'_>, trust: Trust<'_>) -> RepoState {
     let path = Path::new(&r.path);
     let (merged_pr, merge_error) = match merged(r) {
         Ok(pr) => (pr, None),
@@ -223,15 +217,15 @@ fn repo_state(
         state.gone = true;
         return state;
     }
-    match local(r) {
+    match local(trust.records, r) {
         Ok((_, unpushed)) => state.unpushed = unpushed,
         Err(e) => {
             state.blocked = Some(e);
             return state;
         }
     }
-    state.teardown = match teardown_plan(path, trusted) {
-        Ok(TeardownPlan::Run(_)) if could_write(path) => "sandboxed",
+    state.teardown = match teardown_plan(path, trust) {
+        Ok(TeardownPlan::Run(_)) if could_write(trust.records, path) => "sandboxed",
         Ok(TeardownPlan::Run(_)) => "run",
         Ok(TeardownPlan::Untrusted) => "untrusted",
         Ok(TeardownPlan::None) => "none",
@@ -244,33 +238,37 @@ fn repo_state(
 }
 
 /// The single-repo rules for the worktree of `r` (`finished_worktree::local_state`).
-fn local(r: &TaskRepo) -> Result<(Removable, u64), String> {
+fn local(records: &Records, r: &TaskRepo) -> Result<(Removable, u64), String> {
     let path = Path::new(&r.path);
-    let top = crate::worktree::toplevel(path)?;
+    let top = crate::worktree::toplevel_with(records, path)?;
     if canonical(&top) != canonical(path) {
         return Err("it is not the top of a worktree".into());
     }
-    if canonical(&main_worktree(path)?) == canonical(path) {
+    if canonical(&main_worktree_with(records, path)?) == canonical(path) {
         return Err("it is the main worktree of its repository".into());
     }
-    let pushed = tracking_head(path, &r.branch);
-    local_state(&Check {
-        path,
-        branch: Some(&r.branch),
-        start: "",
-        pushed: pushed.as_deref(),
-    })
+    let pushed = tracking_head(records, path, &r.branch);
+    local_state(
+        records,
+        &Check {
+            path,
+            branch: Some(&r.branch),
+            start: "",
+            pushed: pushed.as_deref(),
+        },
+    )
 }
 
 /// The teardown of the worktree's project file: trusted at the worktree or, for the same content,
 /// at its clone (as `multi_task` trusts the setup).
-fn teardown_plan(path: &Path, trusted: &BTreeMap<String, String>) -> Result<TeardownPlan, String> {
+fn teardown_plan(path: &Path, trust: Trust<'_>) -> Result<TeardownPlan, String> {
+    let trusted = trust.projects;
     let sources = Sources::read(&path.to_string_lossy());
     let at_worktree = project::teardown_plan(&sources, trusted);
     if !matches!(at_worktree, TeardownPlan::Untrusted) {
         return Ok(at_worktree);
     }
-    let root = canonical(&main_worktree(path)?);
+    let root = canonical(&main_worktree_with(trust.records, path)?);
     // git prints the clone path its own way (forward slashes on Windows, symlinks resolved): the
     // trusted key is the stored path that names the same directory.
     let key = trusted
@@ -296,12 +294,12 @@ pub fn cleanup(
     folder: &Path,
     repos: &[TaskRepo],
     merged: &MergedOf<'_>,
-    trusted: &BTreeMap<String, String>,
+    trust: Trust<'_>,
     spaces: &dyn Spaces,
     confirmed: Confirmed,
     runner: &dyn ProcessRunner,
 ) -> Result<Report, String> {
-    let plan = plan(folder, repos, merged, trusted, spaces)?;
+    let plan = plan(folder, repos, merged, trust, spaces)?;
     let kept = |plan: Plan, reason: String, repo: Option<(&str, String)>| Report {
         removed: false,
         repos: plan
@@ -329,8 +327,8 @@ pub fn cleanup(
         .filter(|r| Path::new(&r.path).exists())
         .collect();
     for r in &live {
-        if let Ok(TeardownPlan::Run(command)) = teardown_plan(Path::new(&r.path), trusted)
-            && !could_write(Path::new(&r.path))
+        if let Ok(TeardownPlan::Run(command)) = teardown_plan(Path::new(&r.path), trust)
+            && !could_write(trust.records, Path::new(&r.path))
         {
             let failed = match project::run_teardown(runner, &command, Path::new(&r.path)) {
                 Ok(result) if result.success() => None,
@@ -346,7 +344,7 @@ pub fn cleanup(
     // A teardown may leave files behind: every rule is read again before the first removal.
     let mut removals = Vec::new();
     for r in &live {
-        match local(r) {
+        match local(trust.records, r) {
             Ok((removable, 0)) => removals.push((*r, removable, None)),
             Ok((removable, n)) if confirmed.unpushed => {
                 let note = format!(
@@ -396,7 +394,7 @@ pub fn cleanup(
             ));
             continue;
         }
-        match remove(Path::new(&r.path), &removable) {
+        match remove(trust.records, Path::new(&r.path), &removable) {
             Ok(kept_branch) => outcomes.push(outcome(true, note.or(kept_branch))),
             Err(e) => {
                 failed = Some(format!("{}/{}: {e}", r.owner, r.repo));

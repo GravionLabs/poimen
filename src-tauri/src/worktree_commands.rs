@@ -1,14 +1,15 @@
 //! The commands that make a worktree for new work: for an issue, a branch name and a pull request.
 
-use crate::backend::Backend;
-use crate::commands::settings::get_settings;
+use crate::backend::SpaceBackend;
+use crate::user_settings;
 use crate::{azure_pulls, git, tasks, trust, worktree};
 use poimen_core::azure_devops;
-use poimen_core::{multi_task, repos};
+use poimen_core::trust::Trust;
+use poimen_core::{multi_task, repos, sandbox_roots};
 
 /// The task modes of the repository of `repo_dir` (the user's, with a trusted project file's).
 pub(crate) fn task_modes(repo_dir: &str) -> tasks::Resolved {
-    let settings = get_settings();
+    let settings = user_settings();
     let root = git::toplevel(repo_dir).unwrap_or_else(|| repo_dir.to_owned());
     let sources = trust::Sources::read(&root);
     tasks::for_project(&settings.tasks, &sources, &settings.trusted_projects)
@@ -31,14 +32,15 @@ pub async fn task_worktree(
             .find(|m| m.name == mode)
             .ok_or_else(|| format!("unknown task mode {mode:?}"))?;
         let wt = worktree::ensure(
+            &sandbox_roots::load(),
             &repo_dir,
             &issue,
             &found.branch,
             &resolved.modes.worktree_dir,
         )?;
         // The listed ignored files of a trusted project (#1379), as `worktree.create` does.
-        let trusted = get_settings().trusted_projects;
-        poimen_core::worktree_copy::after_create(&repo_dir, &wt, &trusted);
+        let trusted = user_settings().trusted_projects;
+        poimen_core::worktree_copy::after_create(&sandbox_roots::load(), &repo_dir, &wt, &trusted);
         Ok(wt)
     })
     .await
@@ -55,7 +57,13 @@ pub async fn branch_worktree(
 ) -> Result<worktree::Worktree, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = task_modes(&repo_dir).modes.worktree_dir;
-        poimen_core::branch_worktree::for_branch(&repo_dir, &branch, base.as_deref(), &dir)
+        poimen_core::branch_worktree::for_branch(
+            &sandbox_roots::load(),
+            &repo_dir,
+            &branch,
+            base.as_deref(),
+            &dir,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -113,7 +121,7 @@ pub async fn multi_task_worktrees(
             .map_err(|e| format!("{}: {e}", spec.full_name()))?;
             clones.push((spec, std::path::PathBuf::from(clone.path)));
         }
-        let trusted = get_settings().trusted_projects;
+        let trusted = user_settings().trusted_projects;
         multi_task::create(
             &tasks_dir,
             &name,
@@ -153,7 +161,10 @@ pub async fn multi_task_cleanup_plan(
             std::path::Path::new(&folder),
             &repos,
             &merged_of,
-            &get_settings().trusted_projects,
+            Trust {
+                projects: &user_settings().trusted_projects,
+                records: &sandbox_roots::load(),
+            },
             &worktree::BackendSpaces(backend.as_ref()),
         )
     })
@@ -178,7 +189,10 @@ pub async fn multi_task_cleanup(
             std::path::Path::new(&folder),
             &repos,
             &merged_of,
-            &get_settings().trusted_projects,
+            Trust {
+                projects: &user_settings().trusted_projects,
+                records: &sandbox_roots::load(),
+            },
             &worktree::BackendSpaces(backend.as_ref()),
             confirmed,
             &poimen_core::project_runner::SystemRunner,
@@ -231,7 +245,7 @@ fn merged_pulls<G: poimen_core::github::Runner, A: azure_devops::Runner>(
 
 /// What `task_cleanup` does, on its blocking thread.
 fn clean_up_merged<A: azure_devops::Runner>(
-    backend: &dyn Backend,
+    backend: &dyn SpaceBackend,
     az: &azure_devops::Client<A>,
     dir: &str,
     focused_space: Option<&str>,
@@ -239,12 +253,15 @@ fn clean_up_merged<A: azure_devops::Runner>(
 ) -> Result<worktree::CleanupReport, String> {
     let root = worktree::main_worktree(std::path::Path::new(dir))?;
     let merged = merged_pulls(&poimen_core::github::SystemRunner, az, &root)?;
-    let settings = get_settings();
+    let settings = user_settings();
     worktree::cleanup_merged(
         &root,
         &merged,
         &settings.tasks,
-        &settings.trusted_projects,
+        Trust {
+            projects: &settings.trusted_projects,
+            records: &sandbox_roots::load(),
+        },
         &worktree::BackendSpaces(backend),
         focused_space,
         skip_teardown,

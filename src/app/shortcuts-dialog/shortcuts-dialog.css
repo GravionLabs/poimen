@@ -2,12 +2,11 @@ h3 {
   margin: calc(var(--h-space-1) * 3.5) 0 var(--h-space-1);
   font-size: var(--h-font-size-xs);
   text-transform: uppercase;
-  opacity: 0.6;
+  color: var(--h-text-muted-color);
 }
 
 .hint {
   margin: 0;
-  opacity: 0.8;
 }
 
 ul {
@@ -32,6 +31,6 @@ kbd {
 }
 
 .unbound {
-  opacity: 0.5;
+  color: var(--h-text-muted-color);
   font-style: italic;
 }

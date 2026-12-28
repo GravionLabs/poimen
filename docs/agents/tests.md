@@ -34,6 +34,20 @@ Every change ships with tests, and every test earns its place with three rules.
 
 An exception is not a loophole: a constant that is a wire value or a user-visible contract (a protocol version, a shortcut default) is tested as a contract, with the literal written out, and the test says why it is frozen.
 
+## Tauri in a spec
+
+A spec provides the fake bridge and does not mock a module of `@tauri-apps` (ratchet `tauri-module-mocks`).
+
+```ts
+const tauri = new FakeTauriBridge(); // src/testing/fake-tauri-bridge.ts
+beforeEach(() => tauri.reset());
+TestBed.configureTestingModule({ providers: [{ provide: TauriBridge, useValue: tauri }] });
+
+tauri.answer("scripts_list", () => list); // a thrown error rejects the call
+tauri.emit("scripts", { dir: "/work/app" });
+expect(tauri.calls("scripts_list")).toEqual([{ dir: "/work/app" }]);
+```
+
 ## Accessibility scan
 
 The screens the UI tests scan are `SCREENS` in `e2e/a11y.ts`; `frontend/ui-e2e.md` has the rule for a new one.
@@ -76,6 +90,8 @@ The other checks have no baseline: every violation fails.
 On a merge conflict in a baseline, keep the lower counts and run `pnpm ratchets --prune`.
 
 The `script-tests` check fails on a test under `scripts/` that nothing runs: a workflow counts only when a `run:` hands the file to `node`, `bash` or `sh`, so a test run through a `pnpm` script needs the direct call or an exception (`SCRIPT_TEST_EXCEPTIONS`).
+
+The `home-dir-calls` ratchet counts the calls of `home_dir()` in `src-tauri/src` (#2778); a command takes `home: Home` instead and a test gives it a directory of its own, or none.
 
 The usage rules of the UI style guide that count exceptions are the `raw-button`, `native-select`, `title-attributes` and `hand-built-rows` ratchets.
 For raw controls in templates ESLint is the check and `scripts/lint/helix-allow.json` the allowlist, so `raw-button` and `native-select` read only TypeScript.

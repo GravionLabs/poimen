@@ -6,6 +6,9 @@ Read before you touch what a sandboxed process can make poimen do: its socket an
   So each start records what it may write (`sandbox_roots`, kept until the repository is gone), and poimen's git (`git_command`) opens a repository there only through a git directory whose `config` the profile denied from the first start on; a repository made inside a sandbox shows no git state.
   In a sandboxed worktree poimen's git runs no hooks, also not for a commit from the Changes tab: a hook usually starts files of the worktree.
   In the user's checkout of the same repository only `commit` and `push` run them; any other call may bring files of a branch the agent wrote.
+- Whoever starts something in a repository reads the records at its edge and passes them on (`git_with`, `could_write`): the server those of its own directory, the app and the console those of the user.
+  They say what was recorded when they were read, so read them again after a step that waits (a fetch, a teardown): a sandbox may have started meanwhile.
+  Records that cannot be read stay an error all the way; turning it into empty records would trust everything.
 - The profile denies the files of a git directory that name programs or another configuration.
 - A worktree of such a repository is removed by poimen itself (`worktree_remove`), without `git worktree prune`, which also forgets a worktree on a drive that is not mounted.
 - The trust in a project file covers its commands, not the files they start: teardown and cleanup command do not run where a sandboxed agent could write.

@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::layout::{self, REPO_LAYOUT_FILE};
 use crate::project::{self, PROJECT_FILE};
+use crate::sandbox_roots::Records;
 
 /// Lower-case hex SHA-256 of `data` (a text, or the bytes of a file).
 pub fn sha256_hex(data: impl AsRef<[u8]>) -> String {
@@ -19,6 +20,15 @@ pub fn sha256_hex(data: impl AsRef<[u8]>) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// What decides whether a command of a repository runs: the project files the user trusts and what
+/// sandboxed processes could write. The caller reads both.
+#[derive(Debug, Clone, Copy)]
+pub struct Trust<'a> {
+    /// `trustedProjects`: the hash per repository root.
+    pub projects: &'a BTreeMap<String, String>,
+    pub records: &'a Records,
 }
 
 /// A project file as `(path, text)`.

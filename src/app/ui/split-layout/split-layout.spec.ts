@@ -60,9 +60,11 @@ function setup(sizes = [0.5, 0.5], direction: "row" | "column" = "row") {
     fixture.detectChanges();
     return last();
   };
-  // jsdom has no PointerEvent; the splitter reads the position and the button only.
+  // The splitter captures the pointer: 1 is the mouse, the only one jsdom counts as active.
   const pointer = (type: string, at: number) =>
-    gutter.dispatchEvent(new MouseEvent(type, { clientX: at, clientY: at, bubbles: true }));
+    gutter.dispatchEvent(
+      new PointerEvent(type, { pointerId: 1, clientX: at, clientY: at, bubbles: true }),
+    );
   const flip = (to: "row" | "column") => {
     fixture.componentInstance.direction.set(to);
     fixture.detectChanges();

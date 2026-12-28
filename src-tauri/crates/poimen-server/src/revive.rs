@@ -174,8 +174,8 @@ impl Shared {
             .filter(|a| matches!(a.status, AgentStatus::Idle | AgentStatus::Done));
         entry.sync_hook_agent();
         if !entry.info.tokens.is_empty() {
-            entry.info.tokens.clear();
-            entry.tokens.clear();
+            entry.tokens = Default::default();
+            entry.sync_tokens();
             self.publish(Event::TerminalTokensChanged {
                 terminal_id: terminal_id.to_string(),
                 tokens: Default::default(),

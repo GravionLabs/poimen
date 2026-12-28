@@ -3,6 +3,12 @@
 Read before you add or change a test in `e2e/`, or the demo or fake backend.
 
 - `pnpm e2e` sees what Vitest cannot: real layout, focus, keys and dialogs.
+- Every test runs in the light theme.
+  A test whose result depends on the theme (an accessibility scan, whose contrast rule does, or a check of colors) gets `{ tag: "@theme" }`; `expectAccessible` fails without it.
+  The dark theme runs only the tagged tests.
+- Before a release, after the merge into `main` and before anything is published, every test runs in both themes: `release.yml` asks `ci.yml` for it (input `all-themes`), an rc or beta dispatch too.
+  Pull requests, the release pull request and pushes to `release/next` do not, so a dark-only fault of an untagged test shows first there.
+  Locally: `POIMEN_E2E_ALL_THEMES=1 pnpm e2e`.
 - Demo variant (`openDemo`): rich fixed data, for smoke tests of whole views, the write flows and the screenshots.
   A write a flow needs keeps its result until the page reloads (the `-state.ts` files of `src/demo/poimen/`): an answer that returns nothing and changes nothing lets the flow pass without showing it works.
   A test ends with `expectNoFailures(page)` and `expect(errors()).toEqual([])`.

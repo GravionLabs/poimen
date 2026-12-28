@@ -13,7 +13,7 @@ Read before you touch `run.events`, the event directory, the attribution of runs
 - The lock order is `runs`, then `subscribers`.
   `add_subscriber` sends the replay under the `runs` lock before it lists the subscriber, so a reconnect gets every event once.
 - The server's age filter is looser than the app's: `deliver::recent` applies the exact rule to remote runs.
-- Tests set their own event directory (`Server::set_events_dir`, `Sources`), never the user's.
+- Tests set their own event directory (`Dependencies::events_dir`, `Sources`), never the user's.
 - poimen has no delivery logic: it starts a loop ([start a loop](start-loop.md)) and shows what the run files say.
   The user's view is `site/guide/objective-runs.md`.
 - The wire is described in `docs/protocol.md` "Runs".

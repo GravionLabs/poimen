@@ -46,4 +46,15 @@ describe("app shell (#930)", () => {
     expect(html).not.toContain("resizer");
     expect(ts).not.toMatch(/dragStart|dragMove|dragEnd|resizeKey/);
   });
+
+  it("starts the services of the panes, the look and the spaces before the store (#2780)", () => {
+    const order = [
+      "inject(SpaceFollow).start()",
+      "inject(PaneStatusWatch).start(",
+      "inject(Look).start()",
+      "this.store.start()",
+    ].map((call) => ts.indexOf(call));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
 });

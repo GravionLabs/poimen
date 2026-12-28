@@ -4,8 +4,8 @@ use tauri::State;
 
 use poimen_core::{git, gui_path, harness, templates, trust};
 
-use crate::backend::{self, Backend};
-use crate::commands::settings::get_settings;
+use crate::backend::{self, SpaceBackend};
+use crate::user_settings;
 use crate::{Shared, SharedMachines, home_dir, layout, machines, on_backend, on_routed};
 use crate::{project, project_edit, settings, spaces, worktree};
 
@@ -146,7 +146,7 @@ pub(crate) enum RebuildOutcome {
 /// only when nothing needs consent (no agent pane, no setup, nothing to trust); otherwise it
 /// answers `Consent` and creates nothing. A space with terminals is left alone.
 pub(crate) fn rebuild_space_with(
-    backend: &dyn Backend,
+    backend: &dyn SpaceBackend,
     home: Option<&std::path::Path>,
     space_id: &str,
     decision: Option<trust::Decision>,
@@ -282,7 +282,7 @@ pub(crate) async fn project_save(
 ) -> Result<project_edit::SaveOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = git::toplevel(&dir).unwrap_or(dir);
-        let trusted = get_settings().trusted_projects;
+        let trusted = user_settings().trusted_projects;
         let outcome = project_edit::save(&root, &patch, &trusted, decision.as_ref())?;
         if let Some(hash) = &outcome.store {
             let home = home_dir().ok_or("the home directory is not known")?;
@@ -311,7 +311,7 @@ pub(crate) async fn project_teardown(dir: String) -> Result<project::TeardownRep
     tauri::async_runtime::spawn_blocking(move || {
         let root = worktree::main_worktree(std::path::Path::new(&dir))?;
         let sources = trust::Sources::read(&root.to_string_lossy());
-        let plan = project::teardown_plan(&sources, &get_settings().trusted_projects);
+        let plan = project::teardown_plan(&sources, &user_settings().trusted_projects);
         let top = worktree::toplevel(std::path::Path::new(&dir))?;
         project::teardown_now(&project::SystemRunner, &plan, &top)
     })

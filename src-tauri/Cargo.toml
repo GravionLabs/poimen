@@ -62,6 +62,10 @@ tempfile = "3"
 # The trash of the system for "Delete" in the file tree (`file_ops.rs`).
 trash = "5"
 
+[dev-dependencies]
+# The tests find no records of the developer's sandboxes.
+poimen-core = { path = "crates/poimen-core", features = ["empty-sandbox-records"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 

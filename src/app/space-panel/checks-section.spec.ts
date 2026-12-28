@@ -7,19 +7,13 @@ import type { BranchPull, Space } from "../core/snapshot";
 import { PullWatch, type PullWatchInfo } from "../core/pull-watch";
 import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import type { DetailCheck } from "../github/pulls";
 import { ActiveSpace } from "./active-space";
 import { ChecksSection } from "./checks-section";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-const opened = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: opened }));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -62,6 +56,7 @@ async function render(over: Partial<BranchPull> = {}) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: TauriBridge, useValue: tauri },
       { provide: ActiveSpace, useValue: { space } },
       { provide: SpacesStore, useValue: { pulls } },
       { provide: SpaceActions, useValue: { fail } },
@@ -105,7 +100,6 @@ const watched = (over: Partial<PullWatchInfo> = {}): PullWatchInfo => ({
 
 beforeEach(() => {
   tauri.reset();
-  opened.mockClear();
   fail.mockClear();
   tauri.answer("github_pull_detail", () => ({ checks: CHECKS }));
 });
@@ -139,13 +133,13 @@ describe("space panel: checks", () => {
     const links = [...el.querySelectorAll<HTMLButtonElement>(".check .log")];
     expect(links.map((l) => l.getAttribute("aria-label"))).toEqual(["Open the log of test"]);
     links[0].click();
-    expect(opened).toHaveBeenCalledWith(RUN);
+    expect(tauri.opened).toContain(RUN);
   });
 
   it("opens the pull request from its number", async () => {
     const { el } = await render();
     el.querySelector<HTMLButtonElement>(".number")!.click();
-    expect(opened).toHaveBeenCalledWith("https://github.com/o/r/pull/12");
+    expect(tauri.opened).toContain("https://github.com/o/r/pull/12");
   });
 
   it("reads the checks again only when the pull request changed", async () => {

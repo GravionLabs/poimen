@@ -12,7 +12,7 @@ use std::time::Duration;
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::mcp::{self, Env};
-use poimen_server::{Config, Server};
+use poimen_server::{Dependencies, Server};
 use serde_json::{Value, json};
 
 const SUB: &str = "io.modelcontextprotocol/subscriptionId";
@@ -32,21 +32,12 @@ fn fixture_with_queue(name: &str, queue: Option<usize>) -> Fixture {
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     let repo = repo.canonicalize().unwrap();
-    let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir
-            .join("state")
-            .join("server.json")
-            .with_file_name("history"),
-        scrollback: 1000,
-        home: None,
-        pty_host: crate::server_dir::pty_host(&dir),
-    };
-    let server = Server::bind(config.clone()).unwrap();
+    let config = dir.config();
+    let mut dependencies = Dependencies::default();
     if let Some(events) = queue {
-        server.set_subscriber_queue(events);
+        dependencies.subscriber_queue = events;
     }
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     dir.serve(server);
     let client = Client::new(&config.socket);
     let space = client

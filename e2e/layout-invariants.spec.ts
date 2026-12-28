@@ -557,7 +557,7 @@ for (const size of SIZES) {
     test.use({ viewport: size });
 
     for (const view of VIEWS) {
-      test(view.name, async ({ page }) => {
+      test(view.name, { tag: "@theme" }, async ({ page }) => {
         const errors = await openDemo(page, view.state);
         await ready(page);
         await view.open(page);

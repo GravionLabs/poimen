@@ -73,17 +73,16 @@ impl Env {
             std::fs::write(project.join(format!("{session}.jsonl")), "").unwrap();
         }
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir.join("state").join("history"),
-            scrollback: 1000,
             home: Some(home.clone()),
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
         let start = Instant::now();
-        let server = Server::bind(config.clone()).unwrap();
         let usage = Arc::new(Usage::default());
-        server.set_limit_source(usage.clone());
+        let dependencies = Dependencies {
+            limit_source: usage.clone(),
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         let sweep = Box::new(server.limits_sweeper());
         dir.serve(server);
         let client = Client::new(&config.socket);

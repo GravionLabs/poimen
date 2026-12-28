@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -73,7 +73,7 @@ impl LimitSource for Endpoint {
     }
 }
 
-/// The readings and the source they come from.
+/// The readings, and the terminals held or interrupted for them.
 pub(crate) struct Limits {
     state: Mutex<State>,
     /// The held and the released terminals. Taken after `Shared::inner`.
@@ -86,7 +86,6 @@ pub(crate) struct Limits {
     /// The provider of each terminal's opencode, by terminal id. Taken after `Shared::inner`.
     providers: Mutex<Providers>,
     started: Instant,
-    pub(crate) source: RwLock<Arc<dyn LimitSource>>,
 }
 
 impl Limits {
@@ -100,7 +99,6 @@ impl Limits {
             codex: Mutex::default(),
             providers: Mutex::default(),
             started: Instant::now(),
-            source: RwLock::new(Arc::new(Endpoint::default())),
         }
     }
 }
@@ -341,7 +339,6 @@ impl Shared {
         let running = running(self);
         let logins = logins(self, &running);
         let wanted = in_use(logins.clone(), &running, clients);
-        let source = Arc::clone(&self.limits.source.read().unwrap_or_else(|e| e.into_inner()));
         let mut changed = false;
         for (account, login) in wanted {
             if !lock(&self.limits.state).due(&account, now) {
@@ -350,7 +347,10 @@ impl Shared {
             // The request runs without a lock: it can take its whole timeout. A report that
             // arrives meanwhile is newer than its answer.
             let read_at = now_millis();
-            let result = source.read(account.0, &login, &home);
+            let result = self
+                .dependencies
+                .limit_source
+                .read(account.0, &login, &home);
             changed |= lock(&self.limits.state).apply(&account, result, Instant::now(), read_at);
         }
         changed |= self.codex_sweep(&home);

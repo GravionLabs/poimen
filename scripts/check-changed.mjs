@@ -21,6 +21,7 @@ export function loadRules(file = path.join(root, "scripts", "changed-paths.json"
     rust: compile(json.rust),
     rustAll: compile(json.rustAll),
     compat: compile(json.compat ?? []),
+    releaseScripts: compile(json.releaseScripts),
     testsAll: compile(json.testsAll),
   };
 }
@@ -264,7 +265,14 @@ function main(argv) {
     console.log(files.join("\n"));
     const s = select(files, rules, deps);
     const compat = matches(rules.compat, files);
-    const out = [`frontend=${s.frontend}`, `rust=${s.rust}`, `compat=${compat}`].join("\n") + "\n";
+    const releaseScripts = matches(rules.releaseScripts, files);
+    const out =
+      [
+        `frontend=${s.frontend}`,
+        `rust=${s.rust}`,
+        `compat=${compat}`,
+        `release_scripts=${releaseScripts}`,
+      ].join("\n") + "\n";
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
     else process.stdout.write(out);
     return 0;

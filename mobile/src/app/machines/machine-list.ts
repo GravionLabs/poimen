@@ -8,6 +8,7 @@ import {
 } from "@angular/core";
 import { HxButton, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { Machine, MachineStatus } from "../bridge";
+import { clock, secondsLeft } from "../clock";
 import { EMPTY, lastSeenLabel, Snapshot } from "./machine-model";
 import { MachineSpaces } from "./machine-spaces";
 
@@ -113,8 +114,13 @@ export class MachineList {
     return lastSeenLabel(lastSeen, Date.now());
   }
 
-  protected retry(ms: number): number {
-    return Math.ceil(ms / 1000);
+  /** Runs while a machine waits for its next attempt. */
+  private readonly now = clock(() => this.list().some((m) => m.retryAt !== null));
+
+  /** When the next attempt comes; at 0 it starts, which the core reports a moment later. */
+  protected retry(machine: Machine): string {
+    const left = secondsLeft(machine.retryAt ?? 0, this.now());
+    return left > 0 ? `retry in ${left} s` : "connecting…";
   }
 
   protected severity(status: MachineStatus): "success" | "secondary" | "warn" {

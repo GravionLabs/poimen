@@ -9,7 +9,6 @@ import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { qualifyId, type Terminal } from "../core/snapshot";
 import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import { FileTree } from "../file-tree/file-tree";
 import { ConflictBar } from "../file-preview/conflict-bar";
@@ -30,15 +29,10 @@ import {
   press,
 } from "../ui/dialog-shell/dialog-contract";
 import { TabBar } from "../ui/helix-candidates/tab-bar/tab-bar";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -128,6 +122,7 @@ beforeEach(async () => {
   }));
   TestBed.configureTestingModule({
     providers: [
+      { provide: TauriBridge, useValue: tauri },
       { provide: UI_STORAGE, useValue: null },
       {
         provide: SpacesStore,

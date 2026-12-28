@@ -32,9 +32,7 @@
       </button>
     </div>
     @if (machine.status.state === "waiting") {
-    <p class="detail seen">
-      {{ lastSeen(machine.lastSeen) }} · retry in {{ retry(machine.status.retryInMs) }} s
-    </p>
+    <p class="detail seen">{{ lastSeen(machine.lastSeen) }} · {{ retry(machine) }}</p>
     <p class="detail error">{{ machine.status.error }}</p>
     } @if (machine.status.state === "pairAgain") {
     <p class="detail pair-again">

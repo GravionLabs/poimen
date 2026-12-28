@@ -80,7 +80,7 @@ impl Case {
 
     fn run(&self, dir: &str, args: &[&str]) -> Result<String, String> {
         let dir = self.root.join(dir);
-        let out = sandbox_roots::with_dir(&self.settings(), || git(&dir, args))?
+        let out = git_with(&sandbox_roots::load_from(&self.settings()), &dir, args)?
             .output()
             .unwrap();
         if out.status.success() {
@@ -256,7 +256,7 @@ fn submodules_are_left_out_only_where_an_agent_could_write() {
     std::fs::create_dir_all(own.join(".worktrees/x")).unwrap();
     plain(&own, &["init", "-q"]);
     let flags = |dir: &Path, args: &[&str]| {
-        let cmd = sandbox_roots::with_dir(&c.settings(), || git(dir, args)).unwrap();
+        let cmd = git_with(&sandbox_roots::load_from(&c.settings()), dir, args).unwrap();
         let args = cmd.get_args().map(|a| a.to_string_lossy().into_owned());
         args.filter(|a| a.contains("submodules"))
             .collect::<Vec<_>>()
@@ -331,7 +331,8 @@ fn gh_gets_the_same_rules() {
     // Stands for `gh`, which calls git in its directory.
     let mut cmd = crate::test_env::command("sh", &c.root);
     cmd.args(["-c", "git status --porcelain"]);
-    sandbox_roots::with_dir(&c.settings(), || in_repository(&mut cmd, c.root.join("wt"))).unwrap();
+    let records = sandbox_roots::load_from(&c.settings());
+    in_repository_with(&records, &mut cmd, c.root.join("wt")).unwrap();
     assert!(cmd.output().unwrap().status.success());
     assert!(!c.ran());
 }
@@ -352,4 +353,12 @@ fn a_repository_made_in_a_sandbox_stays_untrusted_at_the_next_start() {
         sandbox_roots::trusted_repositories(&Roots::default(), &c.root.join("wt"), None),
         [nested.join(".git")]
     );
+}
+
+#[test]
+fn records_that_cannot_be_read_run_no_git() {
+    let c = Case::new();
+    std::fs::write(c.settings().join("roots/broken.json"), "{").unwrap();
+    let why = c.run("main", &["status"]).unwrap_err();
+    assert!(why.contains("cannot be read"), "{why}");
 }

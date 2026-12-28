@@ -3,6 +3,8 @@
 
 #[path = "../../../../test-support/server_dir.rs"]
 mod server_dir;
+#[path = "../../../../test-support/shipped_features.rs"]
+mod shipped_features;
 #[path = "../../../../test-support/test_env.rs"]
 mod test_env;
 
@@ -20,6 +22,7 @@ mod agent_transcript;
 mod attach;
 mod awake;
 mod clients;
+mod dependencies;
 mod devices;
 mod file_write;
 mod grants_restart;

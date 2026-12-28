@@ -8,24 +8,19 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use poimen_core::agent_events::shared_dir_here;
 use poimen_core::sandbox_profile;
-use poimen_core::sandbox_roots;
+use poimen_core::sandbox_roots::{self, Records};
 use poimen_core::schedules::{Schedules, is_workflow};
 use poimen_protocol::TerminalStatus;
 
 use super::configured;
 use super::script_runs::ScriptDue;
-use crate::sandbox::{
-    self, DenialFeed, DenialSpec, Profile, SandboxEngine, SandboxStart, SrtEngine, Wrapped,
-};
+use crate::sandbox::{self, DenialFeed, DenialSpec, Profile, SandboxStart, SrtEngine, Wrapped};
 use crate::store;
-use crate::{Inner, Server, Shared, lock};
+use crate::{Inner, Shared, lock};
 
 #[derive(Default)]
 pub(super) struct Sandboxes {
-    /// Replaces `srt` in tests ([`Server::set_sandbox_engine`]).
-    engine: Option<Arc<dyn SandboxEngine>>,
     /// The files to remove once the terminal of a run ended, by terminal id.
     files: HashMap<String, Vec<PathBuf>>,
     /// The refused hosts of a sandboxed process, by terminal id.
@@ -217,7 +212,7 @@ impl Shared {
         search_path: &str,
         run: &Run<'_>,
     ) -> Wrapped {
-        let events_dir = lock(&self.events_dir).clone().or_else(shared_dir_here);
+        let events_dir = &self.dependencies.events_dir;
         // The run lock of `agent-scripts`.
         let locks = agent_scripts::dir::state_dir().map(|dir| dir.join("locks"));
         let env = BTreeMap::from([("PATH".to_owned(), search_path.to_owned())]);
@@ -244,8 +239,7 @@ impl Shared {
             secrets: run.secrets,
             denials: Some(&denials),
         };
-        let engine = lock(&self.inner).schedules.sandboxes.engine.clone();
-        let engine = engine
+        let engine = (self.dependencies.sandbox_engine.clone())
             .unwrap_or_else(|| Arc::new(SrtEngine::system(self.home.clone(), self.sandbox_dir())));
         let mut wrapped = match sandbox::wrap(engine.as_ref(), &start) {
             Ok(wrapped) => wrapped,
@@ -273,6 +267,12 @@ impl Shared {
     /// Where the files of sandboxed starts go; no sandboxed process writes there.
     pub(crate) fn sandbox_dir(&self) -> PathBuf {
         self.state_file.with_file_name("sandbox")
+    }
+
+    /// What the sandboxed processes of this server could write, as recorded now. Read again
+    /// before each step that takes long: a sandbox may have started meanwhile.
+    pub(crate) fn sandbox_records(&self) -> Records {
+        sandbox_roots::load_from(&self.sandbox_dir())
     }
 
     /// The run `wrapped` was made for did not start.
@@ -305,14 +305,6 @@ impl Shared {
     /// One turn of reading the denials of the sandboxed processes.
     pub(crate) fn follow_sandboxes(&self) {
         lock(&self.inner).schedules.sandboxes.follow();
-    }
-}
-
-impl Server {
-    /// Replaces the sandbox engine; tests give one that needs no `srt`.
-    #[doc(hidden)]
-    pub fn set_sandbox_engine(&self, engine: Arc<dyn SandboxEngine>) {
-        lock(&self.shared.inner).schedules.sandboxes.engine = Some(engine);
     }
 }
 

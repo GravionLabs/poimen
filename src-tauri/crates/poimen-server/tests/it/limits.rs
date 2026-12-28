@@ -20,7 +20,7 @@ use poimen_client::protocol::{ClientInfo, ClientKind, Event, LimitsSnapshot, Ter
 use poimen_core::usage::{Login, Window};
 use poimen_server::limits::LimitSource;
 use poimen_server::report::{Plan, plan};
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies, Server};
 
 /// Answers a fixed use per directory and counts the logins it was asked for.
 struct Stub {
@@ -54,19 +54,18 @@ fn the_readings_of_every_account_are_answered_and_a_change_is_announced() {
     )
     .unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
-    let server = Server::bind(config.clone()).unwrap();
     let stub = Arc::new(Stub {
         asked: Mutex::default(),
         percent: Mutex::new(40.0),
     });
-    server.set_limit_source(stub.clone());
+    let dependencies = Dependencies {
+        limit_source: stub.clone(),
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     let sweep = server.limits_sweeper();
     dir.serve(server);
     let client = Client::new(&config.socket);
@@ -164,15 +163,14 @@ fn paused_server(source: Arc<Window5h>) -> Paused {
     std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
     std::fs::write(&config_path, r#"{"limits":{"pause":{"enabled":true}}}"#).unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
-    let server = Server::bind(config.clone()).unwrap();
-    server.set_limit_source(source);
+    let dependencies = Dependencies {
+        limit_source: source,
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     let sweep: Box<dyn Fn(Instant) + Send + Sync> = Box::new(server.limits_sweeper());
     dir.serve(server);
     let client = Client::new(&config.socket);
@@ -328,20 +326,19 @@ fn the_default_logins_of_claude_and_copilot_are_read_apart() {
     let home = dir.join("home");
     std::fs::create_dir_all(home.join(".copilot")).unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
-    let server = Server::bind(config.clone()).unwrap();
     let source = Arc::new(PerHarness(Mutex::new(Ok(vec![Window {
         label: "premium".into(),
         used_percent: Some(85.0),
         resets_at: Some("2099-01-01T00:00:00Z".into()),
     }]))));
-    server.set_limit_source(source.clone());
+    let dependencies = Dependencies {
+        limit_source: source.clone(),
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     let sweep = server.limits_sweeper();
     dir.serve(server);
     let client = Client::new(&config.socket);
@@ -390,18 +387,17 @@ fn a_report_updates_an_account_until_the_endpoint_is_read_again() {
     )
     .unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
-    let server = Server::bind(config.clone()).unwrap();
-    server.set_limit_source(Arc::new(Window5h {
-        percent: Mutex::new(40.0),
-        resets_at: None,
-    }));
+    let dependencies = Dependencies {
+        limit_source: Arc::new(Window5h {
+            percent: Mutex::new(40.0),
+            resets_at: None,
+        }),
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     let sweep = server.limits_sweeper();
     dir.serve(server);
     let client = Client::new(&config.socket);

@@ -391,7 +391,7 @@ fn pull_request<R: Runner>(
 }
 
 /// The run `run` from `poimen-server`.
-fn fetch(b: &dyn crate::backend::Backend, run: &str) -> Result<SafeOutputRun, String> {
+fn fetch(b: &dyn crate::backend::ServerBackend, run: &str) -> Result<SafeOutputRun, String> {
     let client = b
         .agent_client()
         .ok_or("this backend has no poimen-server")?;
@@ -411,7 +411,7 @@ fn fetch(b: &dyn crate::backend::Backend, run: &str) -> Result<SafeOutputRun, St
 /// Marks the item in `poimen-server` applied or dropped, or opens it again. A server before #2200
 /// has no such request and no triggered runs: nothing to mark there.
 fn resolve(
-    b: &dyn crate::backend::Backend,
+    b: &dyn crate::backend::ServerBackend,
     run: &str,
     item: u64,
     done: bool,

@@ -1,11 +1,13 @@
 //! "Clean up merged tasks": the worktrees of merged pull requests and what is removed with them.
 
 use crate::finished_worktree::{adds_nothing, delete_branch};
-use crate::sandbox_roots::{TEARDOWN_NOT_RUN, could_write};
+use crate::sandbox_roots::{Records, TEARDOWN_NOT_RUN, could_write};
 use crate::snapshot::Snapshot;
 use crate::tasks::TaskVars;
 use crate::typed_line::Shell;
-use crate::worktree::{canonical, git, git_ok, listed_path, parse_worktrees, remove_worktree};
+use crate::worktree::{
+    canonical, git_ok_with, git_with, listed_path, parse_worktrees, remove_worktree,
+};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -133,8 +135,9 @@ fn merged_of_branch<'a>(merged: &'a [MergedPr], branch: &str) -> Option<&'a Merg
 }
 
 /// The default branch of `origin` (`origin/HEAD`), when known.
-pub(crate) fn default_branch(root: &Path) -> Option<String> {
-    let head = git(
+pub(crate) fn default_branch(records: &Records, root: &Path) -> Option<String> {
+    let head = git_with(
+        records,
         root,
         &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
     )
@@ -296,6 +299,7 @@ pub type Teardown<'a> = dyn Fn(&Path) -> Result<(), String> + 'a;
 /// touched. Spaces with terminals in a
 /// worktree are closed through `spaces` before it is removed.
 pub fn cleanup(
+    records: &Records,
     root: &Path,
     merged: &[MergedPr],
     mode: &CleanupMode,
@@ -304,9 +308,13 @@ pub fn cleanup(
     teardown: Option<&Teardown<'_>>,
 ) -> Result<CleanupReport, String> {
     let root = canonical(root);
-    let listed = parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?);
-    let default = default_branch(&root);
-    let mut origin = Origin::new(&root, FETCH_LIMIT);
+    let listed = parse_worktrees(&git_with(
+        records,
+        &root,
+        &["worktree", "list", "--porcelain"],
+    )?);
+    let default = default_branch(records, &root);
+    let mut origin = Origin::new(records, &root, FETCH_LIMIT);
     let repo = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -358,7 +366,8 @@ pub fn cleanup(
             )));
             continue;
         }
-        match git(
+        match git_with(
+            records,
             Path::new(&path),
             &["status", "--porcelain", "--untracked-files=normal"],
         ) {
@@ -395,7 +404,7 @@ pub fn cleanup(
             CleanupMode::Builtin => {}
             CleanupMode::Command(_) => {
                 // It runs outside the sandbox and starts git of its own there.
-                if could_write(Path::new(&path)) || could_write(&root) {
+                if could_write(records, Path::new(&path)) || could_write(records, &root) {
                     report.left.push(left(
                         "a sandboxed agent could change its files, so the cleanup command of the \
                          task mode did not run"
@@ -440,7 +449,8 @@ pub fn cleanup(
                         path: path.clone(),
                         branch: branch.clone(),
                         pr: pr.number,
-                        branch_deleted: !git_ok(
+                        branch_deleted: !git_ok_with(
+                            records,
                             &root,
                             &[
                                 "show-ref",
@@ -468,6 +478,7 @@ const FETCH_LIMIT: Duration = Duration::from_secs(60);
 /// What one cleanup asks `origin` about the branches it wants to delete. Each call has a time
 /// limit; the branches of `origin` and each base are asked for once.
 pub(crate) struct Origin<'a> {
+    records: &'a Records,
     root: &'a Path,
     limit: Duration,
     heads: Option<Result<Vec<String>, String>>,
@@ -475,8 +486,9 @@ pub(crate) struct Origin<'a> {
 }
 
 impl<'a> Origin<'a> {
-    pub(crate) fn new(root: &'a Path, limit: Duration) -> Self {
+    pub(crate) fn new(records: &'a Records, root: &'a Path, limit: Duration) -> Self {
         Self {
+            records,
             root,
             limit,
             heads: None,
@@ -486,7 +498,7 @@ impl<'a> Origin<'a> {
 
     /// A git command that talks to `origin`.
     fn ask(&self, args: &[&str]) -> Result<String, String> {
-        let mut cmd = crate::git_command::git(self.root, args)?;
+        let mut cmd = crate::git_command::git_with(self.records, self.root, args)?;
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         let out = crate::bounded::full_output_within(cmd, self.limit).map_err(|e| {
             if e.kind() == std::io::ErrorKind::TimedOut {
@@ -554,7 +566,12 @@ impl<'a> Origin<'a> {
             });
         };
         let commit = format!("{head}^{{commit}}");
-        git(self.root, &["rev-parse", "--verify", "--quiet", &commit]).map_err(|_| {
+        git_with(
+            self.records,
+            self.root,
+            &["rev-parse", "--verify", "--quiet", &commit],
+        )
+        .map_err(|_| {
             let short: String = head.chars().take(12).collect();
             format!("the head of pull request #{number} (commit {short}) is not in this repository")
         })
@@ -571,13 +588,17 @@ impl<'a> Origin<'a> {
     ) -> Result<(), String> {
         let head = self.head_of(pr)?;
         let number = pr.number;
-        let root = self.root;
-        let after = git(root, &["rev-list", "--count", commit, "--not", &head])
-            .ok()
-            .and_then(|n| n.parse::<u64>().ok())
-            .ok_or_else(|| {
-                format!("it could not be compared with the head of pull request #{number}")
-            })?;
+        let (records, root) = (self.records, self.root);
+        let after = git_with(
+            records,
+            root,
+            &["rev-list", "--count", commit, "--not", &head],
+        )
+        .ok()
+        .and_then(|n| n.parse::<u64>().ok())
+        .ok_or_else(|| {
+            format!("it could not be compared with the head of pull request #{number}")
+        })?;
         if after > 0 {
             return Err(format!(
                 "{after} commit(s) after merged pull request #{number}, on no remote branch"
@@ -597,7 +618,7 @@ impl<'a> Origin<'a> {
                 continue;
             }
             let tracking = format!("refs/remotes/origin/{base}");
-            match has_content(&|args| git(root, args), &tracking, commit) {
+            match has_content(&|args| git_with(records, root, args), &tracking, commit) {
                 Some(true) => return Ok(()),
                 Some(false) => compared = true,
                 None => {
@@ -642,27 +663,32 @@ fn remove_builtin(
     pr: &MergedPr,
     default: Option<&str>,
 ) -> Result<(bool, Option<String>), String> {
-    let root = origin.root;
-    remove_worktree(root, path)?;
+    let (records, root) = (origin.records, origin.root);
+    remove_worktree(records, root, path)?;
     let kept = |reason: String| Ok((false, Some(format!("branch kept: {reason}"))));
     if is_protected(branch, default) {
         return kept("protected".into());
     }
     let local = format!("refs/heads/{branch}");
-    let Ok(sha) = git(
+    let Ok(sha) = git_with(
+        records,
         root,
         &["rev-parse", "--verify", &format!("{local}^{{commit}}")],
     ) else {
         return kept("its commits could not be checked".into());
     };
-    let unpushed = git(root, &["rev-list", "--count", &sha, "--not", "--remotes"])
-        .ok()
-        .and_then(|n| n.parse::<u64>().ok());
+    let unpushed = git_with(
+        records,
+        root,
+        &["rev-list", "--count", &sha, "--not", "--remotes"],
+    )
+    .ok()
+    .and_then(|n| n.parse::<u64>().ok());
     let deleted = match unpushed {
-        Some(0) => git(root, &["branch", "-d", branch]).map(|_| ()),
+        Some(0) => git_with(records, root, &["branch", "-d", branch]).map(|_| ()),
         Some(_) => origin
             .holds(pr, &sha, default)
-            .and_then(|()| delete_branch(root, branch, &sha)),
+            .and_then(|()| delete_branch(records, root, branch, &sha)),
         None => return kept("its commits could not be checked".into()),
     };
     match deleted {
@@ -681,12 +707,13 @@ pub fn cleanup_merged(
     root: &Path,
     merged: &[MergedPr],
     user: &crate::tasks::TaskModes,
-    trusted: &std::collections::BTreeMap<String, String>,
+    trust: crate::trust::Trust<'_>,
     spaces: &dyn Spaces,
     focused_space: Option<&str>,
     skip_teardown: bool,
 ) -> Result<CleanupReport, String> {
     use crate::project;
+    let trusted = trust.projects;
     let sources = crate::trust::Sources::read(&root.to_string_lossy());
     let resolved = crate::tasks::for_project(user, &sources, trusted);
     let mode = resolved
@@ -707,7 +734,7 @@ pub fn cleanup_merged(
     };
     let teardown = command.map(|command| {
         move |worktree: &Path| -> Result<(), String> {
-            if could_write(worktree) {
+            if could_write(trust.records, worktree) {
                 return Err(TEARDOWN_NOT_RUN.into());
             }
             let result = project::run_teardown(&project::SystemRunner, &command, worktree)?;
@@ -719,6 +746,7 @@ pub fn cleanup_merged(
         }
     });
     cleanup(
+        trust.records,
         root,
         merged,
         &mode,

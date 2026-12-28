@@ -3,15 +3,11 @@ import { readFileSync } from "node:fs";
 import { TestBed, getTestBed, type ComponentFixture } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { tauri } from "../core/tauri.mock";
 import { QUICK_OPEN_LIMIT, QuickOpen, pathPositions } from "./quick-open";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -28,6 +24,7 @@ let results: Record<string, string[]>;
 beforeEach(() => {
   TestBed.resetTestingModule();
   tauri.reset();
+  TestBed.configureTestingModule({ providers: [{ provide: TauriBridge, useValue: tauri }] });
   results = {
     "": ["README.md", "src/main.rs", "src/lib.rs"],
     main: ["src/main.rs", "docs/domain.md"],

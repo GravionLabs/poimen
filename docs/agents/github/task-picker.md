@@ -23,4 +23,4 @@ Read before you touch the task picker, starting a task for an issue or opening a
 - The reason of a refusal can quote the link, so it goes to the user but not into the log.
 - A link names no host, so it means github.com; a clone of the same `owner/name` on another configured host is not taken.
 - A pull request from a fork is refused, although `pr_worktree` could check it out: a link must not bring the code of a stranger under an agent.
-- `SpaceCommands` runs the palette entry and `TaskDialog` mounts the dialog, because `app.ts` may not grow.
+- `SpaceCommands` runs the palette entry and `TaskDialog` mounts the dialog, because `app.ts` has to stay under the line limit.

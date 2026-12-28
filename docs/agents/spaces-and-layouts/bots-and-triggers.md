@@ -19,7 +19,7 @@ Read before you touch "New bot…", GitHub triggers of a script or their polling
 - After the `gh` calls, registration, hash, consent and position are checked again under the lock.
   The inbox is written and the state persisted before the script starts.
 - The wait and the error of a trigger are in memory only.
-- A test server replaces `gh` with `set_github_runner`.
+- A test server gets its `gh` as `Dependencies::github_runner`.
 
 ## Decisions
 

@@ -4,6 +4,8 @@
 
 #[path = "../../../src-tauri/test-support/server_dir.rs"]
 mod server_dir;
+#[path = "../../../src-tauri/test-support/shipped_features.rs"]
+mod shipped_features;
 #[path = "../../../src-tauri/test-support/test_env.rs"]
 mod test_env;
 use server_dir::ServerDir;
@@ -727,6 +729,37 @@ async fn pair_again(running: &Running, relay: &Relay, phone: &mut Phone, name: &
         matches!(m.status, Status::Connected { .. })
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_pairing_keeps_no_machine_though_the_user_confirms_later() {
+    let relay = Relay::start();
+    let running = start_server("cancel", &relay);
+    let events = running.client.subscribe().unwrap();
+    let offer = offer(&running, &relay).await;
+    let book = running.dir.join("phone").join("machines.json");
+    let app = App::new(
+        &book,
+        Arc::new(MemoryKeyStore::default()),
+        Timing::default(),
+        || {},
+        |_| {},
+    );
+    app.pair_start(&offer.uri, "Pixel 9").await.unwrap();
+    requested(events, &offer.offer_id).await;
+    let mut wait = Box::pin(app.pair_wait(&offer.offer_id));
+    // Polled once, the wait runs; the machine accepts nothing before the confirm.
+    assert!(timeout(Duration::ZERO, &mut wait).await.is_err());
+
+    app.pair_cancel(&offer.uri);
+    confirm(&running, &offer.offer_id, true);
+
+    let ended = timeout(LIMIT, wait).await.unwrap();
+    assert_eq!(ended.unwrap_err(), "the pairing was cancelled");
+    assert!(app.machines().is_empty());
+    assert!(!book.exists(), "nothing was saved");
+    let again = app.pair_wait(&offer.offer_id).await;
+    assert!(again.is_err(), "the pairing is gone: {again:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

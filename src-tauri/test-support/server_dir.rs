@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::transport::{self, Conn, Entry};
 use poimen_protocol::host::{ClientMessage, HostMessage, HostStart, parse_host_line, to_line};
-use poimen_server::{Config, PtyHost, Server, StartError};
+use poimen_server::{Config, Dependencies, PtyHost, Server, StartError};
 
 use super::test_env;
 
@@ -59,6 +59,11 @@ impl ServerDir {
         }
     }
 
+    /// The usual [`Config`] of a server in this directory, see [`config_in`].
+    pub fn config(&self) -> Config {
+        config_in(&self.path)
+    }
+
     /// Serves `server` on a thread; the guard ends it.
     pub fn serve(&self, server: Server) {
         self.watch(server.socket());
@@ -69,9 +74,14 @@ impl ServerDir {
     /// just shut down can be held a moment longer by a child that another test of this process is
     /// just spawning (between its fork and exec), so a refused start is tried again.
     pub fn bind_after_restart(config: &Config) -> Server {
+        Self::bind_after_restart_with(config, &Dependencies::default())
+    }
+
+    /// As [`ServerDir::bind_after_restart`], with the fakes of the test.
+    pub fn bind_after_restart_with(config: &Config, dependencies: &Dependencies) -> Server {
         let deadline = Instant::now() + END;
         loop {
-            match Server::bind(config.clone()) {
+            match Server::bind_with(config.clone(), dependencies.clone()) {
                 Err(StartError::AlreadyRunning(_) | StartError::StateInUse { .. })
                     if Instant::now() < deadline =>
                 {
@@ -95,6 +105,22 @@ impl ServerDir {
         if !sockets.iter().any(|s| s == socket) {
             sockets.push(socket.to_path_buf());
         }
+    }
+}
+
+/// The usual [`Config`] of a test server in `dir`: the socket `run/server.sock`, the state file
+/// and the history in `state/`, 1000 lines of scrollback, no home and [`pty_host`] with `dir` as
+/// the home of its terminals. A test names only what differs:
+/// `Config { home: Some(home), ..dir.config() }`.
+pub fn config_in(dir: &Path) -> Config {
+    let state = dir.join("state");
+    Config {
+        socket: dir.join("run").join("server.sock"),
+        state_file: state.join("server.json"),
+        history_dir: state.join("history"),
+        scrollback: 1000,
+        home: None,
+        pty_host: pty_host(dir),
     }
 }
 

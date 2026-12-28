@@ -5,6 +5,9 @@ Setup and build are in `mobile/README.md`; the decisions in [ADR 0037](../../adr
 
 - The phone learns of the user's confirmation only by a session the machine accepts: an unconfirmed key gets its stream closed without an answer, so the app tries a session every 2 s until the offer ends, when the server drops the pending request too.
 - `pair_as_device` returns once the device sent its last message, before the server read it: a test confirms only after `DevicePairRequested`, or `device.pair.confirm` finds no pairing.
+- Cancelling a pairing is local, as removing a machine is: the server takes nothing from a device it has not paired, so it cannot be told.
+  A request it shows already can still be confirmed there, and the machine then lists a phone that does not know it; the views and the guide say to refuse it there.
+- The core gives the next attempt as a point in time: the views read the whole list again at every change of any machine, and a countdown from the remaining time would start over each time.
 - `mobile/src-tauri` is a member of the workspace of `src-tauri` but no default member: `tauri build` of the desktop app builds every default member with `tauri/custom-protocol`, and with it the phone crate's `generate_context!` needs the built phone frontend, which the desktop release never builds.
   Plain `cargo test` skips it; run `cargo test -p poimen-mobile`.
   A debug build without `custom-protocol` embeds no frontend, so it needs no built phone frontend.

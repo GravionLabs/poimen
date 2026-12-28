@@ -5,73 +5,26 @@
   min-height: 0;
   overflow: hidden;
   border-radius: 0 0 5px 5px;
-  /* The @foblex/flow theme (angular.json) draws connections and markers from these tokens; the
-     rest keeps the app's look. `hx-flow` brings its own styles, overridden below. */
-  --ff-flow-background-color: transparent;
-  --ff-flow-text-color: var(--h-text-color);
-  --ff-flow-font-family: var(--font-ui);
-  --ff-flow-font-size: var(--h-font-size-xs);
-  --ff-node-color: var(--h-text-color);
-  --ff-node-background-color: var(--h-content-background);
-  --ff-node-shadow: none;
-  --ff-node-shadow-selected: none;
-  --ff-marker-color: var(--h-text-muted-color);
-  --ff-canvas-background-color: transparent;
-  --ff-node-width: auto;
-  --ff-node-min-height: 0;
-  --ff-node-padding: 0;
-  --ff-node-border-color: var(--h-content-border-color);
-  --ff-node-border-color-selected: var(--h-content-border-color);
-  --ff-node-border-radius: 6px;
-  --ff-connection-color: var(--h-text-muted-color);
-  --ff-connection-width: 1.5px;
-  /* The theme rings the end of every connection with an accent-blue drag handle; edges here
-     cannot be reassigned, so the handle stays invisible. */
-  --ff-connection-drag-handle-stroke: transparent;
-  --ff-connection-drag-handle-fill: transparent;
-  --ff-connector-size: 4px;
-  --ff-connector-border-width: 0px;
-  --ff-connector-background-color: var(--h-text-muted-color);
-  --ff-connector-border-color: var(--h-text-muted-color);
-  --ff-connector-connected-color: var(--h-text-muted-color);
-  --ff-connector-accent-color: var(--h-text-muted-color);
-  --ff-connector-disabled-color: var(--h-text-muted-color);
-  --ff-connector-disabled-border-color: var(--h-text-muted-color);
-  --ff-minimap-background-color: color-mix(in srgb, currentColor 6%, transparent);
-  --ff-minimap-border-color: var(--h-content-border-color);
-  --ff-minimap-node-color: var(--h-text-muted-color);
-  --ff-minimap-view-color: color-mix(in srgb, var(--h-primary-color) 25%, transparent);
 }
 
 .flow {
   position: absolute;
   inset: 0;
   height: auto;
-  /* The dots move and scale with the canvas (`appFlowDots`): every 20 units, 1 unit in radius. */
-  --flow-dot: calc(var(--flow-scale, 1) * 1px);
-
-  background-image: radial-gradient(
-    circle,
-    color-mix(in srgb, currentColor 18%, transparent) calc(var(--flow-dot) - 0.5px),
-    transparent calc(var(--flow-dot) + 0.5px)
-  );
-  background-size: calc(var(--flow-dot) * 20) calc(var(--flow-dot) * 20);
-  background-position: var(--flow-x, 0) var(--flow-y, 0);
 }
 
-/* The box of a node is drawn here (`.node`): the one of `hx-flow` only holds it, without its state
-   colors and badge. Its toolbar and the ends of its lines are not shown. */
+/* The app's text size; `app-flow-view` has its own toolbar, so that of `hx-flow` is hidden. */
 :host ::ng-deep hx-flow f-flow {
   font-size: var(--h-font-size-xs);
   line-height: inherit;
 }
 
+:host ::ng-deep hx-flow .hx-flow-tools {
+  display: none;
+}
+
+/* The package makes every node look clickable; only one that opens something is (`appFlowNodeRole`). */
 :host ::ng-deep hx-flow .hx-flow-node {
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  box-shadow: none;
   cursor: default;
 }
 
@@ -79,49 +32,17 @@
   cursor: pointer;
 }
 
-:host ::ng-deep hx-flow .hx-flow-node:has(.link):focus-visible {
-  outline: none;
+/* The word of a kind is small text: the tone alone misses AA on some color schemes (`flow-theme.spec.ts`). */
+:host ::ng-deep hx-flow .hx-flow-node[data-tone] .node .hx-flow-kind {
+  color: color-mix(in srgb, var(--hx-flow-tone) 55%, var(--h-text-color));
 }
 
-:host ::ng-deep hx-flow .hx-flow-node:focus-visible .node.link {
-  border-color: var(--h-primary-color);
+:host ::ng-deep hx-flow .hx-flow-node[data-tone="neutral"] .node .hx-flow-kind {
+  color: var(--h-text-color);
 }
 
-:host ::ng-deep hx-flow .hx-flow-content {
-  padding: 0;
-  overflow: visible;
-}
-
-:host ::ng-deep hx-flow .hx-flow-badge,
-:host ::ng-deep hx-flow .hx-flow-tools {
-  display: none;
-}
-
-/* The edges end at the dots of the node (`.dot`), which sit inside its border of 1px, 3px left. */
-:host ::ng-deep hx-flow .hx-flow-end {
-  width: 4px;
-  height: 4px;
-  opacity: 0;
-}
-
-:host ::ng-deep hx-flow .hx-flow-end-left {
-  left: 1px;
-  margin-top: -2px;
-}
-
-:host ::ng-deep hx-flow .hx-flow-end-right {
-  right: -1px;
-  margin-top: -2px;
-}
-
-:host ::ng-deep hx-flow .hx-flow-end-top {
-  top: -1px;
-  margin-left: -1px;
-}
-
-:host ::ng-deep hx-flow .hx-flow-end-bottom {
-  bottom: -1px;
-  margin-left: -1px;
+:host ::ng-deep hx-flow .hx-flow-node:has(.closed) {
+  opacity: 0.7;
 }
 
 :host ::ng-deep hx-flow f-flow .f-minimap {
@@ -129,6 +50,18 @@
   inset: auto auto 8px 8px;
   width: 140px;
   height: 80px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 6%, var(--h-content-background));
+  border: 1px solid var(--h-content-border-color);
+  border-radius: var(--h-border-radius-md);
+}
+
+:host ::ng-deep hx-flow f-flow .f-minimap .f-minimap-node {
+  fill: var(--h-text-muted-color);
+}
+
+:host ::ng-deep hx-flow f-flow .f-minimap .f-minimap-view {
+  fill: color-mix(in srgb, var(--h-primary-color) 25%, transparent);
 }
 
 /* Floating toolbar, as in Ariadne's editor: icon buttons in a pill; more actions (export, ...) go
@@ -164,74 +97,45 @@
   background: var(--h-content-border-color);
 }
 
+/* The content of a node; its box, bar, border and sign are those of `hx-flow`. */
 .node {
   position: relative;
   width: 100%;
   height: 100%;
   text-align: left;
-  box-sizing: border-box;
-  padding: calc(var(--h-space-1) * 1.5) calc(var(--h-space-1) * 2.5);
   display: flex;
   flex-direction: column;
   gap: calc(var(--h-space-1) * 0.5);
-  background: var(--h-content-background);
-  border: 1px solid var(--h-content-border-color);
-  border-radius: 6px;
-  overflow: hidden;
 }
 
-.node.link {
-  cursor: pointer;
-}
-
-.node.link:hover {
-  border-color: var(--h-primary-color);
-}
-
-.node.main {
-  border-left: 3px solid var(--h-primary-color);
-}
-
-.node.skill {
-  border-left: 3px solid var(--status-idle, var(--h-text-muted-color));
-}
-
-.node.agent {
-  border-left: 3px solid var(--status-working);
-}
-
-.node.terminal {
-  border-left: 3px solid var(--status-blocked, var(--h-text-muted-color));
-}
-
-.node.closed {
-  opacity: 0.7;
-}
-
-.node.running {
-  border-color: var(--status-working);
-  box-shadow: 0 0 0 1px var(--status-working);
-}
-
-.node.failed {
-  border-color: var(--status-blocked);
+.node.link:hover .title {
+  text-decoration: underline;
 }
 
 .row {
   display: flex;
   justify-content: space-between;
+  gap: var(--h-space-2);
   font-size: var(--h-font-size-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--h-text-muted-color);
+  white-space: nowrap;
 }
 
-.status[data-status="running"] {
-  color: var(--status-working);
+.status {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.status[data-status="failed"] {
-  color: var(--status-blocked);
+.status[data-state="current"] {
+  color: var(--app-action-text, var(--h-primary-color));
+}
+
+.status[data-state="failed"] {
+  color: var(--app-danger-text, var(--status-error));
+}
+
+.status[data-tone="warning"] {
+  color: var(--status-blocked-on-active);
 }
 
 .title {
@@ -256,79 +160,10 @@
   min-width: 0;
 }
 
-/* Where the edges meet a node: small and muted like the edges. */
-.dot {
-  position: absolute;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  margin-top: calc(var(--h-space-1) * -0.5);
-  border-radius: 50%;
-  background: var(--h-text-muted-color);
-}
-
-.dot.in {
-  left: -2px;
-}
-
-.dot.out {
-  right: -2px;
-}
-
-.dot.vertical {
-  left: 50%;
-  top: auto;
-  margin: 0 0 0 calc(var(--h-space-1) * -0.5);
-}
-
-.dot.in.vertical {
-  top: -2px;
-}
-
-.dot.out.vertical {
-  right: auto;
-  bottom: -2px;
-}
-
-/* The run of a script (#1695): the border follows the tone of the node. */
-.node.run {
-  border-left: 3px solid var(--h-primary-color);
-}
-
-.node.task {
-  border-left: 3px solid var(--status-idle, var(--h-text-muted-color));
-}
-
-.node.step {
-  border-left: 3px solid var(--h-content-border-color);
-}
-
-.node.tone-success.step,
-.node.tone-success.task {
-  border-left-color: var(--status-done, var(--h-text-muted-color));
-}
-
-.node.tone-warning {
-  border-left-color: var(--status-blocked, var(--h-text-muted-color));
-}
-
-.node.tone-danger {
-  border-color: var(--status-blocked);
-}
-
-.status[data-tone="danger"] {
-  color: var(--status-blocked);
-}
-
-/* A worker of a run (#1696): like the subagents of an agent's flow. */
-.node.worker {
-  border-left: 3px solid var(--status-working);
-}
-
 .run-node .expand {
   position: absolute;
-  right: var(--h-space-2);
-  bottom: var(--h-space-1);
+  right: 0;
+  bottom: 0;
 }
 
 /* The failed watch of a worker, with its retry button: compact for the fixed node size, and short

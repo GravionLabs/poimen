@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use poimen_link::{KeyError, PairingOffer, StaticKey};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use crate::alerts::{Alert, Watch};
@@ -34,6 +34,9 @@ pub struct MachineView {
     pub relay_url: String,
     pub last_seen: Option<u64>,
     pub status: Status,
+    /// When the next attempt comes while the status is [`Status::Waiting`], in milliseconds since
+    /// the epoch: a point in time, so that a list read later does not restart the countdown.
+    pub retry_at: Option<u64>,
     /// How many connections to the machine opened in this run, `0` before the first: what the
     /// views learned on one connection (a refused approval) ends with it, also on a reconnect
     /// they never saw a status of.
@@ -69,6 +72,39 @@ pub enum PairOutcome {
     Refused,
 }
 
+/// The status of a machine and when it was reported, in milliseconds since the epoch.
+struct Reported {
+    status: Status,
+    at: u64,
+}
+
+impl Reported {
+    fn now(status: Status) -> Self {
+        Self {
+            status,
+            at: now_ms(),
+        }
+    }
+
+    fn retry_at(&self) -> Option<u64> {
+        match self.status {
+            Status::Waiting { retry_in_ms, .. } => Some(self.at.saturating_add(retry_in_ms)),
+            _ => None,
+        }
+    }
+}
+
+/// A pairing under way, from the start of its handshake until it is confirmed, over or cancelled.
+struct Pairing {
+    /// The offer once the check code is known, until [`App::pair_wait`] takes it.
+    offer: Option<PairingOffer>,
+    /// Held only here: dropping the entry closes the channel, which ends the step that runs.
+    alive: watch::Sender<()>,
+}
+
+/// The error of a pairing step that [`App::pair_cancel`] ended.
+const CANCELLED: &str = "the pairing was cancelled";
+
 /// The connection loop of a machine.
 struct Loop {
     task: JoinHandle<()>,
@@ -88,13 +124,14 @@ impl Loop {
 pub struct App {
     keys: Arc<dyn DeviceKeyStore>,
     book: Mutex<MachineBook>,
-    statuses: Mutex<HashMap<String, Status>>,
+    statuses: Mutex<HashMap<String, Reported>>,
     /// The connections each machine opened in this run; outlives a replaced loop.
     connections: Mutex<HashMap<String, u64>>,
     /// When each machine last answered in this run; the book keeps it only once a minute.
     seen: Mutex<HashMap<String, u64>>,
     replays: Mutex<HashMap<String, Replay>>,
-    offers: Mutex<HashMap<String, PairingOffer>>,
+    /// The pairings under way by offer id.
+    pairings: Mutex<HashMap<String, Pairing>>,
     /// Also held while a loop is started or a machine removed, so that a removed machine never
     /// gets a loop.
     loops: Mutex<HashMap<String, Loop>>,
@@ -124,6 +161,22 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Whether the pairing of `held` is still under way; ask with the pairings locked.
+fn is_held(held: &watch::Receiver<()>) -> bool {
+    held.has_changed().is_ok()
+}
+
+/// Runs `step` of the pairing of `held`; `None` when the pairing was cancelled first.
+async fn until_cancelled<F: Future>(held: &watch::Receiver<()>, step: F) -> Option<F::Output> {
+    let mut held = held.clone();
+    tokio::select! {
+        biased;
+        // Nothing is ever sent: this ends with the pairing's entry.
+        _ = held.changed() => None,
+        out = step => Some(out),
+    }
+}
+
 impl App {
     /// The app with the machines of the book at `book_path`; no connection runs before
     /// [`App::start`].
@@ -141,7 +194,7 @@ impl App {
             connections: Mutex::default(),
             seen: Mutex::default(),
             replays: Mutex::default(),
-            offers: Mutex::default(),
+            pairings: Mutex::default(),
             loops: Mutex::default(),
             calls: Mutex::default(),
             timing,
@@ -229,7 +282,7 @@ impl App {
         let mut statuses = lock(&self.statuses);
         for machine in lock(&self.book).machines() {
             if !loops.contains_key(&machine.machine_id) {
-                statuses.insert(machine.machine_id.clone(), status.clone());
+                statuses.insert(machine.machine_id.clone(), Reported::now(status.clone()));
             }
         }
         drop((statuses, loops));
@@ -251,8 +304,8 @@ impl App {
                 last_seen: m.last_seen.max(seen.get(&m.machine_id).copied()),
                 status: statuses
                     .get(&m.machine_id)
-                    .cloned()
-                    .unwrap_or(Status::Connecting),
+                    .map_or(Status::Connecting, |r| r.status.clone()),
+                retry_at: statuses.get(&m.machine_id).and_then(Reported::retry_at),
                 connection: connections.get(&m.machine_id).copied().unwrap_or(0),
             })
             .collect()
@@ -273,42 +326,84 @@ impl App {
     }
 
     /// Pairs with the offer of `uri` (scanned or pasted) under `device_name`: the check code to
-    /// compare with the one the machine shows.
+    /// compare with the one the machine shows. [`App::pair_cancel`] ends it with an error.
     pub async fn pair_start(&self, uri: &str, device_name: &str) -> Result<PairStarted, String> {
         let offer = PairingOffer::parse(uri).map_err(|e| e.to_string())?;
-        let key = self.keys(|keys| keys.device_key()).await?;
-        let code = pair(&offer, &key, device_name, now_ms())
-            .await
-            .map_err(|e| e.to_string())?;
+        let (alive, held) = watch::channel(());
+        // An earlier pairing of the same offer ends here: its entry is dropped.
+        lock(&self.pairings).insert(offer.offer_id.clone(), Pairing { offer: None, alive });
+        let handshake = async {
+            let key = self.keys(|keys| keys.device_key()).await?;
+            pair(&offer, &key, device_name, now_ms())
+                .await
+                .map_err(|e| e.to_string())
+        };
+        let code = match until_cancelled(&held, handshake).await {
+            Some(Ok(code)) => code,
+            Some(Err(error)) => {
+                self.end_pairing(&offer.offer_id, &held);
+                return Err(error);
+            }
+            None => return Err(CANCELLED.into()),
+        };
         let started = PairStarted {
             offer_id: offer.offer_id.clone(),
             machine_id: offer.machine_id.clone(),
             check_code: code.to_string(),
             expires_at: offer.expires_at,
         };
-        lock(&self.offers).insert(offer.offer_id.clone(), offer);
+        let mut pairings = lock(&self.pairings);
+        match pairings.get_mut(&started.offer_id) {
+            Some(pairing) if is_held(&held) => pairing.offer = Some(offer),
+            _ => return Err(CANCELLED.into()),
+        }
         Ok(started)
     }
 
     /// Waits until the user confirmed the pairing of `offer_id` on the machine, then keeps the
-    /// machine and connects to it; refused when the offer ends first.
+    /// machine and connects to it; refused when the offer ends first. After
+    /// [`App::pair_cancel`] it fails and keeps nothing, also when the machine accepted meanwhile.
     pub async fn pair_wait(self: &Arc<Self>, offer_id: &str) -> Result<PairOutcome, String> {
-        let offer = lock(&self.offers)
-            .remove(offer_id)
+        let (offer, held) = lock(&self.pairings)
+            .get_mut(offer_id)
+            .and_then(|p| Some((p.offer.take()?, p.alive.subscribe())))
             .ok_or_else(|| format!("no pairing {offer_id} is under way"))?;
-        let key = self.keys(|keys| keys.device_key()).await?;
         let machine = PairedMachine::from_offer(&offer);
-        if await_confirmation(&machine, &key, offer.expires_at, now_ms)
-            .await
-            .is_err()
-        {
-            return Ok(PairOutcome::Refused);
+        let accepted = async {
+            let key = self.keys(|keys| keys.device_key()).await?;
+            let link = await_confirmation(&machine, &key, offer.expires_at, now_ms).await;
+            Ok::<_, String>(link.is_ok().then_some(key))
+        };
+        let answer = until_cancelled(&held, accepted).await;
+        // From here on a cancel finds no pairing: the machine is kept or was never.
+        if !self.end_pairing(offer_id, &held) {
+            return Err(CANCELLED.into());
         }
+        let Some(key) = answer.ok_or(CANCELLED)?? else {
+            return Ok(PairOutcome::Refused);
+        };
         lock(&self.book)
             .add(machine.clone())
             .map_err(|e| format!("the machine could not be saved: {e}"))?;
         self.connect(machine, key);
         Ok(PairOutcome::Confirmed)
+    }
+
+    /// Ends the pairing with the offer of `uri` on this phone, in its handshake or its wait; its
+    /// step fails and no machine is kept. Nothing is sent to the machine: a request it shows
+    /// already stays there without access until the user refuses it or the offer ends. Nothing
+    /// happens when no such pairing is under way, as after its confirmation was taken.
+    pub fn pair_cancel(&self, uri: &str) {
+        if let Ok(offer) = PairingOffer::parse(uri) {
+            lock(&self.pairings).remove(&offer.offer_id);
+        }
+    }
+
+    /// Takes the pairing of `offer_id` that `held` belongs to out of the ones under way; `false`
+    /// when it was cancelled or replaced before.
+    fn end_pairing(&self, offer_id: &str, held: &watch::Receiver<()>) -> bool {
+        let mut pairings = lock(&self.pairings);
+        is_held(held) && pairings.remove(offer_id).is_some()
     }
 
     /// Forgets the machine of `machine_id` on this phone: deletes it from the book, then ends its
@@ -439,7 +534,7 @@ impl App {
                     if matches!(status, Status::Connected { .. }) {
                         *lock(&app.connections).entry(reported.clone()).or_default() += 1;
                     }
-                    lock(&app.statuses).insert(reported.clone(), status);
+                    lock(&app.statuses).insert(reported.clone(), Reported::now(status));
                     (app.changed)();
                 }
                 Report::Seen => {

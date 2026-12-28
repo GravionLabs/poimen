@@ -2,7 +2,7 @@
 import { Component, inject, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   DELIVER_TAB,
   EditorTabs,
@@ -111,6 +111,9 @@ function layOut(el: HTMLElement, panel: number, main: number): void {
   const area = document.createElement("div");
   area.className = "hx-app-shell-main";
   body.append(area, el);
+  // Only an element of the document can capture the pointer.
+  document.body.append(body);
+  onTestFinished(() => body.remove());
   area.getBoundingClientRect = () => ({ width: main }) as DOMRect;
   el.getBoundingClientRect = () => ({ width: panel }) as DOMRect;
 }

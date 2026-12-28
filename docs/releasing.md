@@ -91,6 +91,16 @@ Gatekeeper warning about an unidentified developer or an unverified app may appe
 The Windows installer and its executables are not signed (no Authenticode certificate), so SmartScreen warns on the
 first start. `SHA256SUMS` and the build provenance attestation cover the Windows files.
 
+## Tests of the release scripts
+
+The tests `scripts/<name>.test.sh` of `macos-signing`, `package-cli`, `fetch-nfpm`, `release-checksums`,
+`homebrew-cask` and `aur-pkgbuild` run in two places:
+
+- Before the merge, in the `release-scripts` job of `ci.yml`, which counts in `ci`: on pull requests and pushes to a
+  release branch that change `scripts/`, a workflow or `packaging/nfpm-poimen-cli.yaml`, and always for a push to
+  `main`. `macos-signing.test.sh` runs on a macOS runner, the others on Linux.
+- In `release.yml`, in the job that uses the script, before it uses it.
+
 ## Order of a release
 
 `release.yml` builds first and tags and publishes last (#2742):

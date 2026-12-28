@@ -281,6 +281,11 @@ body {
   cursor: default;
 }
 
+/* Helix's warn text misses 4.5:1 on its own ground in a light scheme: mixed towards the text. */
+.hx-tag-warn {
+  --hx-tag-color: color-mix(in srgb, var(--h-tag-warn-color), var(--h-text-color) 20%);
+}
+
 /* Status dots (sidebar rows and card headers) */
 
 .dot {
@@ -470,7 +475,7 @@ dialog.dialog :is(label, hx-field) + :is(label, hx-field) {
 
 dialog.dialog .hint {
   margin: var(--h-space-2) 0 0;
-  opacity: 0.7;
+  color: var(--h-text-muted-color);
 }
 
 dialog.dialog hx-message {

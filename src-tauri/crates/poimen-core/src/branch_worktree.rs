@@ -3,9 +3,10 @@
 
 use crate::fetched_ref::FetchedRef;
 use crate::remote_git;
+use crate::sandbox_roots::Records;
 use crate::tasks::TaskVars;
 use crate::worktree::parse_worktrees;
-use crate::worktree::{Worktree, git, git_ok, listed_path, main_worktree};
+use crate::worktree::{Worktree, git_ok_with, git_with, listed_path, main_worktree_with};
 use crate::worktree_dir::{Target, add_worktree, place_of, target};
 use std::path::Path;
 
@@ -13,14 +14,15 @@ use std::path::Path;
 /// at `base` (any commit of the repository, not fetched); without one, at the freshly fetched
 /// `origin/release/next` or default branch. A worktree or a local branch of that name is used as
 /// it is, whatever `base` says. `worktree_dir` is the setting of the task modes
-/// (`worktree_dir::target`), relative to the main worktree.
+/// (`worktree_dir::target`), relative to the main worktree. Git runs under what `records` say.
 pub fn for_branch(
+    records: &Records,
     repo_dir: &str,
     branch: &str,
     base: Option<&str>,
     worktree_dir: &str,
 ) -> Result<Worktree, String> {
-    let root = main_worktree(Path::new(repo_dir))?;
+    let root = main_worktree_with(records, Path::new(repo_dir))?;
     let repo = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -28,7 +30,7 @@ pub fn for_branch(
     let branch = branch.trim();
     // `@{-1}` and the like pass `--branch` but name another branch.
     if branch.is_empty()
-        || git(&root, &["check-ref-format", "--branch", branch])
+        || git_with(records, &root, &["check-ref-format", "--branch", branch])
             .ok()
             .as_deref()
             != Some(branch)
@@ -40,7 +42,7 @@ pub fn for_branch(
     let title = branch.replace('/', "-");
     let target = target(&root, &dir, &TaskVars::new(0, &title, "", &repo), branch);
     let base = base.map(str::trim).filter(|b| !b.is_empty());
-    add(&root, branch.to_owned(), &target, base)
+    add(records, &root, branch.to_owned(), &target, base)
 }
 
 /// A new worktree detached at a commit (#1586): no local branch.
@@ -57,11 +59,12 @@ pub struct DetachedWorktree {
 /// and the short commit, so two reviews of one pull request do not meet. An existing path is an
 /// error.
 pub fn for_ref(
+    records: &Records,
     repo_dir: &str,
     git_ref: &str,
     worktree_dir: &str,
 ) -> Result<DetachedWorktree, String> {
-    let root = main_worktree(Path::new(repo_dir))?;
+    let root = main_worktree_with(records, Path::new(repo_dir))?;
     let repo = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -72,7 +75,8 @@ pub fn for_ref(
         return Err(unknown());
     }
     let commit_of = |name: &str| {
-        git(
+        git_with(
+            records,
             &root,
             &[
                 "rev-parse",
@@ -88,7 +92,7 @@ pub fn for_ref(
     let commit = match commit_of(git_ref) {
         Some(commit) => commit,
         None => {
-            fetched = FetchedRef::fetch(&root, git_ref).map_err(|e| {
+            fetched = FetchedRef::fetch(records, &root, git_ref).map_err(|e| {
                 if remote_git::timed_out(&e) {
                     e
                 } else {
@@ -109,7 +113,8 @@ pub fn for_ref(
                     }
                 })
                 .collect();
-            git(
+            git_with(
+                records,
                 &root,
                 &[
                     "update-ref",
@@ -133,9 +138,9 @@ pub fn for_ref(
         return Err(format!("{} already exists", target.path.display()));
     }
     let path = target.path.to_string_lossy().into_owned();
-    place_of(&target.path)?;
-    target.exclude(&root)?;
-    add_worktree(&root, &target.path, &["--detach", &path, &commit])?;
+    place_of(records, &target.path)?;
+    target.exclude(records, &root)?;
+    add_worktree(records, &root, &target.path, &["--detach", &path, &commit])?;
     Ok(DetachedWorktree { path, commit })
 }
 
@@ -144,6 +149,7 @@ pub fn for_ref(
 /// otherwise is an error, and an existing worktree is never modified. A new worktree inside the
 /// repository is excluded from `git status` first.
 pub(crate) fn add(
+    records: &Records,
     root: &Path,
     branch: String,
     target: &Target,
@@ -151,7 +157,11 @@ pub(crate) fn add(
 ) -> Result<Worktree, String> {
     let path = &target.path;
     let path_str = path.to_string_lossy().into_owned();
-    let listed = parse_worktrees(&git(root, &["worktree", "list", "--porcelain"])?);
+    let listed = parse_worktrees(&git_with(
+        records,
+        root,
+        &["worktree", "list", "--porcelain"],
+    )?);
     if let Some((existing, _)) = listed
         .iter()
         .find(|(_, b)| b.as_deref() == Some(branch.as_str()))
@@ -167,30 +177,38 @@ pub(crate) fn add(
             "{path_str} already exists and is not a worktree of branch {branch}"
         ));
     }
-    place_of(path)?;
+    place_of(records, path)?;
 
     let local = format!("refs/heads/{branch}");
     let fetched;
-    let args: Vec<&str> = if git_ok(root, &["show-ref", "--verify", "--quiet", &local]) {
-        vec![&path_str, &branch]
-    } else if let Some(base) = base {
-        let commit = format!("{base}^{{commit}}");
-        if base.starts_with('-') || !git_ok(root, &["rev-parse", "--verify", "--quiet", &commit]) {
-            return Err(format!(
-                "the base {base:?} is not a commit of this repository"
-            ));
-        }
-        // The new branch does not track its base.
-        vec!["--no-track", "-b", &branch, &path_str, base]
-    } else {
-        remote_git::git(root, &["fetch", "origin"])?;
-        fetched = crate::git::base_ref(&root.to_string_lossy()).ok_or_else(|| {
-            "origin has no release/next and no default branch (refs/remotes/origin/HEAD)".to_owned()
-        })?;
-        vec!["-b", &branch, &path_str, &fetched]
-    };
-    target.exclude(root)?;
-    add_worktree(root, path, &args)?;
+    let args: Vec<&str> =
+        if git_ok_with(records, root, &["show-ref", "--verify", "--quiet", &local]) {
+            vec![&path_str, &branch]
+        } else if let Some(base) = base {
+            let commit = format!("{base}^{{commit}}");
+            if base.starts_with('-')
+                || !git_ok_with(
+                    records,
+                    root,
+                    &["rev-parse", "--verify", "--quiet", &commit],
+                )
+            {
+                return Err(format!(
+                    "the base {base:?} is not a commit of this repository"
+                ));
+            }
+            // The new branch does not track its base.
+            vec!["--no-track", "-b", &branch, &path_str, base]
+        } else {
+            remote_git::git_with(records, root, &["fetch", "origin"])?;
+            fetched = crate::git::base_ref_with(records, root).ok_or_else(|| {
+                "origin has no release/next and no default branch (refs/remotes/origin/HEAD)"
+                    .to_owned()
+            })?;
+            vec!["-b", &branch, &path_str, &fetched]
+        };
+    target.exclude(records, root)?;
+    add_worktree(records, root, path, &args)?;
     Ok(Worktree {
         path: path_str,
         branch,
@@ -201,7 +219,9 @@ pub(crate) fn add(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sandbox_roots::NONE;
     use crate::worktree::tests::fetch_in_between;
+    use crate::worktree::{git, git_ok, main_worktree};
     use std::path::PathBuf;
     use tempfile::TempDir;
 
@@ -227,7 +247,7 @@ mod tests {
     }
 
     fn make(repo: &Path, branch: &str, base: Option<&str>) -> Result<Worktree, String> {
-        for_branch(repo.to_str().unwrap(), branch, base, DIR)
+        for_branch(&NONE, repo.to_str().unwrap(), branch, base, DIR)
     }
 
     #[test]
@@ -298,7 +318,7 @@ mod tests {
     #[test]
     fn a_ref_gets_a_detached_worktree_without_a_branch() {
         let (_tmp, repo) = repo();
-        let wt = for_ref(repo.to_str().unwrap(), "topic", DIR).unwrap();
+        let wt = for_ref(&NONE, repo.to_str().unwrap(), "topic", DIR).unwrap();
         let path = Path::new(&wt.path);
         assert_eq!(run(path, &["rev-parse", "HEAD"]), wt.commit);
         assert_eq!(wt.commit, run(&repo, &["rev-parse", "topic"]));
@@ -316,7 +336,7 @@ mod tests {
             &["clone", repo.to_str().unwrap(), clone.to_str().unwrap()],
         );
         run(&repo, &["update-ref", "refs/pull/7/head", "topic"]);
-        let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
+        let wt = for_ref(&NONE, clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
         assert_eq!(wt.commit, run(&repo, &["rev-parse", "topic"]));
         assert_eq!(run(Path::new(&wt.path), &["rev-parse", "HEAD"]), wt.commit);
     }
@@ -330,7 +350,7 @@ mod tests {
             &["clone", repo.to_str().unwrap(), clone.to_str().unwrap()],
         );
         run(&repo, &["update-ref", "refs/pull/7/head", "topic"]);
-        let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
+        let wt = for_ref(&NONE, clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
         let path = Path::new(&wt.path);
         let check = crate::finished_worktree::Check {
             path,
@@ -338,7 +358,7 @@ mod tests {
             start: &wt.commit,
             pushed: None,
         };
-        crate::finished_worktree::check_local(&check).unwrap();
+        crate::finished_worktree::check_local(&NONE, &check).unwrap();
     }
 
     /// `origin` (`app`) with pull request 7 at `topic` and 8 at `main`, and a clone of it.
@@ -362,7 +382,7 @@ mod tests {
     fn a_fetch_of_another_ref_in_between_does_not_change_the_commit() {
         let (_tmp, repo, clone) = pulls();
         let ran = fetch_in_between(&clone, "refs/pull/8/head");
-        let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
+        let wt = for_ref(&NONE, clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
         assert!(ran.exists(), "the second fetch ran");
         assert_eq!(wt.commit, run(&repo, &["rev-parse", "topic"]));
         assert_eq!(run(Path::new(&wt.path), &["rev-parse", "HEAD"]), wt.commit);
@@ -374,14 +394,14 @@ mod tests {
         let (tmp, repo, clone) = pulls();
         let short = run(&repo, &["rev-parse", "topic"])[..7].to_owned();
         std::fs::create_dir(tmp.path().join(format!("clone-pull-7-head-{short}"))).unwrap();
-        let err = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap_err();
+        let err = for_ref(&NONE, clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap_err();
         assert!(err.contains("already exists"), "{err}");
         assert_eq!(temporary_refs(&clone), "");
 
         // A ref that is fetched but is no commit.
         let blob = run(&repo, &["hash-object", "-w", "--stdin"]);
         run(&repo, &["update-ref", "refs/pull/9/head", &blob]);
-        let err = for_ref(clone.to_str().unwrap(), "refs/pull/9/head", DIR).unwrap_err();
+        let err = for_ref(&NONE, clone.to_str().unwrap(), "refs/pull/9/head", DIR).unwrap_err();
         assert!(err.contains("is not a commit"), "{err}");
         assert_eq!(temporary_refs(&clone), "");
     }
@@ -390,7 +410,7 @@ mod tests {
     fn an_unknown_ref_is_refused_and_creates_nothing() {
         let (tmp, repo) = repo();
         for name in ["refs/pull/9/head", "", "--detach", "a b"] {
-            let err = for_ref(repo.to_str().unwrap(), name, DIR).unwrap_err();
+            let err = for_ref(&NONE, repo.to_str().unwrap(), name, DIR).unwrap_err();
             assert!(err.contains(name.trim()), "{name}: {err}");
         }
         let listed = run(&repo, &["worktree", "list"]);

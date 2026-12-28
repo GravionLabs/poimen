@@ -159,16 +159,12 @@ pub(crate) struct State {
     alerts: Alerts,
     /// The registered script schedules (#1096).
     scripts: Registrations,
-    /// The `agent-scripts` runner of script runs; `None` looks for it (#1597), tests set a fake.
-    runner: Option<std::path::PathBuf>,
     /// The sandbox of the runs the server starts (ADR 0044).
     sandboxes: sandboxing::Sandboxes,
     /// The script schedules of remote machines (#1359).
     remote: remote::Remote,
     /// When the pending due times of `remote` were last sent to the apps.
     announced: remote::Announced,
-    /// The `gh` of the GitHub triggers (#1843).
-    gh: github::Gh,
     /// What the GitHub pollers read, to revalidate it (#2288).
     answers: conditional::Answers,
     /// A poll of GitHub is under way.
@@ -200,14 +196,12 @@ impl State {
                 .into_iter()
                 .map(|r| ((r.root.clone(), r.path.clone()), r))
                 .collect(),
-            runner: None,
             sandboxes: Default::default(),
             remote: remote
                 .into_iter()
                 .map(|r| (remote::key_of(&r), r))
                 .collect(),
             announced: remote::Announced::default(),
-            gh: github::Gh::default(),
             answers: conditional::Answers::default(),
             polling: false,
             pr_watches: pr_watches
@@ -373,7 +367,7 @@ fn same_place(a: &str, b: &str) -> bool {
 
 impl Shared {
     pub(crate) fn clock_ms(&self) -> u64 {
-        (self.clock.read().unwrap_or_else(|e| e.into_inner()))()
+        (self.dependencies.clock)()
     }
 
     /// Whether `handled_ms` is more than [`CLOCK_BACK_MS`] after `now`, which is logged: the
@@ -722,20 +716,6 @@ fn end_lost_runs(inner: &mut Inner, now: u64) -> bool {
 }
 
 impl Server {
-    /// Replaces the `agent-scripts` runner of scheduled script runs (#1597); tests give a fake
-    /// before `serve`.
-    #[doc(hidden)]
-    pub fn set_script_runner(&self, runner: impl Into<std::path::PathBuf>) {
-        lock(&self.shared.inner).schedules.runner = Some(runner.into());
-    }
-
-    /// Replaces the clock of the scheduler (milliseconds since the epoch); tests give their own
-    /// before `serve`.
-    #[doc(hidden)]
-    pub fn set_clock(&self, clock: impl Fn() -> u64 + Send + Sync + 'static) {
-        *self.shared.clock.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(clock);
-    }
-
     /// One pass of the scheduler; `serve` runs it on a timer, tests call it. Take it before
     /// `serve`, which consumes the server.
     #[doc(hidden)]

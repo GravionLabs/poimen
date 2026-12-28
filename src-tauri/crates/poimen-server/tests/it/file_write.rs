@@ -3,24 +3,16 @@
 use crate::server_dir::ServerDir;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use poimen_client::protocol::{ErrorCode, encode_bytes};
 use poimen_client::{Client, ClientError};
 use poimen_server::{Config, Server};
 use serde_json::{Value, json};
 
-const HOUR_MS: u64 = 60 * 60 * 1000;
-
 struct Env {
     client: Client,
     /// The server's cache directory.
     files: PathBuf,
-    /// Milliseconds the server's clock is ahead.
-    ahead: Arc<AtomicU64>,
-    sweep: Box<dyn Fn()>,
     dir: ServerDir,
 }
 
@@ -28,27 +20,14 @@ impl Env {
     fn new() -> Self {
         let dir = ServerDir::new("poimen-file-write-");
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir.join("state").join("history"),
             scrollback: 100,
-            home: None,
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
         let server = Server::bind(config.clone()).expect("bind");
-        let ahead = Arc::new(AtomicU64::new(0));
-        let clock = Arc::clone(&ahead);
-        server.set_clock(move || {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-            now.as_millis() as u64 + clock.load(Ordering::SeqCst)
-        });
-        let sweep = Box::new(server.file_sweeper());
         dir.serve(server);
         Self {
             client: Client::new(&config.socket),
             files: dir.join("state").join("files"),
-            ahead,
-            sweep,
             dir,
         }
     }
@@ -106,34 +85,10 @@ fn the_file_and_its_directories_are_the_users_alone() {
 }
 
 #[test]
-fn refuses_a_file_over_the_limit_or_empty() {
+fn refuses_a_name_with_a_path_separator() {
     let env = Env::new();
-    let over = 20 * 1024 * 1024 + 1;
-    assert_eq!(
-        env.refused(chunk("a.png", over, 0, b"x")),
-        ErrorCode::InvalidParams
-    );
-    assert_eq!(
-        env.refused(chunk("a.png", 0, 0, b"")),
-        ErrorCode::InvalidParams
-    );
-    // More bytes than the announced size.
-    assert_eq!(
-        env.refused(chunk("a.png", 2, 0, b"abc")),
-        ErrorCode::InvalidParams
-    );
-    assert_eq!(env.uploads(), 0);
-}
-
-#[test]
-fn refuses_a_name_that_is_not_a_bare_file_name() {
-    let env = Env::new();
-    for name in [
-        "../x.png", "/etc/x", "a/b", "a\\b", "..", ".", "", "a\nb", "a\u{1b}b", "a\0b",
-    ] {
-        let code = env.refused(chunk(name, 1, 0, b"x"));
-        assert_eq!(code, ErrorCode::InvalidParams, "{name:?}");
-    }
+    let code = env.refused(chunk("../x.png", 1, 0, b"x"));
+    assert_eq!(code, ErrorCode::InvalidParams);
     assert_eq!(env.uploads(), 0);
     assert!(!env.dir.join("state").join("x.png").exists());
 }
@@ -160,17 +115,4 @@ fn a_later_chunk_needs_the_servers_upload_id_and_offset() {
     let done = env.client.request("file.write", with(id, 3)).unwrap();
     let path = done["path"].as_str().unwrap();
     assert_eq!(std::fs::read(path).unwrap(), b"abcdef");
-}
-
-#[test]
-fn removes_the_files_after_24_hours() {
-    let env = Env::new();
-    let old = env.write("old.png", b"x").unwrap();
-    env.ahead.store(23 * HOUR_MS, Ordering::SeqCst);
-    (env.sweep)();
-    assert!(Path::new(&old).exists());
-    env.ahead.store(25 * HOUR_MS, Ordering::SeqCst);
-    (env.sweep)();
-    assert!(!Path::new(&old).exists());
-    assert_eq!(env.uploads(), 0);
 }

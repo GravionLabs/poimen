@@ -11,19 +11,13 @@ import type { ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
 import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import { ScriptEditor } from "./script-editor";
 import { ScriptsView } from "./scripts-view";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -88,6 +82,7 @@ async function render(list: ScriptList = listOf(), focus: string | null = "app")
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: TauriBridge, useValue: tauri },
       { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } },
       {
         provide: SpacesStore,
@@ -505,7 +500,7 @@ describe("ScriptsView", () => {
     it("reads again on scripts.changed of its machine and root only", async () => {
       machineList = [box()];
       const { show } = await render(remoteList(), "box::far");
-      tauri.invoke.mockClear();
+      tauri.clearCalls();
       tauri.emit("machine:event", {
         machine: "lab",
         kind: "scripts.changed",
@@ -643,7 +638,7 @@ describe("ScriptsView", () => {
     const { editor, show, fixture } = await render();
     expect(tauri.calls("scripts_watch").at(-1)).toEqual({ dir: "/work/app" });
     // Only what the focus change causes (the fixture of an earlier test unwatches late).
-    tauri.invoke.mockClear();
+    tauri.clearCalls();
     editor.activate(spaceTab("app"));
     editor.openSpace("other");
     await show();

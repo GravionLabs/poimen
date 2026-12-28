@@ -6,7 +6,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE, UiState } from "../core/ui-state";
 import { ConflictBar } from "../file-preview/conflict-bar";
 import type { FilePreviewData } from "../file-preview/preview-model";
@@ -17,13 +16,10 @@ import { PaneEditorFile } from "./file-view";
 import { PaneEditor } from "./pane-editor";
 import { PaneEditorStates } from "./pane-editor-state";
 import { QuickOpen } from "./quick-open";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -54,6 +50,7 @@ beforeEach(() => {
   tauri.answer("changes_list", () => ({ base: "main", scope: "base", from: "a", files: [] }));
   TestBed.configureTestingModule({
     providers: [
+      { provide: TauriBridge, useValue: tauri },
       { provide: UI_STORAGE, useValue: null },
       {
         provide: SpacesStore,

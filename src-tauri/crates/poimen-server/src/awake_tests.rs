@@ -7,29 +7,28 @@ use std::time::{Duration, Instant};
 
 use poimen_protocol::{ClientKind, Event};
 
-use crate::{Config, Server, Shared, lock, now_millis};
+use crate::{Config, Dependencies, Server, Shared, lock, now_millis};
 
 /// The safety net of every wait below.
 const LONG: Duration = Duration::from_secs(10);
 
-/// A server that is not served, with `agents.keepAwake` on.
+/// A server that is not served, with `agents.keepAwake` on. Its hold is a shell that waits.
 fn server(dir: &std::path::Path) -> Server {
     let home = dir.join("home");
     let config = poimen_core::settings::config_path(&home);
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, r#"{"agents":{"keepAwake":true}}"#).unwrap();
-    let server = Server::bind(Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
+    let config = Config {
         home: Some(home),
-        pty_host: crate::test_dir::server_dir::pty_host(dir),
-    })
-    .unwrap();
-    // Not the runs of the machine the test runs on.
-    server.set_events_dir(Some(dir.join("events")));
-    server
+        ..crate::test_dir::server_dir::config_in(dir)
+    };
+    let dependencies = Dependencies {
+        // Not the runs of the machine the test runs on.
+        events_dir: Some(dir.join("events")),
+        awake_command: vec!["sh".into(), "-c".into(), "cat >/dev/null".into()],
+        ..Dependencies::default()
+    };
+    Server::bind_with(config, dependencies).unwrap()
 }
 
 fn taken<T>(mutex: &Mutex<T>) -> bool {
@@ -97,7 +96,6 @@ fn a_subscription_during_a_sweep_and_a_publish_under_inner_does_not_deadlock() {
 fn a_new_subscription_learns_the_hold_and_its_release() {
     let dir = crate::test_dir::server_dir::ServerDir::new("pm-mi-");
     let server = server(&dir);
-    server.set_awake_command(vec!["sh".into(), "-c".into(), "cat >/dev/null".into()]);
     let shared = &server.shared;
     let learned = || {
         let subscription = shared.add_subscriber(ClientKind::Tui, true, false, false, None);

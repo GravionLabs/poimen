@@ -50,19 +50,18 @@ impl Env {
         let file = day.join(format!("rollout-2026-12-24T09-15-02-{SESSION}.jsonl"));
         std::fs::write(&file, FIXTURE).unwrap();
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir.join("state").join("history"),
-            scrollback: 1000,
             home: Some(home.clone()),
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
-        let server = Server::bind(config.clone()).unwrap();
         let asked = Arc::new(Asked::default());
-        server.set_limit_source(asked.clone());
         let clock = Arc::new(AtomicU64::new(NOW));
         let now = Arc::clone(&clock);
-        server.set_clock(move || now.load(Ordering::SeqCst));
+        let dependencies = Dependencies {
+            clock: Arc::new(move || now.load(Ordering::SeqCst)),
+            limit_source: asked.clone(),
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         let sweep = Box::new(server.limits_sweeper());
         dir.serve(server);
         let client = Client::new(&config.socket);

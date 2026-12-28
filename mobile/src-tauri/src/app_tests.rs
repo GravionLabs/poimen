@@ -1,4 +1,5 @@
-//! The start of the app over a key store that is lost, busy or slow; no machine is dialed.
+//! The app over a key store that is lost, busy or slow, a removed machine and a cancelled pairing;
+//! no machine answers.
 
 use std::collections::VecDeque;
 use std::sync::{OnceLock, Weak};
@@ -273,4 +274,90 @@ async fn a_book_that_cannot_be_written_keeps_the_machine_connected() {
     assert!(!lock(&app.loops)["m1"].task.is_finished());
     assert!(*lock(&lock(&app.loops)["m1"].live));
     assert!(lock(&app.calls).contains_key("m1"));
+}
+
+#[tokio::test]
+async fn a_waiting_machine_is_listed_with_the_time_of_its_next_attempt() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = app_with_machine(dir.path(), held_key());
+    let machine = lock(&app.book).get("m1").unwrap().clone();
+    let mut report = app.reporter(&machine, Arc::new(Mutex::new(true)));
+    assert_eq!(app.machines()[0].retry_at, None);
+
+    let before = now_ms();
+    report(Report::Status(Status::Waiting {
+        error: "x".into(),
+        retry_in_ms: 4000,
+    }));
+    let after = now_ms();
+    let retry_at = app.machines()[0].retry_at.unwrap();
+    assert!((before + 4000..=after + 4000).contains(&retry_at));
+
+    report(Report::Status(Status::Connecting));
+    assert_eq!(app.machines()[0].retry_at, None);
+}
+
+/// An app without machines and an offer whose relay takes the connection and never answers.
+async fn silent_relay(dir: &Path) -> (Arc<App>, PairingOffer, tokio::net::TcpListener) {
+    let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let app = App::new(
+        &dir.join("machines.json"),
+        held_key(),
+        timing(),
+        || {},
+        |_| {},
+    );
+    let offer = PairingOffer {
+        relay_url: format!("ws://{}", relay.local_addr().unwrap()),
+        machine_id: "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925".into(),
+        server_key: StaticKey::generate().unwrap().public(),
+        offer_id: "pair-0123456789abcdef".into(),
+        secret: poimen_link::OfferSecret::from_bytes([7; 32]),
+        expires_at: now_ms() + 300_000,
+    };
+    (app, offer, relay)
+}
+
+/// Less than a step through the relay takes to time out: the step ended by the cancel.
+const SOON: Duration = Duration::from_secs(5);
+
+#[tokio::test]
+async fn a_pairing_cancelled_in_its_handshake_ends_at_once_and_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, offer, relay) = silent_relay(dir.path()).await;
+    let uri = offer.to_uri();
+    let start = tokio::spawn({
+        let (app, uri) = (app.clone(), uri.clone());
+        async move { app.pair_start(&uri, "Pixel 9").await }
+    });
+    let _connection = relay.accept().await.unwrap();
+
+    app.pair_cancel(&uri);
+
+    let ended = tokio::time::timeout(SOON, start).await.unwrap().unwrap();
+    assert_eq!(ended.unwrap_err(), "the pairing was cancelled");
+    assert!(lock(&app.pairings).is_empty());
+    assert!(app.pair_wait(&offer.offer_id).await.is_err());
+}
+
+#[tokio::test]
+async fn a_new_pairing_of_an_offer_ends_the_earlier_one_and_stays_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, offer, relay) = silent_relay(dir.path()).await;
+    let start = || {
+        let (app, uri) = (app.clone(), offer.to_uri());
+        tokio::spawn(async move { app.pair_start(&uri, "Pixel 9").await })
+    };
+    let first = start();
+    let _first = relay.accept().await.unwrap();
+    let second = start();
+
+    let ended = tokio::time::timeout(SOON, first).await.unwrap().unwrap();
+
+    assert_eq!(ended.unwrap_err(), "the pairing was cancelled");
+    assert!(lock(&app.pairings).contains_key(&offer.offer_id));
+    assert!(!second.is_finished());
+    app.pair_cancel(&offer.to_uri());
+    let ended = tokio::time::timeout(SOON, second).await.unwrap().unwrap();
+    assert_eq!(ended.unwrap_err(), "the pairing was cancelled");
 }

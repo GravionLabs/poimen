@@ -3,18 +3,17 @@
 //! work is over. Nothing is forced; a worktree that stays says why in the `worktree_kept` token
 //! of its terminals. The git checks are `poimen_core::finished_worktree`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use poimen_core::finished_worktree::{self as git, Check, Removable};
-use poimen_core::{remote_git, sandbox_roots};
+use poimen_core::remote_git;
 use poimen_protocol::{AgentStatus, Event, TerminalStatus, WorkerWorktree};
 
-use crate::{
-    Inner, Server, Shared, TerminalEntry, TokenEntry, close_entry, lock, now_millis, tokens_changed,
-};
+use crate::{Inner, Server, Shared, TerminalEntry, close_entry, lock, now_millis, tokens_changed};
 
 #[path = "finished_records.rs"]
 mod records;
@@ -150,20 +149,13 @@ fn say(shared: &Shared, inner: &mut Inner, record: &Record, reason: Option<&str>
         if !theirs || entry.info.tokens.get(KEPT).map(String::as_str) == reason {
             continue;
         }
-        entry.tokens.retain(|t| t.name != KEPT);
-        match reason {
-            Some(reason) => {
-                entry.info.tokens.insert(KEPT.to_owned(), reason.to_owned());
-                entry.tokens.push(TokenEntry {
-                    name: KEPT.to_owned(),
-                    source: KEPT_SOURCE.to_owned(),
-                    expires: None,
-                });
-            }
-            None => {
-                entry.info.tokens.remove(KEPT);
-            }
-        }
+        let value = reason.map(str::to_owned);
+        entry.report_tokens(
+            Instant::now(),
+            KEPT_SOURCE,
+            BTreeMap::from([(KEPT.to_owned(), value)]),
+            None,
+        );
         tokens_changed(shared, entry);
         changed = true;
     }
@@ -224,10 +216,11 @@ impl Shared {
             .filter(|r| canonical(&r.path) == path)
             .map(|r| r.id.clone())
             .collect();
+        let sandboxes = self.sandbox_records();
         // Without an answer the record stays and the worker joins it: the sweep asks again.
         let (stale, known): (Vec<String>, Vec<String>) = here
             .into_iter()
-            .partition(|id| git::is_marked(given, id) == Ok(false));
+            .partition(|id| git::is_marked(&sandboxes, given, id) == Ok(false));
         let new = if known.is_empty() && worktree.created {
             self.mark_new(worktree)
         } else {
@@ -264,7 +257,7 @@ impl Shared {
     /// The record of a worktree this start made, which is marked with its id.
     fn mark_new(&self, worktree: &WorkerWorktree) -> Option<Record> {
         let id = self.secret_id("w");
-        match git::mark(Path::new(&worktree.path), &id) {
+        match git::mark(&self.sandbox_records(), Path::new(&worktree.path), &id) {
             Ok(marked) => Some(Record {
                 id,
                 path: worktree.path.clone(),
@@ -293,11 +286,9 @@ impl Shared {
             .iter()
             .map(|r| r.id.clone())
             .collect();
-        sandbox_roots::with_dir(&self.sandbox_dir(), || {
-            for id in ids {
-                self.sweep_record(&id, enabled, now_ms);
-            }
-        });
+        for id in ids {
+            self.sweep_record(&id, enabled, now_ms);
+        }
     }
 
     /// The record `id` as it is now.
@@ -368,7 +359,8 @@ impl Shared {
             return;
         };
         let path = PathBuf::from(&record.path);
-        match git::is_marked(&path, id) {
+        let sandboxes = self.sandbox_records();
+        match git::is_marked(&sandboxes, &path, id) {
             Ok(true) => {}
             // Removed by someone else, or another worktree took its place.
             Ok(false) => {
@@ -383,7 +375,7 @@ impl Shared {
         if let Some(head) = record
             .branch
             .as_deref()
-            .and_then(|b| git::tracking_head(&path, b))
+            .and_then(|b| git::tracking_head(&sandboxes, &path, b))
         {
             self.change_record(id, |r| r.pushed = Some(head));
         }
@@ -429,10 +421,12 @@ impl Shared {
         let removable = match last {
             // A worktree that stays is not read again every few seconds.
             Some(Err(reason)) => return Err(reason),
-            Some(Ok(())) => git::check_local(&check)?,
+            Some(Ok(())) => git::check_local(&self.sandbox_records(), &check)?,
             None => {
-                let answer = git::check_local(&check)
-                    .and_then(|removable| git::check_finished(&check).map(|()| removable));
+                let sandboxes = self.sandbox_records();
+                let answer = git::check_local(&sandboxes, &check).and_then(|removable| {
+                    git::check_finished(&sandboxes, &check).map(|()| removable)
+                });
                 match &answer {
                     // No answer from origin: not remembered, so the next sweep asks again.
                     Err(reason) if remote_git::timed_out(reason) => {
@@ -454,12 +448,15 @@ impl Shared {
         if record.torn_down {
             return Ok(removable);
         }
-        if let Err(reason) = git::teardown(self.home.as_deref(), &removable.root, path) {
+        // Read now, not before `origin` was asked.
+        let sandboxes = self.sandbox_records();
+        if let Err(reason) = git::teardown(&sandboxes, self.home.as_deref(), &removable.root, path)
+        {
             self.change_record(&record.id, |r| r.teardown_failed = Some(reason.clone()));
             return Err(reason);
         }
         self.change_record(&record.id, |r| r.torn_down = true);
-        git::check_local(&check)
+        git::check_local(&self.sandbox_records(), &check)
     }
 
     fn remove_worktree(&self, id: &str, path: &Path, removable: &Removable, now_ms: u64) {
@@ -474,7 +471,7 @@ impl Shared {
         }
         let mut tries = 1;
         let removed = loop {
-            match git::remove(path, removable) {
+            match git::remove(&self.sandbox_records(), path, removable) {
                 Err(_) if tries < REMOVE_TRIES => {
                     tries += 1;
                     thread::sleep(REMOVE_WAIT);

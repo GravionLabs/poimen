@@ -2,7 +2,7 @@
 //! behind when git runs it.
 
 use super::*;
-use crate::sandbox_roots::{Roots, record, with_dir};
+use crate::sandbox_roots::{Roots, load_from, record};
 use crate::test_dir::TestDir;
 use crate::worktree::tests::run;
 use std::path::PathBuf;
@@ -40,9 +40,8 @@ impl Case {
 
     fn remove(&self, name: &str) -> Result<(), String> {
         let path = self.root.join(name).display().to_string();
-        with_dir(&self.root.join("settings"), || {
-            remove_worktree(&self.root.join("main"), &path)
-        })
+        let records = load_from(&self.root.join("settings"));
+        remove_worktree(&records, &self.root.join("main"), &path)
     }
 
     /// Makes git take the configuration of the agent for the worktree `name`.
@@ -237,10 +236,8 @@ fn a_worktree_of_another_repository_is_kept() {
     let other = c.root.join("other");
     std::fs::create_dir(&other).unwrap();
     run(&other, &["init", "-q", "-b", "main"]);
-    let error = with_dir(&c.root.join("settings"), || {
-        remove_worktree(&other, later.to_str().unwrap())
-    })
-    .unwrap_err();
+    let records = load_from(&c.root.join("settings"));
+    let error = remove_worktree(&records, &other, later.to_str().unwrap()).unwrap_err();
     assert!(error.contains("another repository"), "{error}");
     assert!(later.join(".env").exists() && c.admin("later").exists());
 }

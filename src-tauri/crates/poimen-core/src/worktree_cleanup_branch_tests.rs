@@ -4,6 +4,7 @@
 use super::cleanup_tests::FakeBackend;
 use super::tests::{Fixture, run};
 use super::*;
+use crate::sandbox_roots::NONE;
 use crate::worktree_cleanup::{Origin, has_content};
 use std::time::Duration;
 
@@ -314,11 +315,14 @@ fn a_base_that_cannot_be_fetched_keeps_the_branch() {
 fn origin_has_a_time_limit_and_is_asked_for_a_base_once() {
     let f = Fixture::new(true);
     let (_, sha) = f.task_pull(7);
-    let slow =
-        Origin::new(&f.repo, Duration::ZERO).holds(&pull("feat/7-x", 107), &sha, Some("main"));
+    let slow = Origin::new(&NONE, &f.repo, Duration::ZERO).holds(
+        &pull("feat/7-x", 107),
+        &sha,
+        Some("main"),
+    );
     assert!(slow.unwrap_err().contains("did not answer in time"));
 
-    let mut origin = Origin::new(&f.repo, Duration::from_secs(60));
+    let mut origin = Origin::new(&NONE, &f.repo, Duration::from_secs(60));
     assert_eq!(origin.fetch_base("release/next"), Ok(()));
     let gone = f.base.join("gone");
     run(
@@ -351,6 +355,7 @@ fn a_cleanup_command_and_the_teardown_do_not_run_for_a_pr_branch() {
         Ok(())
     };
     let report = cleanup(
+        &NONE,
         &f.repo,
         &[pull("patch-1", 12)],
         &CleanupMode::Command(crate::tasks::CommandSpec::Shell("touch ran".into())),

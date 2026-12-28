@@ -54,6 +54,12 @@ async fn pair_wait(app: State<'_, Arc<App>>, offer_id: String) -> Result<PairOut
     app.inner().pair_wait(&offer_id).await
 }
 
+/// Ends the pairing with the offer `uri` on the phone (`App::pair_cancel`).
+#[tauri::command]
+fn pair_cancel(app: State<'_, Arc<App>>, uri: String) {
+    app.pair_cancel(&uri);
+}
+
 /// Removes a paired machine from the phone (`App::remove`); async, so that waiting for a report
 /// under way never blocks the main thread.
 #[tauri::command]
@@ -252,6 +258,7 @@ pub fn run() {
             machine_data,
             pair_start,
             pair_wait,
+            pair_cancel,
             remove_machine,
             agent_prompt,
             agent_answer,

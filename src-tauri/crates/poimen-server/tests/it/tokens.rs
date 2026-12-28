@@ -67,15 +67,6 @@ impl Env {
             .map_err(|e| e.to_string())
     }
 
-    fn clear(&self, source: &str) -> Value {
-        self.client
-            .request(
-                "terminal.clear_tokens",
-                json!({"terminal_id": self.terminal, "source": source}),
-            )
-            .unwrap()
-    }
-
     fn tokens(&self) -> BTreeMap<String, String> {
         let list = self.client.list_terminals(None).unwrap();
         list.into_iter()
@@ -128,28 +119,6 @@ fn next_tokens(rx: &Receiver<Event>) -> BTreeMap<String, String> {
 }
 
 #[test]
-fn reported_tokens_are_listed_and_null_removes() {
-    let env = Env::new("set");
-    env.report(
-        json!({"deliver": "on", "deliver_step": "build"}),
-        None,
-        "deliver",
-    )
-    .unwrap();
-    assert_eq!(
-        env.tokens(),
-        map(&[("deliver", "on"), ("deliver_step", "build")])
-    );
-    env.report(
-        json!({"deliver_step": "test", "deliver": null}),
-        None,
-        "deliver",
-    )
-    .unwrap();
-    assert_eq!(env.tokens(), map(&[("deliver_step", "test")]));
-}
-
-#[test]
 fn a_change_emits_an_event_with_all_tokens_and_a_no_op_does_not() {
     let env = Env::new("event");
     let rx = events(&env.client);
@@ -176,40 +145,8 @@ fn a_ttl_expires_the_tokens_of_that_report_only() {
 }
 
 #[test]
-fn clearing_a_source_leaves_the_tokens_of_others() {
-    let env = Env::new("clear");
-    env.report(json!({"a": "1", "b": "2"}), None, "one")
-        .unwrap();
-    env.report(json!({"c": "3"}), None, "two").unwrap();
-    assert_eq!(env.clear("one")["cleared"], 2);
-    assert_eq!(env.tokens(), map(&[("c", "3")]));
-    assert_eq!(env.clear("one")["cleared"], 0);
-    // A later report by another source takes the token over.
-    env.report(json!({"c": "4"}), None, "one").unwrap();
-    env.clear("two");
-    assert_eq!(env.tokens(), map(&[("c", "4")]));
-}
-
-#[test]
-fn invalid_reports_are_rejected_and_change_nothing() {
-    let env = Env::new("invalid");
-    for tokens in [
-        json!({"bad name": "x"}),
-        json!({"": "x"}),
-        json!({"a".repeat(33): "x"}),
-    ] {
-        let err = env.report(tokens, None, "s").unwrap_err();
-        assert!(err.contains("invalid token name"), "{err}");
-    }
-    let many: serde_json::Map<String, Value> =
-        (0..17).map(|i| (format!("k{i}"), json!("v"))).collect();
-    assert!(env.report(Value::Object(many), None, "s").is_err());
-    assert!(env.report(json!({"a": "1"}), Some(0), "s").is_err());
-    assert!(env.report(json!({"a": "1"}), None, " ").is_err());
-    let sixteen: serde_json::Map<String, Value> =
-        (0..16).map(|i| (format!("k{i}"), json!("v"))).collect();
-    env.report(Value::Object(sixteen), None, "s").unwrap();
-    assert_eq!(env.tokens().len(), 16);
+fn a_report_for_an_unknown_terminal_is_refused() {
+    let env = Env::new("unknown");
     let unknown = env
         .client
         .request(

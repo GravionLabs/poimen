@@ -11,7 +11,7 @@ use crate::server_dir::ServerDir;
 use poimen_client::Client;
 use poimen_client::protocol::{Terminal, TerminalCreate};
 use poimen_console::mcp::{self, Env};
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies, Server};
 use serde_json::{Value, json};
 
 /// Reports itself idle (OSC 7501) and stays.
@@ -62,15 +62,14 @@ fn fixture() -> Fixture {
     std::fs::write(&run, script).unwrap();
     std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)).unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..crate::server_dir::config_in(&dir)
     };
-    let server = Server::bind(config.clone()).unwrap();
-    server.set_program(run.display().to_string());
+    let dependencies = Dependencies {
+        program: Some(run.display().to_string()),
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     guard.serve(server);
     let user = Client::new(&config.socket);
     let root = dir.join("lead").display().to_string();

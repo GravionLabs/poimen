@@ -1,4 +1,4 @@
-import { isSkill, type DetectedEntry } from "./project-entries";
+import { isSkill, type DetectedEntry } from "./palette-entries";
 
 /** A detected entry the user hid for one repository (`palette.hidden[<root>]`); `source` is the entry's own (`npm`, `skills`). */
 export interface HiddenEntry {

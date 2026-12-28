@@ -8,7 +8,8 @@ Read before you touch the TUI: keys, mouse, sidebar, palette, attention or confi
 - Release builds abort on a panic, so the screen is also restored from a panic hook, not only on drop.
 - Git and `gh` reads of the sidebar run on a background thread, never on the render thread.
   A failed read stays empty, so spaces of a remote server show no repository tokens.
-- `fuzzy.rs` is a port of `src/app/core/fuzzy.ts`: change both, they pass the same fixture cases.
+- `fuzzy.rs` with `rank` of `palette/rank.rs` is a port of `hxFuzzyRank` of `@gravionlabs/helix-ui`, which the app uses: they pass the same fixture cases.
+  A change of the matching in Helix is ported here.
 - The recent palette entries are kept under `.local/state`, not in the config directory, whose watcher would reload the config.
 - A palette entry counts as recent only when its command was started, not when it failed or was declined.
 - While the palette is busy the detach keys still detach.

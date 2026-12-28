@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, Event, TerminalCreate};
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies, Server};
 
 const LONG: Duration = Duration::from_secs(10);
 const SECOND_MS: u64 = 1000;
@@ -47,26 +47,22 @@ impl Env {
             std::fs::write(&config_path, text).unwrap();
         }
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir
-                .join("state")
-                .join("server.json")
-                .with_file_name("history"),
-            scrollback: 1000,
             home: Some(home),
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
-        let server = Server::bind(config.clone()).unwrap();
-        server.set_events_dir(Some(dir.join("events")));
-        server.set_awake_command(vec![
-            "sh".into(),
-            "-c".into(),
-            format!(
-                "echo $$ > '{}'; cat >/dev/null",
-                dir.join("holder.pid").display()
-            ),
-        ]);
+        let dependencies = Dependencies {
+            events_dir: Some(dir.join("events")),
+            awake_command: vec![
+                "sh".into(),
+                "-c".into(),
+                format!(
+                    "echo $$ > '{}'; cat >/dev/null",
+                    dir.join("holder.pid").display()
+                ),
+            ],
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         let sweep = Box::new(server.awake_sweeper());
         dir.serve(server);
         let client = Client::new(&config.socket);

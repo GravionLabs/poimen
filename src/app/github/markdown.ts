@@ -95,6 +95,8 @@ export function renderMarkdown(source: string): string {
     ALLOWED_URI_REGEXP: SAFE_URI,
     RETURN_DOM: true,
   });
+  // No element, e.g. for a `<frameset>`, whose document has no body: nothing sanitized to show.
+  if (!body) return "";
   linkRemoteImages(body);
   return body.innerHTML;
 }

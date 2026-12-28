@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use poimen_client::agent::{ShellKind, command_line};
 use serde::{Deserialize, Serialize};
 
-use crate::backend::Backend;
+use crate::backend::TerminalBackend;
 use crate::settings::runs_setting::{Runner, TargetKind};
 use crate::trust::{self, Decision, Gate, Sources, TrustRequest};
 
@@ -223,7 +223,7 @@ pub enum Outcome {
 #[allow(clippy::too_many_arguments)]
 pub fn start(
     enabled: Option<bool>,
-    backend: &dyn Backend,
+    backend: &dyn TerminalBackend,
     sources: &Sources,
     trusted: &BTreeMap<String, String>,
     decision: Option<&Decision>,
@@ -265,7 +265,7 @@ pub async fn deliver_plan(dir: String, request: Request) -> Result<Plan, String>
     tauri::async_runtime::spawn_blocking(move || {
         plan(
             &dir,
-            &crate::commands::settings::get_settings().runs.runners,
+            &crate::user_settings().runs.runners,
             &request,
             &poimen_core::gui_path::child_path(),
             local_shell(),
@@ -288,7 +288,7 @@ pub async fn deliver_start(
         let root = poimen_core::git::toplevel(&dir).unwrap_or_else(|| dir.clone());
         let sources = Sources::read(&root);
         let home = crate::home_dir();
-        let settings = crate::commands::settings::get_settings();
+        let settings = crate::user_settings();
         let trusted = settings.trusted_projects;
         let persist = |hash: &str| -> Result<(), String> {
             let home = home.as_deref().ok_or("the home directory is not known")?;
