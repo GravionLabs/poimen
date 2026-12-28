@@ -43,3 +43,9 @@ A test starts a process with `test_env::command` or `test_env::probe` and a PTY 
 The process then has no `POIMEN_*` or `HERDR_*` variable of the run (in a poimen terminal they point at the live server) and a temporary `HOME`.
 The `test-command` ratchet rejects a direct `Command::new`, `gui_path::command` or `CommandBuilder::new` in a test.
 Not covered: code that runs inside the test process, an in-process server included, still reads the environment of the run.
+
+## Records of sandboxes
+
+`sandbox_roots::load` finds nothing in a test, by the feature `empty-sandbox-records` of `poimen-core`: the developer's own sandboxes may write the temp directory, and git would then refuse the repositories of the tests.
+A test about a sandbox writes records to a directory of its own and passes what `load_from` reads there.
+The feature is also in the programs `cargo nextest run` leaves in `target/debug`, so build them again (`cargo build`, `cargo run`) before you use one with a real sandbox.

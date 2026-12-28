@@ -2,6 +2,7 @@
 
 use super::tests::{Fixture, run};
 use super::*;
+use crate::sandbox_roots::NONE;
 use crate::snapshot::{Snapshot, Space, Terminal};
 use crate::worktree_cleanup::default_branch;
 use std::sync::Mutex;
@@ -77,6 +78,7 @@ impl Fixture {
         focused: Option<&str>,
     ) -> CleanupReport {
         cleanup(
+            &NONE,
             &self.repo,
             merged,
             &CleanupMode::Builtin,
@@ -209,6 +211,7 @@ fn a_file_made_after_the_check_keeps_the_worktree_whatever_the_git_config_hides(
         std::fs::write(dir.join("new.txt"), "n").map_err(|e| e.to_string())
     };
     let report = cleanup(
+        &NONE,
         &f.repo,
         &Fixture::merged(&[7]),
         &CleanupMode::Builtin,
@@ -295,7 +298,7 @@ fn the_default_branch_of_origin_is_protected() {
             "refs/remotes/origin/develop",
         ],
     );
-    assert_eq!(default_branch(&f.repo), Some("develop".into()));
+    assert_eq!(default_branch(&NONE, &f.repo), Some("develop".into()));
     let dir = f.base.join("dev");
     run(
         &f.repo,
@@ -444,6 +447,7 @@ fn teardown_runs_in_the_worktree_before_the_removal() {
         Ok(())
     };
     let report = cleanup(
+        &NONE,
         &f.repo,
         &Fixture::merged(&[7]),
         &CleanupMode::Builtin,
@@ -467,6 +471,7 @@ fn a_failing_teardown_stops_the_removal_and_shows_its_output() {
         Err("the teardown command failed (exit 1)\nboom".into())
     };
     let report = cleanup(
+        &NONE,
         &f.repo,
         &Fixture::merged(&[7]),
         &CleanupMode::Builtin,
@@ -496,6 +501,7 @@ fn teardown_does_not_run_for_a_worktree_that_is_left_anyway() {
         Ok(())
     };
     let report = cleanup(
+        &NONE,
         &f.repo,
         &Fixture::merged(&[7]),
         &CleanupMode::Builtin,
@@ -518,6 +524,7 @@ fn a_cleanup_command_replaces_the_built_in_removal() {
         "printf '%s-%s-%s' {pr} {nr} {branch} > cleanup.out".into(),
     ));
     let report = cleanup(
+        &NONE,
         &f.repo,
         &Fixture::merged(&[7]),
         &mode,
@@ -552,6 +559,7 @@ fn an_argv_cleanup_runs_without_a_shell_and_each_element_stays_one_argument() {
         .to_vec(),
     ));
     let report = cleanup(
+        &NONE,
         &f.repo,
         &Fixture::merged(&[7]),
         &mode,
@@ -577,6 +585,7 @@ fn a_failing_cleanup_command_leaves_the_worktree_with_its_command() {
         "echo boom >&2; exit 3 # {pr}".into(),
     ));
     let report = cleanup(
+        &NONE,
         &f.repo,
         &Fixture::merged(&[7]),
         &mode,
@@ -604,6 +613,7 @@ fn a_dirty_worktree_is_left_in_command_mode_and_the_command_does_not_run() {
         let backend = FakeBackend::default();
         panes_in(&backend, &[("w2", &wt)]);
         let report = cleanup(
+            &NONE,
             &f.repo,
             &Fixture::merged(&[7]),
             &CleanupMode::Command(crate::tasks::CommandSpec::Shell("touch ran".into())),
@@ -642,6 +652,7 @@ fn a_cleanup_command_needs_an_issue_number_in_the_branch() {
         head: None,
     }];
     let report = cleanup(
+        &NONE,
         &f.repo,
         &merged,
         &CleanupMode::Command(crate::tasks::CommandSpec::Shell("touch ran".into())),
@@ -740,52 +751,4 @@ fn the_gh_call_lists_merged_pull_requests_and_reports_failures() {
             .unwrap_err()
             .contains("not installed")
     );
-}
-
-/// The trusted `teardown` starts files of the worktree, and a cleanup command git: neither runs
-/// where a sandboxed agent could write.
-#[cfg(unix)]
-#[test]
-fn nothing_of_a_worktree_a_sandboxed_agent_wrote_runs_in_the_cleanup() {
-    use crate::sandbox_roots::{Roots, record, with_dir};
-    let f = Fixture::new(true);
-    let (theirs, own) = (f.task(7), f.task(8));
-    let settings = f.base.join("settings");
-    let roots = Roots {
-        common: vec![f.repo.join(".git")],
-        write: vec![theirs.clone(), f.repo.join(".git")],
-    };
-    record(&settings, &theirs, roots, Vec::new()).unwrap();
-    let ran = f.base.join("ran");
-    let line = format!("basename \"$PWD\" >> '{}'", ran.display());
-    let text = serde_json::json!({ "teardown": line }).to_string();
-    std::fs::create_dir_all(f.repo.join(".poimen")).unwrap();
-    std::fs::write(f.repo.join(".poimen/config.json"), &text).unwrap();
-    let root = f.repo.to_string_lossy().into_owned();
-    let trusted = [(root, crate::trust::sha256_hex(&text))].into();
-    let clean = |modes: &crate::tasks::TaskModes| {
-        with_dir(&settings, || {
-            let merged = Fixture::merged(&[7, 8]);
-            let spaces = FakeBackend::default();
-            cleanup_merged(&f.repo, &merged, modes, &trusted, &spaces, None, false).unwrap()
-        })
-    };
-    let report = clean(&crate::tasks::TaskModes::default());
-    let removed: Vec<_> = report.removed.iter().map(|r| r.pr).collect();
-    assert_eq!(removed, [108], "{report:?}");
-    assert!(report.left[0].reason.contains("teardown did not run"));
-    assert!(theirs.exists() && !own.exists());
-    let name = own.file_name().unwrap().to_string_lossy();
-    assert_eq!(std::fs::read_to_string(&ran).unwrap(), format!("{name}\n"));
-
-    std::fs::remove_dir_all(f.repo.join(".poimen")).unwrap();
-    std::fs::remove_file(&ran).unwrap();
-    let mut modes = crate::tasks::TaskModes::default();
-    modes.modes[0].cleanup = Some(crate::tasks::CommandSpec::Shell(line));
-    let report = clean(&modes);
-    assert!(
-        report.left[0].reason.contains("cleanup command"),
-        "{report:?}"
-    );
-    assert!(theirs.exists() && !ran.exists());
 }

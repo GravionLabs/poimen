@@ -8,7 +8,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::sandbox_roots::{self, Roots};
+use crate::sandbox_roots::{self, Records, Roots};
 
 /// Set for every call: no program that watches the files, no `ext::` URL, which is a command.
 const SAFE: [(&str, &str); 2] = [("core.fsmonitor", "false"), ("protocol.ext.allow", "never")];
@@ -209,16 +209,34 @@ fn pin(cmd: &mut Command, place: &Place) {
     }
 }
 
-/// `git -C dir <args>` (argv, no shell); an error says why git is not run there.
+/// The roots of `records`; records that could not be read are an error, so git does not run.
+fn known(records: &Records) -> Result<&Roots, String> {
+    records.as_ref().map_err(Clone::clone)
+}
+
+/// [`git_with`] for a caller that works for the user as a whole: reads the user's records.
 pub fn git<S: AsRef<OsStr>>(dir: impl AsRef<Path>, args: &[S]) -> Result<Command, String> {
+    git_with(&sandbox_roots::load(), dir, args)
+}
+
+/// `git -C dir <args>` (argv, no shell) under what `records` say; an error says why git is not run
+/// there.
+pub fn git_with<S: AsRef<OsStr>>(
+    records: &Records,
+    dir: impl AsRef<Path>,
+    args: &[S],
+) -> Result<Command, String> {
     let args: Vec<&OsStr> = args.iter().map(AsRef::as_ref).collect();
-    build(dir.as_ref(), &args, &sandbox_roots::load()?)
+    build(dir.as_ref(), &args, known(records)?)
 }
 
 /// The working tree, git directory and common directory of the worktree at `dir` when a sandboxed
 /// process could write its repository; an error when git is not run there.
-pub(crate) fn shared_worktree(dir: &Path) -> Result<Option<[PathBuf; 3]>, String> {
-    let place = place(dir, &sandbox_roots::load()?)?;
+pub(crate) fn shared_worktree(
+    records: &Records,
+    dir: &Path,
+) -> Result<Option<[PathBuf; 3]>, String> {
+    let place = place(dir, known(records)?)?;
     Ok(place.pinned.map(|p| [p.top, p.git_dir, p.common]))
 }
 
@@ -234,7 +252,15 @@ pub fn git_outside<S: AsRef<OsStr>>(program: &OsStr, args: &[S]) -> Command {
 
 /// Runs `cmd`, a program that calls git itself (`gh`), in `dir` under the rules of [`git`].
 pub fn in_repository(cmd: &mut Command, dir: impl AsRef<Path>) -> Result<(), String> {
-    let place = place(dir.as_ref(), &sandbox_roots::load()?)?;
+    in_repository_with(&sandbox_roots::load(), cmd, dir)
+}
+
+fn in_repository_with(
+    records: &Records,
+    cmd: &mut Command,
+    dir: impl AsRef<Path>,
+) -> Result<(), String> {
+    let place = place(dir.as_ref(), known(records)?)?;
     cmd.current_dir(place.dir.as_deref().unwrap_or(dir.as_ref()));
     let given = std::env::var("GIT_CONFIG_COUNT").ok();
     let mut n: usize = given.and_then(|n| n.parse().ok()).unwrap_or(0);

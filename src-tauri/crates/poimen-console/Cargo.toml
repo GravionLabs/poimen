@@ -32,6 +32,8 @@ sha2 = "0.11"
 signal-hook = "0.4"
 
 [dev-dependencies]
+# The tests find no records of the developer's sandboxes.
+poimen-core = { path = "../poimen-core", features = ["empty-sandbox-records"] }
 poimen-link = { path = "../poimen-link" }
 poimen-pty-host = { path = "../poimen-pty-host" }
 tempfile = "3"

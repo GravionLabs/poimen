@@ -129,16 +129,27 @@ pub(super) fn make_worktree_space(
             let dir = poimen_core::tasks::for_dir(env.home.as_deref(), repo_dir)
                 .modes
                 .worktree_dir;
-            let wt = poimen_core::branch_worktree::for_branch(repo_dir, branch, None, &dir)
-                .map_err(|e| Fail::Tool(format!("git worktree: {e}")))?;
+            let wt = poimen_core::branch_worktree::for_branch(
+                &poimen_core::sandbox_roots::load(),
+                repo_dir,
+                branch,
+                None,
+                &dir,
+            )
+            .map_err(|e| Fail::Tool(format!("git worktree: {e}")))?;
             (wt.path, Some(wt.branch), wt.created)
         }
         WorktreeSpec::Ref(git_ref) => {
             let dir = poimen_core::tasks::for_dir(env.home.as_deref(), repo_dir)
                 .modes
                 .worktree_dir;
-            let wt = poimen_core::branch_worktree::for_ref(repo_dir, git_ref, &dir)
-                .map_err(|e| Fail::Tool(format!("git worktree: {e}")))?;
+            let wt = poimen_core::branch_worktree::for_ref(
+                &poimen_core::sandbox_roots::load(),
+                repo_dir,
+                git_ref,
+                &dir,
+            )
+            .map_err(|e| Fail::Tool(format!("git worktree: {e}")))?;
             (wt.path, None, true)
         }
     };

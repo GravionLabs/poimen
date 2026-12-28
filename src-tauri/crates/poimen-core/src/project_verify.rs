@@ -8,9 +8,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::project::{self, command_for};
-use crate::sandbox_roots::could_write;
+use crate::sandbox_roots::{Records, could_write};
 use crate::trust::{Gate, Sources, gate};
-use crate::worktree::{main_worktree, toplevel};
+use crate::worktree::{main_worktree_with, toplevel_with};
 
 /// Time limit of a verify without `verifyTimeoutMinutes`.
 const DEFAULT_TIMEOUT_MINUTES: u32 = 10;
@@ -139,15 +139,15 @@ pub enum VerifyRun {
 
 /// Decides for the worktree `cwd` is in: its top level (else `cwd`) is where the command runs,
 /// and the project file and trust of the main checkout (else of that directory) count, so a
-/// worker cannot change its own check.
-pub fn verify_run(home: &Path, cwd: &Path) -> VerifyRun {
-    let dir = toplevel(cwd).unwrap_or_else(|_| cwd.to_path_buf());
-    let root = main_worktree(cwd).unwrap_or_else(|_| dir.clone());
+/// worker cannot change its own check. `records` say what a sandboxed process could write.
+pub fn verify_run(records: &Records, home: &Path, cwd: &Path) -> VerifyRun {
+    let dir = toplevel_with(records, cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let root = main_worktree_with(records, cwd).unwrap_or_else(|_| dir.clone());
     let sources = Sources::read(&root.to_string_lossy());
     match verify_plan(&sources, &crate::settings::trusted_projects(home)) {
         VerifyPlan::None => VerifyRun::None,
         VerifyPlan::Untrusted => VerifyRun::Untrusted,
-        VerifyPlan::Run(_) if could_write(&dir) => VerifyRun::Sandboxed,
+        VerifyPlan::Run(_) if could_write(records, &dir) => VerifyRun::Sandboxed,
         VerifyPlan::Run(command) => VerifyRun::Run { command, dir },
     }
 }
@@ -200,5 +200,38 @@ mod tests {
         let without = sources(r#"{"setup": "make"}"#);
         assert_eq!(verify_plan(&without, &none), VerifyPlan::None);
         assert_eq!(verify_plan(&Sources::default(), &none), VerifyPlan::None);
+    }
+
+    /// Native Windows has no sandbox, so no such record.
+    #[cfg(unix)]
+    #[test]
+    fn a_verify_runs_only_where_no_sandbox_could_write() {
+        use crate::sandbox_roots::{NONE, Roots};
+        let dir = crate::test_dir::TestDir::new("poimen-project-verify-");
+        let root = dir.canonicalize().unwrap();
+        let (home, repo) = (root.join("home"), root.join("repo"));
+        std::fs::create_dir_all(repo.join(".poimen")).unwrap();
+        crate::worktree::git(&root, &["init", "-q", "repo"]).unwrap();
+        // The key of the trust is the path git prints.
+        let key = main_worktree_with(&NONE, &repo).unwrap();
+        let text = r#"{"verify": "make check"}"#;
+        std::fs::write(repo.join(".poimen/config.json"), text).unwrap();
+        let config = crate::settings::config_path(&home);
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        let hash = sha256_hex(text);
+        let trusted = serde_json::json!({ "trustedProjects": { key.to_str().unwrap(): hash } });
+        std::fs::write(config, trusted.to_string()).unwrap();
+
+        let written = Ok(Roots {
+            common: vec![repo.join(".git")],
+            write: vec![repo.clone()],
+        });
+        assert_eq!(verify_run(&written, &home, &repo), VerifyRun::Sandboxed);
+        let run = verify_run(&NONE, &home, &repo);
+        assert!(matches!(run, VerifyRun::Run { .. }), "{run:?}");
+        // Without git the directory itself counts: it is the root of the trusted project.
+        let unreadable = Err("the records cannot be read".to_owned());
+        let run = verify_run(&unreadable, &home, &repo);
+        assert!(!matches!(run, VerifyRun::Run { .. }), "{run:?}");
     }
 }

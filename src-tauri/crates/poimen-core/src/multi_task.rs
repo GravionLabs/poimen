@@ -331,13 +331,14 @@ fn add_repo(
     let base = resolve_base(&root, spec.base.as_deref())?;
     let path_str = path.to_string_lossy().into_owned();
     let local = format!("refs/heads/{branch}");
+    let records = &crate::sandbox_roots::load();
     let exists = git_ok(&root, &["show-ref", "--verify", "--quiet", &local]);
     if exists {
-        add_worktree(&root, path, &[&path_str, branch])?;
+        add_worktree(records, &root, path, &[&path_str, branch])?;
     } else {
         // The new branch does not track its base.
         let args = ["--no-track", "-b", branch, &path_str, &base];
-        add_worktree(&root, path, &args)?;
+        add_worktree(records, &root, path, &args)?;
     }
     made.push(Made {
         root: root.clone(),

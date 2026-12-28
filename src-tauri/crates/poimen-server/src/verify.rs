@@ -16,7 +16,6 @@ use std::sync::{Arc, Mutex};
 use poimen_core::project_verify::{
     VerifyCommand, VerifyPolicy, VerifyRun, verify_argv, verify_run,
 };
-use poimen_core::sandbox_roots;
 use poimen_protocol::prompt_text::is_format;
 use poimen_protocol::report::AgentReport;
 use poimen_protocol::verify::{TerminalVerify, Verify, VerifyStart, VerifyStarted, VerifyStatus};
@@ -208,9 +207,7 @@ impl Shared {
             .map(|t| t.info.cwd.clone())
             .filter(|cwd| !cwd.is_empty())
             .ok_or(VerifyStart::None)?;
-        let run =
-            sandbox_roots::with_dir(&self.sandbox_dir(), || verify_run(home, Path::new(&cwd)));
-        match run {
+        match verify_run(&self.sandbox_records(), home, Path::new(&cwd)) {
             VerifyRun::Run { command, dir } => Ok(Planned { command, dir }),
             VerifyRun::None => Err(VerifyStart::None),
             VerifyRun::Untrusted => Err(VerifyStart::Untrusted),

@@ -1,9 +1,9 @@
 //! Where a new worktree goes (`tasks.worktreeDir`) and the entry in `.git/info/exclude` that
 //! keeps one inside its repository out of `git status`.
 
-use crate::sandbox_roots::{self, Roots};
+use crate::sandbox_roots::{Records, Roots};
 use crate::tasks::TaskVars;
-use crate::worktree::{git, git_ok, normalize};
+use crate::worktree::{git_ok_with, git_with, normalize};
 use crate::worktree_names::{dir_name, expand_dir};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -50,9 +50,9 @@ fn no_shared_link(path: &Path, roots: &Roots) -> Result<(), String> {
 }
 
 /// Where a file or directory poimen makes at `path` lies, without links; an error when a
-/// sandboxed process could have led it elsewhere.
-pub fn place_of(path: &Path) -> Result<PathBuf, String> {
-    no_shared_link(path, &sandbox_roots::load()?)?;
+/// sandboxed process could have led it elsewhere, or when `records` could not be read.
+pub fn place_of(records: &Records, path: &Path) -> Result<PathBuf, String> {
+    no_shared_link(path, records.as_ref().map_err(Clone::clone)?)?;
     let mut rest = Vec::new();
     for dir in path.ancestors() {
         if let Ok(real) = dir.canonicalize() {
@@ -65,11 +65,16 @@ pub fn place_of(path: &Path) -> Result<PathBuf, String> {
 
 /// Runs `git worktree add` with `args`, which makes the worktree `path` of the repository at
 /// `root`.
-pub(crate) fn add_worktree(root: &Path, path: &Path, args: &[&str]) -> Result<(), String> {
-    let place = place_of(path)?;
-    git(root, &[&["worktree", "add"], args].concat())?;
+pub(crate) fn add_worktree(
+    records: &Records,
+    root: &Path,
+    path: &Path,
+    args: &[&str],
+) -> Result<(), String> {
+    let place = place_of(records, path)?;
+    git_with(records, root, &[&["worktree", "add"], args].concat())?;
     // Nothing is removed: what is there now may be somebody else's.
-    if place_of(path)? != place {
+    if place_of(records, path)? != place {
         return Err(format!(
             "{} was replaced while its worktree was made; look there before you use it",
             path.display()
@@ -127,7 +132,7 @@ pub(crate) fn target(root: &Path, setting: &str, vars: &TaskVars, branch: &str) 
 impl Target {
     /// Adds `/<folder>/` to `.git/info/exclude` of the repository at `root` when the worktree lies
     /// inside it and no ignore rule covers it yet. Written once.
-    pub(crate) fn exclude(&self, root: &Path) -> Result<(), String> {
+    pub(crate) fn exclude(&self, records: &Records, root: &Path) -> Result<(), String> {
         // One writer at a time: two starts must not both add the line.
         static WRITING: Mutex<()> = Mutex::new(());
         let top = normalize(root);
@@ -147,7 +152,11 @@ impl Target {
         }
         let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
         // The trailing slash: the worktree does not exist yet, and `dir/` rules must match it.
-        if git_ok(root, &["check-ignore", "-q", "--", &format!("{path}/")]) {
+        if git_ok_with(
+            records,
+            root,
+            &["check-ignore", "-q", "--", &format!("{path}/")],
+        ) {
             return Ok(());
         }
         let mut line = String::from("/");
@@ -160,8 +169,8 @@ impl Target {
         line.push('/');
         // Not `--git-path info/exclude`: git follows a link there before it prints the path.
         let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-        let file = Path::new(&git(root, &common)?).join("info/exclude");
-        place_of(&file)?;
+        let file = Path::new(&git_with(records, root, &common)?).join("info/exclude");
+        place_of(records, &file)?;
         append_line(&file, &line)
             .map_err(|e| format!("{} could not be written: {e}", file.display()))
     }

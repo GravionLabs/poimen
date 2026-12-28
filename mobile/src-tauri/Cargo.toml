@@ -50,7 +50,8 @@ poimen-server = { path = "../../src-tauri/crates/poimen-server" }
 poimen-client = { path = "../../src-tauri/crates/poimen-client" }
 poimen-protocol = { path = "../../src-tauri/crates/poimen-protocol" }
 poimen-pty-host = { path = "../../src-tauri/crates/poimen-pty-host" }
-poimen-core = { path = "../../src-tauri/crates/poimen-core" }
+# The tests find no records of the developer's sandboxes.
+poimen-core = { path = "../../src-tauri/crates/poimen-core", features = ["empty-sandbox-records"] }
 tempfile = "3"
 # The mock runtime: the webview's call to the device key plugin is refused (`keystore/android.rs`).
 tauri = { version = "2", features = ["test"] }

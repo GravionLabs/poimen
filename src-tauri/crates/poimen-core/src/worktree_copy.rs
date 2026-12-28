@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use crate::sandbox_roots::Records;
 use crate::trust::{Gate, Sources};
 use crate::worktree::Worktree;
 
@@ -56,6 +57,7 @@ pub struct CopyReport {
 /// just created and the project files of the main worktree pass `trust::gate` against `trusted`.
 /// Never fails: what could not be copied is in [`CopyReport::skipped`].
 pub fn after_create(
+    records: &Records,
     repo_dir: &str,
     worktree: &Worktree,
     trusted: &BTreeMap<String, String>,
@@ -63,18 +65,23 @@ pub fn after_create(
     if !worktree.created {
         return CopyReport::default();
     }
-    let Ok(main) = crate::worktree::main_worktree(Path::new(repo_dir)) else {
+    let Ok(main) = crate::worktree::main_worktree_with(records, Path::new(repo_dir)) else {
         return CopyReport::default();
     };
-    let main = main.to_string_lossy().into_owned();
-    let root = crate::git::toplevel(&main).unwrap_or(main);
+    let root = crate::worktree::toplevel_with(records, &main).unwrap_or(main);
+    let root = root.to_string_lossy().into_owned();
     let sources = Sources::read(&root);
     let patterns = patterns(&sources);
     if patterns.is_empty() {
         return CopyReport::default();
     }
     match crate::trust::gate(&sources, trusted, None) {
-        Gate::Run { .. } => copy_ignored(Path::new(&root), Path::new(&worktree.path), &patterns),
+        Gate::Run { .. } => copy_ignored(
+            records,
+            Path::new(&root),
+            Path::new(&worktree.path),
+            &patterns,
+        ),
         _ => CopyReport {
             untrusted: true,
             ..CopyReport::default()
@@ -84,9 +91,9 @@ pub fn after_create(
 
 /// [`after_create`] with the trusted projects of the user config under `home` (none: nothing is
 /// trusted), for `task_worktree`.
-pub fn after_task(home: Option<&Path>, repo_dir: &str, worktree: &Worktree) {
+pub fn after_task(records: &Records, home: Option<&Path>, repo_dir: &str, worktree: &Worktree) {
     let trusted = home.map(crate::settings::trusted_projects);
-    after_create(repo_dir, worktree, &trusted.unwrap_or_default());
+    after_create(records, repo_dir, worktree, &trusted.unwrap_or_default());
 }
 
 /// Why `pattern` is refused, `None` when it is a relative path or glob inside the root.
@@ -110,7 +117,12 @@ fn refused(pattern: &str) -> Option<&'static str> {
 
 /// Copies the files of `main` that git ignores and that match `patterns` into `worktree` (same
 /// relative path). Pure apart from git and the file system; the caller has passed the trust gate.
-pub fn copy_ignored(main: &Path, worktree: &Path, patterns: &[String]) -> CopyReport {
+pub fn copy_ignored(
+    records: &Records,
+    main: &Path,
+    worktree: &Path,
+    patterns: &[String],
+) -> CopyReport {
     let mut report = CopyReport::default();
     let mut specs = Vec::new();
     for p in patterns {
@@ -137,7 +149,7 @@ pub fn copy_ignored(main: &Path, worktree: &Path, patterns: &[String]) -> CopyRe
         "--",
     ];
     args.extend(specs.iter().map(String::as_str));
-    let listed = match crate::worktree::git(main, &args) {
+    let listed = match crate::worktree::git_with(records, main, &args) {
         Ok(out) => out,
         Err(e) => {
             report.skipped.push((specs.join(" "), e));

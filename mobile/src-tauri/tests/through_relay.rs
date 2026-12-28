@@ -4,6 +4,8 @@
 
 #[path = "../../../src-tauri/test-support/server_dir.rs"]
 mod server_dir;
+#[path = "../../../src-tauri/test-support/shipped_features.rs"]
+mod shipped_features;
 #[path = "../../../src-tauri/test-support/test_env.rs"]
 mod test_env;
 use server_dir::ServerDir;

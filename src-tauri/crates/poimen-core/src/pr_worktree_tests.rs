@@ -84,6 +84,7 @@ fn an_origin_that_hangs_is_an_error_that_names_the_command_and_the_limit() {
 #[cfg(unix)]
 #[test]
 fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
+    use crate::sandbox_roots::NONE;
     let f = Fixture::new(false);
     crate::remote_git::tests::hang_origin(&f.repo);
     let repo = f.repo.to_str().unwrap();
@@ -95,11 +96,13 @@ fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
             ),
             (
                 "git fetch origin",
-                crate::branch_worktree::for_branch(repo, "fresh", None, TEMPLATE).unwrap_err(),
+                crate::branch_worktree::for_branch(&NONE, repo, "fresh", None, TEMPLATE)
+                    .unwrap_err(),
             ),
             (
                 "git fetch --quiet --no-tags origin -- refs/pull/1/head:",
-                crate::branch_worktree::for_ref(repo, "refs/pull/1/head", TEMPLATE).unwrap_err(),
+                crate::branch_worktree::for_ref(&NONE, repo, "refs/pull/1/head", TEMPLATE)
+                    .unwrap_err(),
             ),
         ]
     });

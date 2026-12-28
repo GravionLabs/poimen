@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use poimen_core::sandbox_profile;
-use poimen_core::sandbox_roots;
+use poimen_core::sandbox_roots::{self, Records};
 use poimen_core::schedules::{Schedules, is_workflow};
 use poimen_protocol::TerminalStatus;
 
@@ -267,6 +267,12 @@ impl Shared {
     /// Where the files of sandboxed starts go; no sandboxed process writes there.
     pub(crate) fn sandbox_dir(&self) -> PathBuf {
         self.state_file.with_file_name("sandbox")
+    }
+
+    /// What the sandboxed processes of this server could write, as recorded now. Read again
+    /// before each step that takes long: a sandbox may have started meanwhile.
+    pub(crate) fn sandbox_records(&self) -> Records {
+        sandbox_roots::load_from(&self.sandbox_dir())
     }
 
     /// The run `wrapped` was made for did not start.

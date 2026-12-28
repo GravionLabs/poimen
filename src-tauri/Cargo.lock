@@ -4016,6 +4016,7 @@ dependencies = [
  "croner",
  "jiff 1.0.3",
  "notify",
+ "poimen-core",
  "poimen-protocol",
  "serde",
  "serde_json",

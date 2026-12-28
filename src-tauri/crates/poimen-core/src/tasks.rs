@@ -237,12 +237,22 @@ pub fn user_modes(config: &serde_json::Value, warnings: &mut Vec<String>) -> Tas
 /// `home` (none: the defaults) with the trusted project file's merged over them
 /// ([`for_project`]).
 pub fn for_dir(home: Option<&std::path::Path>, dir: &str) -> Resolved {
+    for_dir_with(&crate::sandbox_roots::load(), home, dir)
+}
+
+/// [`for_dir`] with given records of the sandboxes.
+pub fn for_dir_with(
+    records: &crate::sandbox_roots::Records,
+    home: Option<&std::path::Path>,
+    dir: &str,
+) -> Resolved {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
         .and_then(|t| crate::jsonc::from_str(&t).ok())
         .unwrap_or(serde_json::Value::Null);
     let user = user_modes(&config, &mut Vec::new());
-    let root = crate::git::toplevel(dir).unwrap_or_else(|| dir.to_owned());
+    let root = crate::worktree::toplevel_with(records, std::path::Path::new(dir))
+        .map_or_else(|_| dir.to_owned(), |top| top.to_string_lossy().into_owned());
     let sources = crate::trust::Sources::read(&root);
     let trusted = home
         .map(crate::settings::trusted_projects)

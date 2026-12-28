@@ -210,17 +210,15 @@ fn a_linked_worktree_commits_and_keeps_its_configuration() {
     let (stdout, stderr) = run(&wrapped, &wrapped.env, &home, &worktree, &[]);
     assert_eq!(stdout, "committed\nworktree\nrepository\n", "{stderr}");
     // The agent's worktree and commits are read outside, the repository it made is not.
-    poimen_core::sandbox_roots::with_dir(&base.join("settings"), || {
-        let head = |dir: &str| {
-            poimen_core::git::run_bytes(
-                &worktree.join(dir).to_string_lossy(),
-                &["log", "-1", "--format=%s"],
-            )
-        };
-        assert_eq!(head("").unwrap(), b"inside\n");
-        assert_eq!(head("own").unwrap(), b"own\n");
-        assert!(head("lib").is_err());
-    });
+    let records = poimen_core::sandbox_roots::load_from(&base.join("settings"));
+    let head = |dir: &str| {
+        let args = ["log", "-1", "--format=%s"];
+        let git = poimen_core::git_command::git_with(&records, worktree.join(dir), &args);
+        git.map(|mut git| git.output().unwrap().stdout)
+    };
+    assert_eq!(head("").unwrap(), b"inside\n");
+    assert_eq!(head("own").unwrap(), b"own\n");
+    assert!(head("lib").is_err());
 }
 
 /// `openssl s_server`, ended when dropped.
