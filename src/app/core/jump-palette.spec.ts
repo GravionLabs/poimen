@@ -1,7 +1,7 @@
 import { Injector, signal } from "@angular/core";
 import { describe, expect, it } from "vitest";
 import { Attention } from "./attention";
-import { JumpPalette, shortAge } from "./jump-palette";
+import { JumpPalette, matchContext, shortAge, type JumpEntry } from "./jump-palette";
 import { Machines } from "./machines";
 import type { Snapshot, Terminal } from "./snapshot";
 import { SpacesStore } from "./spaces-store";
@@ -20,6 +20,7 @@ function setup(
     unread?: string[];
     recent?: Record<string, number>;
     extra?: number;
+    named?: string[];
   } = {},
 ) {
   const snapshot: Snapshot = {
@@ -77,6 +78,8 @@ function setup(
       number: 10 + i,
       agent_status: "idle",
     });
+  for (const [i, label] of (opts.named ?? []).entries())
+    snapshot.spaces.push({ space_id: `n${i}`, label, number: 40 + i, agent_status: "idle" });
   const injector = Injector.create({
     providers: [
       {
@@ -152,6 +155,20 @@ describe("JumpPalette", () => {
     expect(p.entries().map((e) => e.key)).not.toContain("space:s1");
     p.setQuery("feat/42");
     expect(p.entries().map((e) => e.key)).toContain("pane:g1");
+  });
+
+  it("finds the words of a title in any order", () => {
+    const p = setup({ named: ["Close All", "Close Tab"] });
+    p.open(null);
+    p.setQuery("tab close");
+    expect(p.entries().map((e) => e.title)).toEqual(["Close Tab"]);
+  });
+
+  it("ranks initials at the start of a title above the word inside another title", () => {
+    const p = setup({ named: ["Index of files", "Open File"] });
+    p.open(null);
+    p.setQuery("of");
+    expect(p.entries().map((e) => e.title)).toEqual(["Open File", "Index of files"]);
   });
 
   it("matches #123 against label, branch and pull request number", () => {
@@ -261,6 +278,32 @@ describe("JumpPalette", () => {
     expect(p.announcement()).toBe("No results");
     p.setQuery("a");
     expect(p.announcement()).toMatch(/^\d+ results$/);
+  });
+});
+
+describe("matchContext", () => {
+  const entry = (branch: string, dir: string): JumpEntry => ({
+    key: "space:s",
+    kind: "space",
+    icon: "space",
+    title: "s",
+    detail: "",
+    branch,
+    dir,
+    spaceId: "s",
+    disabled: null,
+  });
+
+  it("names a later field with whole word starts before an earlier one with a chance match", () => {
+    expect(matchContext(entry("fix/catalog", "/src/log"), null, "log")).toEqual({
+      field: "directory",
+      text: "/src/log",
+      positions: [5, 6, 7],
+    });
+  });
+
+  it("names the branch first when both fields match alike", () => {
+    expect(matchContext(entry("fix/log", "/src/log"), null, "log")?.field).toBe("branch");
   });
 });
 

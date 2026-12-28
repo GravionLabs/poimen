@@ -386,6 +386,12 @@ describe("CommandPalette", () => {
     expect(first.type === "item" && first.positions).toEqual([0, 1, 2, 3]);
   });
 
+  it("finds the words of a title in any order", () => {
+    palette.open();
+    palette.setQuery("tab close");
+    expect(palette.items()[0].title).toBe("Close Tab");
+  });
+
   it("lists the last run entries under Recent, newest first, without repeating them", async () => {
     palette.open();
     for (const key of ["command:closeTab", "command:refresh", "command:zoomIn"]) {
