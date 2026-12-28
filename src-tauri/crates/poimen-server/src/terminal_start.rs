@@ -245,7 +245,7 @@ pub(crate) fn start_terminal<'a>(
         osc: None,
         hook_agent: None,
         records: records::Records::default(),
-        tokens: Vec::new(),
+        tokens: Default::default(),
         sandboxed: wrapped.is_some(),
         access: access.cloned(),
         boxed_by: wrapped.and_then(|w| w.boxed_by.clone()),

@@ -8,7 +8,7 @@
   "src-tauri/crates/poimen-core/src/layout.rs": 1186,
   "src-tauri/crates/poimen-core/src/settings.rs": 875,
   "src-tauri/crates/poimen-core/src/transcripts.rs": 1030,
-  "src-tauri/crates/poimen-server/src/lib.rs": 840,
+  "src-tauri/crates/poimen-server/src/lib.rs": 825,
   "src-tauri/crates/poimen-server/src/tabs.rs": 986,
   "src-tauri/src/changes.rs": 845,
   "src-tauri/src/github_issues.rs": 907,
