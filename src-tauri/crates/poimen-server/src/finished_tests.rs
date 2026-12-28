@@ -192,7 +192,9 @@ mod slow_git {
     /// A record of the worktree `name`, whose worker is done at `done` and has no terminal left.
     fn finished_record(env: &Env, name: &str, done: u64) -> PathBuf {
         let path = env.dir.join(name);
-        let marked = poimen_core::finished_worktree::mark(&path, name).unwrap();
+        let marked =
+            poimen_core::finished_worktree::mark(&env.shared.sandbox_records(), &path, name)
+                .unwrap();
         lock(&env.shared.finished.state).records.push(Record {
             id: name.into(),
             path: path.display().to_string(),

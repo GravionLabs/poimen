@@ -6,6 +6,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
 
+use crate::sandbox_roots::Records;
+
 /// How long one call to a remote may take.
 pub(crate) const LIMIT: Duration = Duration::from_secs(60);
 
@@ -33,8 +35,13 @@ pub fn timed_out(reason: &str) -> bool {
 /// `git -C dir <args>` for a call that talks to a remote: without a terminal prompt, and killed
 /// with what it started after the limit. The output is trimmed stdout; the error names the command.
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    git_with(&crate::sandbox_roots::load(), dir, args)
+}
+
+/// [`git`] with given records of the sandboxes.
+pub(crate) fn git_with(records: &Records, dir: &Path, args: &[&str]) -> Result<String, String> {
     let limit = OVERRIDE.get().unwrap_or(LIMIT);
-    let mut cmd = crate::git_command::git(dir, args)?;
+    let mut cmd = crate::git_command::git_with(records, dir, args)?;
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     let command = args.join(" ");
     let out = crate::bounded::tree_output_within(cmd, limit).map_err(|e| match e.kind() {

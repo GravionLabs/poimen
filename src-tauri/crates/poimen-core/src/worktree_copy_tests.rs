@@ -1,4 +1,5 @@
 use super::*;
+use crate::sandbox_roots::NONE;
 use crate::worktree::git;
 use tempfile::TempDir;
 
@@ -76,7 +77,7 @@ impl Fixture {
 
     fn copy(&self, patterns: &[&str]) -> CopyReport {
         let patterns: Vec<String> = patterns.iter().map(|p| (*p).to_owned()).collect();
-        copy_ignored(&self.repo, &self.wt, &patterns)
+        copy_ignored(&NONE, &self.repo, &self.wt, &patterns)
     }
 }
 
@@ -253,6 +254,7 @@ fn an_untrusted_project_copies_nothing() {
     let f = Fixture::new(Some(r#"{"worktree": {"copy": [".env"]}}"#), None);
     write(&f.repo.join(".env"), "KEY=1");
     let report = after_create(
+        &NONE,
         f.repo.to_str().unwrap(),
         &f.worktree(true),
         &BTreeMap::new(),
@@ -268,11 +270,16 @@ fn a_trusted_project_copies_into_a_new_worktree_only() {
     write(&f.repo.join(".env"), "KEY=1");
     let trusted = f.trusted();
     // A reused worktree is never changed.
-    let reused = after_create(f.repo.to_str().unwrap(), &f.worktree(false), &trusted);
+    let reused = after_create(
+        &NONE,
+        f.repo.to_str().unwrap(),
+        &f.worktree(false),
+        &trusted,
+    );
     assert_eq!(reused, CopyReport::default());
     assert!(!f.wt.join(".env").exists());
     // From the linked worktree too: the files come from the main worktree.
-    let report = after_create(f.wt.to_str().unwrap(), &f.worktree(true), &trusted);
+    let report = after_create(&NONE, f.wt.to_str().unwrap(), &f.worktree(true), &trusted);
     assert_eq!(report.copied, [".env"]);
     assert_eq!(fs::read_to_string(f.wt.join(".env")).unwrap(), "KEY=1");
 }
@@ -303,7 +310,7 @@ fn task_worktree_copies_the_listed_files_of_a_trusted_project() {
     );
     run(&f.repo, &["push", "-q", "origin", "main"]);
     let repo = f.repo.to_str().unwrap();
-    let wt = crate::worktree::task_worktree(Some(&home), repo, &issue, "agent").unwrap();
+    let wt = crate::worktree::task_worktree(&NONE, Some(&home), repo, &issue, "agent").unwrap();
     assert!(wt.created);
     assert_eq!(
         fs::read_to_string(Path::new(&wt.path).join(".env")).unwrap(),
@@ -311,7 +318,7 @@ fn task_worktree_copies_the_listed_files_of_a_trusted_project() {
     );
     // Without a home nothing is trusted.
     let issue = crate::worktree::Issue { nr: 8, ..issue };
-    let wt = crate::worktree::task_worktree(None, repo, &issue, "agent").unwrap();
+    let wt = crate::worktree::task_worktree(&NONE, None, repo, &issue, "agent").unwrap();
     assert!(wt.created);
     assert!(!Path::new(&wt.path).join(".env").exists());
 }

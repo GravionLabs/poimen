@@ -3,6 +3,7 @@
 
 use super::tests::{Fixture, fetch_in_between, run};
 use super::{Worktree, pr_worktree};
+use crate::sandbox_roots::NONE;
 use std::path::PathBuf;
 
 const URL: &str = "https://dev.azure.com/acme/Web/_git/site";
@@ -95,11 +96,13 @@ fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
             ),
             (
                 "git fetch origin",
-                crate::branch_worktree::for_branch(repo, "fresh", None, TEMPLATE).unwrap_err(),
+                crate::branch_worktree::for_branch(&NONE, repo, "fresh", None, TEMPLATE)
+                    .unwrap_err(),
             ),
             (
                 "git fetch --quiet --no-tags origin -- refs/pull/1/head:",
-                crate::branch_worktree::for_ref(repo, "refs/pull/1/head", TEMPLATE).unwrap_err(),
+                crate::branch_worktree::for_ref(&NONE, repo, "refs/pull/1/head", TEMPLATE)
+                    .unwrap_err(),
             ),
         ]
     });

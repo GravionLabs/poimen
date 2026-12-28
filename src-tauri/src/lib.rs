@@ -80,6 +80,9 @@ mod settings_sound_parse;
 mod settings_transfer;
 mod settings_write;
 mod setup_checks;
+#[cfg(test)]
+#[path = "../test-support/shipped_features.rs"]
+mod shipped_features;
 mod skill_stubs;
 mod snippets;
 mod source_roots;

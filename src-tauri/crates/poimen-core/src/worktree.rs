@@ -3,6 +3,7 @@
 //! Existing worktrees are never modified: no checkout, reset or file change.
 
 pub use crate::pr_worktree::pr_worktree;
+use crate::sandbox_roots::{self, Records};
 use crate::tasks::{TaskVars, expand};
 pub(crate) use crate::worktree_cleanup::spaces_in;
 pub use crate::worktree_cleanup::{
@@ -34,8 +35,14 @@ pub struct Worktree {
     pub created: bool,
 }
 
+/// [`git_with`] with the user's records.
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = crate::git_command::git(dir, args)?
+    git_with(&sandbox_roots::load(), dir, args)
+}
+
+/// The trimmed output of `git -C dir <args>` under what `records` say.
+pub(crate) fn git_with(records: &Records, dir: &Path, args: &[&str]) -> Result<String, String> {
+    let out = crate::git_command::git_with(records, dir, args)?
         .output()
         .map_err(|e| format!("git could not be started: {e}"))?;
     if out.status.success() {
@@ -46,8 +53,14 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
+/// [`git_ok_with`] with the user's records.
 pub(crate) fn git_ok(dir: &Path, args: &[&str]) -> bool {
-    crate::git_command::git(dir, args)
+    git_ok_with(&sandbox_roots::load(), dir, args)
+}
+
+/// Whether `git -C dir <args>` succeeds under what `records` say.
+pub(crate) fn git_ok_with(records: &Records, dir: &Path, args: &[&str]) -> bool {
+    crate::git_command::git_with(records, dir, args)
         .ok()
         .and_then(|mut cmd| cmd.output().ok())
         .is_some_and(|o| o.status.success())
@@ -55,12 +68,23 @@ pub(crate) fn git_ok(dir: &Path, args: &[&str]) -> bool {
 
 /// The top level of the worktree that contains `dir`.
 pub fn toplevel(dir: &Path) -> Result<PathBuf, String> {
-    git(dir, &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
+    toplevel_with(&sandbox_roots::load(), dir)
+}
+
+/// [`toplevel`] with given records.
+pub(crate) fn toplevel_with(records: &Records, dir: &Path) -> Result<PathBuf, String> {
+    git_with(records, dir, &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
 }
 
 /// The main worktree of the repository containing `dir`, also when `dir` is a linked worktree.
 pub fn main_worktree(dir: &Path) -> Result<PathBuf, String> {
-    let common = git(
+    main_worktree_with(&sandbox_roots::load(), dir)
+}
+
+/// [`main_worktree`] with given records.
+pub fn main_worktree_with(records: &Records, dir: &Path) -> Result<PathBuf, String> {
+    let common = git_with(
+        records,
         dir,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?;
@@ -102,25 +126,28 @@ pub fn parse_worktrees(output: &str) -> Vec<(String, Option<String>)> {
 
 /// Creates or reuses the worktree of `issue`: the branch from `branch_template`, the place from
 /// `worktree_dir` (`worktree_dir::target`), relative to the main worktree of the repository of
-/// `repo_dir`.
+/// `repo_dir`. Git runs under what `records` say.
 pub fn ensure(
+    records: &Records,
     repo_dir: &str,
     issue: &Issue,
     branch_template: &str,
     worktree_dir: &str,
 ) -> Result<Worktree, String> {
-    let root = main_worktree(Path::new(repo_dir))?;
+    let root = main_worktree_with(records, Path::new(repo_dir))?;
     let repo = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let vars = TaskVars::new(issue.nr, &issue.title, &issue.url, &repo);
     let branch = expand(branch_template, &vars, None);
-    if branch.trim().is_empty() || git(&root, &["check-ref-format", "--branch", &branch]).is_err() {
+    if branch.trim().is_empty()
+        || git_with(records, &root, &["check-ref-format", "--branch", &branch]).is_err()
+    {
         return Err(format!("{branch:?} is not a valid branch name"));
     }
     let target = crate::worktree_dir::target(&root, worktree_dir, &vars, &branch);
-    crate::branch_worktree::add(&root, branch, &target, None)
+    crate::branch_worktree::add(records, &root, branch, &target, None)
 }
 
 /// Why [`task_worktree`] made no worktree.
@@ -143,21 +170,28 @@ impl std::fmt::Display for TaskWorktreeError {
 /// `task_worktree` of #190: the task mode `mode` of `repo_dir` ([`crate::tasks::for_dir`]) and its
 /// worktree through [`ensure`]; a new one gets the listed ignored files (`worktree_copy`).
 pub fn task_worktree(
+    records: &Records,
     home: Option<&Path>,
     repo_dir: &str,
     issue: &Issue,
     mode: &str,
 ) -> Result<Worktree, TaskWorktreeError> {
-    let resolved = crate::tasks::for_dir(home, repo_dir);
+    let resolved = crate::tasks::for_dir_with(records, home, repo_dir);
     let found = resolved
         .modes
         .modes
         .iter()
         .find(|m| m.name == mode)
         .ok_or_else(|| TaskWorktreeError::UnknownMode(format!("unknown task mode {mode:?}")))?;
-    ensure(repo_dir, issue, &found.branch, &resolved.modes.worktree_dir)
-        .map_err(TaskWorktreeError::Failed)
-        .inspect(|wt| crate::worktree_copy::after_task(home, repo_dir, wt))
+    ensure(
+        records,
+        repo_dir,
+        issue,
+        &found.branch,
+        &resolved.modes.worktree_dir,
+    )
+    .map_err(TaskWorktreeError::Failed)
+    .inspect(|wt| crate::worktree_copy::after_task(records, home, repo_dir, wt))
 }
 
 /// A worktree of a repository and the branch checked out in it.
@@ -189,6 +223,11 @@ mod cleanup_tests;
 #[path = "worktree_cleanup_branch_tests.rs"]
 mod cleanup_branch_tests;
 
+/// Native Windows has no sandbox, so no such record.
+#[cfg(all(test, unix))]
+#[path = "worktree_cleanup_sandbox_tests.rs"]
+mod cleanup_sandbox_tests;
+
 #[cfg(test)]
 #[path = "pr_worktree_tests.rs"]
 mod pr_worktree_tests;
@@ -196,6 +235,7 @@ mod pr_worktree_tests;
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::sandbox_roots::NONE;
     use crate::test_dir::TestDir;
 
     pub(crate) fn run(dir: &Path, args: &[&str]) -> String {
@@ -299,6 +339,7 @@ pub(crate) mod tests {
 
         fn ensure(&self, dir: &Path) -> Result<Worktree, String> {
             ensure(
+                &NONE,
                 dir.to_str().unwrap(),
                 &Self::issue(),
                 "{type}/{nr}-{slug}",
@@ -329,17 +370,17 @@ pub(crate) mod tests {
         )
         .unwrap();
         let repo = f.repo.to_str().unwrap();
-        let wt = task_worktree(Some(&home), repo, &Fixture::issue(), "fix").unwrap();
+        let wt = task_worktree(&NONE, Some(&home), repo, &Fixture::issue(), "fix").unwrap();
         assert_eq!(wt.branch, "fix/7");
         assert_eq!(PathBuf::from(&wt.path), f.base.join("wt-7"));
         assert!(wt.created);
         // The default mode is replaced by the user's list, as in the app.
         assert!(matches!(
-            task_worktree(Some(&home), repo, &Fixture::issue(), "agent"),
+            task_worktree(&NONE, Some(&home), repo, &Fixture::issue(), "agent"),
             Err(TaskWorktreeError::UnknownMode(_))
         ));
         // Without a home: the default `agent` mode.
-        let wt = task_worktree(None, repo, &Fixture::issue(), "agent").unwrap();
+        let wt = task_worktree(&NONE, None, repo, &Fixture::issue(), "agent").unwrap();
         assert_eq!(wt.branch, "feat/7-add-thing");
     }
 

@@ -3,9 +3,10 @@
 use crate::fetched_ref::FetchedRef;
 use crate::remote::Remote;
 use crate::remote_git;
+use crate::sandbox_roots::{self, Records};
 use crate::tasks::TaskVars;
 use crate::worktree::{
-    Worktree, canonical, git, git_ok, listed_path, main_worktree, parse_worktrees,
+    Worktree, canonical, git_ok_with, git_with, listed_path, main_worktree_with, parse_worktrees,
 };
 use crate::worktree_dir::add_worktree;
 use std::path::Path;
@@ -27,7 +28,8 @@ pub fn pr_worktree(
     head_ref: Option<&str>,
     worktree_dir: &str,
 ) -> Result<Worktree, String> {
-    let root = main_worktree(Path::new(repo_dir))?;
+    let records = &sandbox_roots::load();
+    let root = main_worktree_with(records, Path::new(repo_dir))?;
     let repo = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -44,12 +46,16 @@ pub fn pr_worktree(
         branch,
         _fetched,
     } = if azure {
-        source_branch_head(&root, nr, head_ref)?
+        source_branch_head(records, &root, nr, head_ref)?
     } else {
-        pull_ref_head(&root, nr, head_ref)?
+        pull_ref_head(records, &root, nr, head_ref)?
     };
 
-    let listed = parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?);
+    let listed = parse_worktrees(&git_with(
+        records,
+        &root,
+        &["worktree", "list", "--porcelain"],
+    )?);
     if let Some((existing, _)) = listed
         .iter()
         .find(|(_, b)| b.as_deref() == Some(branch.as_str()))
@@ -89,26 +95,36 @@ pub fn pr_worktree(
         };
     }
 
-    crate::worktree_dir::place_of(path)?;
-    target.exclude(&root)?;
+    crate::worktree_dir::place_of(records, path)?;
+    target.exclude(records, &root)?;
     let local = format!("refs/heads/{branch}");
-    if git_ok(&root, &["show-ref", "--verify", "--quiet", &local]) {
+    if git_ok_with(records, &root, &["show-ref", "--verify", "--quiet", &local]) {
         // Only forward: a local branch with commits of its own stays as it is.
-        if git_ok(&root, &["merge-base", "--is-ancestor", &local, &head]) {
-            git(&root, &["update-ref", &local, &head])?;
+        if git_ok_with(
+            records,
+            &root,
+            &["merge-base", "--is-ancestor", &local, &head],
+        ) {
+            git_with(records, &root, &["update-ref", &local, &head])?;
             let upstream = format!("{branch}@{{upstream}}");
-            if azure && !git_ok(&root, &["rev-parse", "--verify", "--quiet", &upstream]) {
+            if azure
+                && !git_ok_with(
+                    records,
+                    &root,
+                    &["rev-parse", "--verify", "--quiet", &upstream],
+                )
+            {
                 let to = format!("--set-upstream-to=origin/{branch}");
-                git(&root, &["branch", &to, &branch])?;
+                git_with(records, &root, &["branch", &to, &branch])?;
             }
         }
-        add_worktree(&root, path, &[&path_str, &branch])?;
+        add_worktree(records, &root, path, &[&path_str, &branch])?;
     } else if own.is_some() {
         let remote = format!("origin/{branch}");
         let args = ["--track", "-b", &branch, &path_str, &remote];
-        add_worktree(&root, path, &args)?;
+        add_worktree(records, &root, path, &args)?;
     } else {
-        add_worktree(&root, path, &["-b", &branch, &path_str, &head])?;
+        add_worktree(records, &root, path, &["-b", &branch, &path_str, &head])?;
     }
     Ok(Worktree {
         path: path_str,
@@ -118,23 +134,28 @@ pub fn pr_worktree(
 }
 
 /// The commit of a pull request and the branch it is checked out on.
-struct Head {
+struct Head<'a> {
     head: String,
     /// The branch of `origin` to track, when `branch` is it.
     own: Option<String>,
     branch: String,
     /// The temporary ref that holds `head`, when the fetch made one.
-    _fetched: Option<FetchedRef>,
+    _fetched: Option<FetchedRef<'a>>,
 }
 
 /// Fetches the source branch of an Azure DevOps pull request.
-fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<Head, String> {
+fn source_branch_head<'a>(
+    records: &'a Records,
+    root: &Path,
+    nr: u64,
+    head_ref: Option<&str>,
+) -> Result<Head<'a>, String> {
     let name = head_ref
         .map(str::trim)
         .filter(|h| !h.is_empty())
         .ok_or_else(|| format!("pull request #{nr} has no source branch name"))?;
     // `--branch` also expands `@{-1}`, which the comparison rejects.
-    if git(root, &["check-ref-format", "--branch", name])
+    if git_with(records, root, &["check-ref-format", "--branch", name])
         .ok()
         .as_deref()
         != Some(name)
@@ -145,7 +166,11 @@ fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<He
     }
     let remote = format!("refs/remotes/origin/{name}");
     let source = format!("refs/heads/{name}");
-    if let Err(e) = remote_git::git(root, &["fetch", "origin", &format!("+{source}:{remote}")]) {
+    if let Err(e) = remote_git::git_with(
+        records,
+        root,
+        &["fetch", "origin", &format!("+{source}:{remote}")],
+    ) {
         let failed = |e: &str| {
             format!(
                 "the source branch {name} of pull request #{nr} could not be fetched from origin: {e}"
@@ -156,7 +181,7 @@ fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<He
         }
         // Asked separately: the text of a failed fetch is translated.
         return Err(
-            match remote_git::git(root, &["ls-remote", "origin", &source]) {
+            match remote_git::git_with(records, root, &["ls-remote", "origin", &source]) {
                 Ok(found) if found.is_empty() => {
                     format!("the source branch {name} of pull request #{nr} is not on origin")
                 }
@@ -165,7 +190,11 @@ fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<He
             },
         );
     }
-    let head = git(root, &["rev-parse", &format!("{remote}^{{commit}}")])?;
+    let head = git_with(
+        records,
+        root,
+        &["rev-parse", &format!("{remote}^{{commit}}")],
+    )?;
     Ok(Head {
         head,
         own: Some(name.to_owned()),
@@ -175,8 +204,13 @@ fn source_branch_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<He
 }
 
 /// Fetches `refs/pull/<nr>/head` of a GitHub pull request.
-fn pull_ref_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<Head, String> {
-    let fetched = FetchedRef::fetch(root, &format!("refs/pull/{nr}/head"))
+fn pull_ref_head<'a>(
+    records: &'a Records,
+    root: &Path,
+    nr: u64,
+    head_ref: Option<&str>,
+) -> Result<Head<'a>, String> {
+    let fetched = FetchedRef::fetch(records, root, &format!("refs/pull/{nr}/head"))
         .map_err(|e| format!("pull request #{nr} could not be fetched from origin: {e}"))?;
     let head = fetched
         .commit()
@@ -184,17 +218,20 @@ fn pull_ref_head(root: &Path, nr: u64, head_ref: Option<&str>) -> Result<Head, S
 
     // An own pull request: its head branch exists on origin at the same commit.
     let own = match head_ref.map(str::trim).filter(|h| !h.is_empty()) {
-        Some(h) if git(root, &["check-ref-format", "--branch", h]).is_ok() => {
+        Some(h) if git_with(records, root, &["check-ref-format", "--branch", h]).is_ok() => {
             let spec = format!("+refs/heads/{h}:refs/remotes/origin/{h}");
             let tracking = format!("refs/remotes/origin/{h}^{{commit}}");
-            match remote_git::git(root, &["fetch", "origin", &spec]) {
+            match remote_git::git_with(records, root, &["fetch", "origin", &spec]) {
                 // Not an answer: the branch may well be the one of this pull request.
                 Err(e) if remote_git::timed_out(&e) => {
                     return Err(format!(
                         "pull request #{nr} could not be fetched from origin: {e}"
                     ));
                 }
-                Ok(_) if git(root, &["rev-parse", &tracking]).is_ok_and(|sha| sha == head) => {
+                Ok(_)
+                    if git_with(records, root, &["rev-parse", &tracking])
+                        .is_ok_and(|sha| sha == head) =>
+                {
                     Some(h.to_owned())
                 }
                 _ => None,

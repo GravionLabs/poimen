@@ -405,8 +405,14 @@ pub fn prepare_task(
         .iter()
         .find(|m| m.name == mode)
         .ok_or_else(|| format!("unknown task mode {mode:?}"))?;
-    let wt = worktree::ensure(dir, issue, &found.branch, &resolved.modes.worktree_dir)
-        .map_err(|e| format!("git worktree: {e}"))?;
+    let wt = worktree::ensure(
+        &poimen_core::sandbox_roots::load(),
+        dir,
+        issue,
+        &found.branch,
+        &resolved.modes.worktree_dir,
+    )
+    .map_err(|e| format!("git worktree: {e}"))?;
     let mut create = SpaceCreate::with_layout(plan.label, wt.path);
     create.command = Some(plan.command);
     Ok(Prepared {

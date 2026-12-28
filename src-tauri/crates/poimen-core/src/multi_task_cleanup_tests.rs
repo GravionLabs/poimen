@@ -1,9 +1,11 @@
 use super::*;
 use crate::project::{OUTPUT_CAP, PROJECT_FILE, RunResult, TEARDOWN_TIMEOUT};
+use crate::sandbox_roots::NONE;
 use crate::snapshot::{Snapshot, Space, Terminal};
 use crate::trust::sha256_hex;
 use crate::worktree::git;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
 use tempfile::TempDir;
@@ -200,7 +202,22 @@ impl Task {
     fn cleanup_with(
         &self,
         merged: &MergedOf<'_>,
-        trusted: &BTreeMap<String, String>,
+        projects: &BTreeMap<String, String>,
+        spaces: &FakeSpaces,
+        confirmed: Confirmed,
+        runner: &Runner,
+    ) -> Report {
+        let trust = Trust {
+            projects,
+            records: &NONE,
+        };
+        self.cleanup_trusting(merged, trust, spaces, confirmed, runner)
+    }
+
+    fn cleanup_trusting(
+        &self,
+        merged: &MergedOf<'_>,
+        trust: Trust<'_>,
         spaces: &FakeSpaces,
         confirmed: Confirmed,
         runner: &Runner,
@@ -209,7 +226,7 @@ impl Task {
             &self.folder,
             &self.repos,
             merged,
-            trusted,
+            trust,
             spaces,
             confirmed,
             runner,
@@ -270,7 +287,10 @@ fn the_plan_lists_the_state_of_each_repository_and_touches_nothing() {
         &task.folder,
         &task.repos,
         &merged,
-        &BTreeMap::new(),
+        Trust {
+            projects: &BTreeMap::new(),
+            records: &NONE,
+        },
         &task.space(),
     )
     .unwrap();
@@ -600,7 +620,7 @@ fn trust_at_another_spelling_of_the_clone_path_runs_the_teardown() {
 #[cfg(unix)]
 #[test]
 fn the_teardown_where_a_sandboxed_agent_wrote_is_skipped_after_a_confirmation() {
-    use crate::sandbox_roots::{Roots, record, with_dir};
+    use crate::sandbox_roots::{Roots, load_from, record};
     let text = r#"{"teardown":"make down"}"#;
     let task = Task::new(Some(text));
     let settings = task.folder.with_file_name("settings");
@@ -615,9 +635,11 @@ fn the_teardown_where_a_sandboxed_agent_wrote_is_skipped_after_a_confirmation() 
             skip_teardown,
             ..Confirmed::default()
         };
-        with_dir(&settings, || {
-            task.cleanup_with(&all_merged, &trusted, &spaces, confirmed, &runner)
-        })
+        let trust = Trust {
+            projects: &trusted,
+            records: &load_from(&settings),
+        };
+        task.cleanup_trusting(&all_merged, trust, &spaces, confirmed, &runner)
     };
     let report = clean(false);
     let states: Vec<_> = report.plan.repos.iter().map(|r| r.teardown).collect();

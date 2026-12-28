@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use poimen_core::snapshot::{self, Snapshot};
+use poimen_core::trust::Trust;
 use poimen_core::{branch_worktree, worktree};
 use poimen_protocol::{
     self as proto, ErrorCode, SpaceClose, WorktreeCleanup, WorktreeCleanupResult, WorktreeCreate,
@@ -23,17 +24,20 @@ pub(crate) fn worktree_create(shared: &Arc<Shared>, p: WorktreeCreate) -> ApiRes
             format!("{} is not a directory", p.repo_dir),
         ));
     }
+    let records = &shared.sandbox_records();
     if p.branch.is_some() || p.git_ref.is_some() {
         let home = shared.home.as_deref();
-        let dir = poimen_core::tasks::for_dir(home, &p.repo_dir)
+        let dir = poimen_core::tasks::for_dir_with(records, home, &p.repo_dir)
             .modes
             .worktree_dir;
         let made = match (&p.branch, &p.git_ref) {
-            (Some(branch), _) => branch_worktree::for_branch(&p.repo_dir, branch, None, &dir)
-                .map(|wt| (wt.path, wt.branch, wt.created)),
+            (Some(branch), _) => {
+                branch_worktree::for_branch(records, &p.repo_dir, branch, None, &dir)
+                    .map(|wt| (wt.path, wt.branch, wt.created))
+            }
             (None, git_ref) => {
                 let git_ref = git_ref.as_deref().unwrap_or_default();
-                branch_worktree::for_ref(&p.repo_dir, git_ref, &dir)
+                branch_worktree::for_ref(records, &p.repo_dir, git_ref, &dir)
                     .map(|wt| (wt.path, String::new(), true))
             }
         };
@@ -49,7 +53,13 @@ pub(crate) fn worktree_create(shared: &Arc<Shared>, p: WorktreeCreate) -> ApiRes
         title: p.issue.title,
         url: p.issue.url,
     };
-    match worktree::task_worktree(shared.home.as_deref(), &p.repo_dir, &issue, &p.mode) {
+    match worktree::task_worktree(
+        records,
+        shared.home.as_deref(),
+        &p.repo_dir,
+        &issue,
+        &p.mode,
+    ) {
         Ok(wt) => Ok(json!(WorktreeCreateResult {
             path: wt.path,
             branch: wt.branch,
@@ -77,7 +87,9 @@ pub(crate) fn worktree_cleanup(shared: &Arc<Shared>, p: WorktreeCleanup) -> ApiR
         Err(repos::EnsureError::Occupied(m)) => return Err((ErrorCode::Conflict, m)),
         Err(repos::EnsureError::Failed(m)) => return Err((ErrorCode::Internal, m)),
     };
-    let root = worktree::main_worktree(&path).map_err(|e| (ErrorCode::Internal, e))?;
+    let records = &shared.sandbox_records();
+    let root =
+        worktree::main_worktree_with(records, &path).map_err(|e| (ErrorCode::Internal, e))?;
     let config = home
         .and_then(|h| std::fs::read_to_string(poimen_core::settings::config_path(h)).ok())
         .and_then(|t| poimen_core::jsonc::from_str::<Value>(&t).ok())
@@ -99,7 +111,10 @@ pub(crate) fn worktree_cleanup(shared: &Arc<Shared>, p: WorktreeCleanup) -> ApiR
         &root,
         &merged,
         &user,
-        &trusted,
+        Trust {
+            projects: &trusted,
+            records,
+        },
         &ServerSpaces(shared),
         p.focused_space.as_deref(),
         p.skip_teardown,

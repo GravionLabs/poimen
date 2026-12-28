@@ -1,8 +1,9 @@
 //! What sandboxed processes may write, kept after they ended: a repository they wrote can name
 //! programs in its configuration, which git would start outside the sandbox. The sandbox engine
-//! records a start with [`record`]; [`crate::git_command`] asks [`load`] before every git call.
+//! records a start with [`record`]. Who starts something in a repository reads the [`Records`] with
+//! [`load_from`] or [`load`] and passes them on: [`crate::git_command`] and [`could_write`] decide
+//! with what they are given.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,10 @@ pub struct Roots {
     /// Everything a sandboxed process could write.
     pub write: Vec<PathBuf>,
 }
+
+/// The records as they were read, or why they could not be read. Whoever decides with them keeps
+/// the error: it means that nothing is trusted, never that there are no records.
+pub type Records = Result<Roots, String>;
 
 #[derive(Serialize, Deserialize)]
 struct Record {
@@ -238,7 +243,7 @@ fn read(dir: &Path) -> std::io::Result<Vec<(PathBuf, Record)>> {
 
 /// What the starts recorded in the settings directory `dir` could write. A record that cannot be
 /// read is an error: without it a git call would trust too much.
-pub fn load_from(dir: &Path) -> Result<Roots, String> {
+pub fn load_from(dir: &Path) -> Records {
     let dir = dir.join(DIR);
     let records = read(&dir).map_err(|e| format!("{} cannot be read: {e}", dir.display()))?;
     let mut roots = Roots::default();
@@ -248,60 +253,67 @@ pub fn load_from(dir: &Path) -> Result<Roots, String> {
     Ok(roots)
 }
 
-thread_local! {
-    static OVERRIDE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
-}
-
-/// Runs `f` with the records of the settings directory `dir` on this thread: the server's own,
-/// or a test's.
-pub fn with_dir<T>(dir: &Path, f: impl FnOnce() -> T) -> T {
-    let before = OVERRIDE.replace(Some(dir.to_owned()));
-    let result = f();
-    OVERRIDE.set(before);
-    result
-}
-
-/// A test binary of cargo (in `deps/`, or `out/` in the newer build directory): its repositories lie in the temp directory,
-/// which the developer's own sandboxes may write.
-fn in_cargo_test() -> bool {
-    static TEST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *TEST.get_or_init(|| {
-        cfg!(debug_assertions)
-            && std::env::current_exe()
-                .ok()
-                .and_then(|exe| {
-                    exe.parent()
-                        .map(|dir| dir.ends_with("deps") || dir.ends_with("out"))
-                })
-                .unwrap_or(false)
-    })
-}
-
 /// Why the teardown of a worktree a sandboxed agent could write does not run: the trust is in the
 /// command, not in the files it starts.
 pub const TEARDOWN_NOT_RUN: &str = "its teardown did not run, because a sandboxed agent could \
     change the files it uses: look at them, run the teardown yourself and remove the worktree";
 
-/// Whether a sandboxed process could write the files in `dir`; also when nobody can tell.
-pub fn could_write(dir: &Path) -> bool {
-    load().map_or(true, |roots| roots.writable(&canonical(dir)))
+/// Whether a sandboxed process could write the files in `dir`; also when the records cannot be
+/// read, because then nobody can tell.
+pub fn could_write(records: &Records, dir: &Path) -> bool {
+    records
+        .as_ref()
+        .map_or(true, |roots| roots.writable(&canonical(dir)))
 }
 
-/// What the sandboxed processes of this user could write.
-pub fn load() -> Result<Roots, String> {
-    if let Some(dir) = OVERRIDE.with_borrow(Clone::clone) {
-        return load_from(&dir);
-    }
-    if in_cargo_test() {
+/// What the sandboxed processes of this user could write, for a caller that works for the user as
+/// a whole. The server has a directory of its own and gives it to [`load_from`].
+///
+/// With the feature `empty-sandbox-records`, which only `[dev-dependencies]` switch on, a debug
+/// build finds no records: the repositories of the tests lie in the temp directory, which the
+/// developer's own sandboxes may write.
+pub fn load() -> Records {
+    if cfg!(all(debug_assertions, feature = "empty-sandbox-records")) {
         return Ok(Roots::default());
     }
     load_from(&poimen_protocol::files::state_file_path().with_file_name("sandbox"))
 }
 
+/// The records of a test in which no sandbox ran.
+#[cfg(test)]
+pub(crate) static NONE: Records = Ok(Roots {
+    common: Vec::new(),
+    write: Vec::new(),
+});
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+
+    #[test]
+    fn a_sandbox_could_write_what_is_recorded_and_everything_when_nobody_can_tell() {
+        let dir = TestDir::new("poimen-sandbox-roots-");
+        let root = dir.canonicalize().unwrap();
+        let settings = root.join("settings");
+        let (inside, outside) = (root.join("wt/src"), root.join("wt2"));
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let roots = Roots {
+            common: Vec::new(),
+            write: vec![root.join("wt")],
+        };
+        assert!(!could_write(&load_from(&settings), &inside));
+        record(&settings, &root.join("wt"), roots, Vec::new()).unwrap();
+        let records = load_from(&settings);
+        assert!(could_write(&records, &inside));
+        assert!(!could_write(&records, &outside));
+
+        std::fs::write(settings.join("roots/broken.json"), "{").unwrap();
+        let unreadable = load_from(&settings);
+        assert!(could_write(&unreadable, &inside));
+        assert!(could_write(&unreadable, &outside));
+    }
 
     #[test]
     fn the_repository_of_a_gone_worktree_stays_recorded_until_it_is_gone() {

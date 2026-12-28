@@ -3,12 +3,15 @@
 
 use std::collections::HashMap;
 use std::io::Read;
+use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use crate::git_command::git;
+use crate::sandbox_roots::{self, Records};
+use crate::worktree::{git_ok_with, git_with};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RepoInfo {
@@ -313,7 +316,13 @@ pub fn origin_url(dir: &str) -> Option<String> {
 /// The ref work is based on, without fetching: `origin/release/next` if it exists, else the
 /// default branch of `origin` (`refs/remotes/origin/HEAD`); `None` when there is neither.
 pub fn base_ref(dir: &str) -> Option<String> {
-    if run_bytes(
+    base_ref_with(&sandbox_roots::load(), Path::new(dir))
+}
+
+/// [`base_ref`] with given records of the sandboxes.
+pub(crate) fn base_ref_with(records: &Records, dir: &Path) -> Option<String> {
+    if git_ok_with(
+        records,
         dir,
         &[
             "rev-parse",
@@ -321,13 +330,11 @@ pub fn base_ref(dir: &str) -> Option<String> {
             "--quiet",
             "refs/remotes/origin/release/next",
         ],
-    )
-    .is_ok()
-    {
+    ) {
         return Some("origin/release/next".into());
     }
-    let head = run_bytes(dir, &["symbolic-ref", "refs/remotes/origin/HEAD"]).ok()?;
-    let head = String::from_utf8_lossy(&head).trim().to_owned();
+    let args = ["symbolic-ref", "refs/remotes/origin/HEAD"];
+    let head = git_with(records, dir, &args).ok()?;
     let name = head.strip_prefix("refs/remotes/").unwrap_or(&head);
     (!name.is_empty()).then(|| name.to_owned())
 }

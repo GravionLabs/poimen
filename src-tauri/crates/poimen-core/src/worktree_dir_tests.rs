@@ -1,6 +1,8 @@
 use super::*;
 use crate::branch_worktree::for_branch;
+use crate::sandbox_roots::NONE;
 use crate::tasks::DEFAULT_WORKTREE_DIR;
+use crate::worktree::git;
 use crate::worktree::{Issue, Worktree, ensure, main_worktree, pr_worktree};
 use tempfile::TempDir;
 
@@ -23,7 +25,7 @@ fn repo() -> (TempDir, PathBuf) {
 }
 
 fn make(repo: &Path, branch: &str, setting: &str) -> Worktree {
-    for_branch(repo.to_str().unwrap(), branch, Some("main"), setting).unwrap()
+    for_branch(&NONE, repo.to_str().unwrap(), branch, Some("main"), setting).unwrap()
 }
 
 /// The lines of `.git/info/exclude` that are not comments.
@@ -56,6 +58,7 @@ fn a_task_worktree_lands_below_the_default_folder_and_status_stays_clean() {
         url: String::new(),
     };
     let wt = ensure(
+        &NONE,
         repo.to_str().unwrap(),
         &issue,
         "{type}/{nr}-{slug}",
@@ -98,6 +101,7 @@ fn a_task_titled_like_a_device_gets_a_worktree() {
         url: String::new(),
     };
     let made = ensure(
+        &NONE,
         repo.to_str().unwrap(),
         &issue,
         "task/{nr}",
@@ -222,6 +226,7 @@ fn a_template_gives_the_whole_path_as_before() {
 fn a_refused_start_writes_no_entry() {
     let (_tmp, repo) = repo();
     for_branch(
+        &NONE,
         repo.to_str().unwrap(),
         "one",
         Some("nope"),
@@ -277,7 +282,7 @@ fn a_sibling_pull_request_worktree_on_another_branch_is_still_returned() {
 mod shared {
     use super::super::*;
     use crate::branch_worktree::{for_branch, for_ref};
-    use crate::sandbox_roots::{Roots, record, with_dir};
+    use crate::sandbox_roots::{Roots, load_from, record};
     use crate::test_dir::TestDir;
     use crate::worktree::tests::run;
     use std::os::unix::fs::symlink;
@@ -303,16 +308,17 @@ mod shared {
         let (_dir, root, app) = case();
         let repo = app.to_str().unwrap();
         symlink(root.join("elsewhere"), app.join(".worktrees")).unwrap();
-        with_dir(&root.join("settings"), || {
-            let branch = for_branch(repo, "x", Some("main"), ".worktrees").map(drop);
-            let detached = for_ref(repo, "main", ".worktrees").map(drop);
+        let records = load_from(&root.join("settings"));
+        {
+            let branch = for_branch(&records, repo, "x", Some("main"), ".worktrees").map(drop);
+            let detached = for_ref(&records, repo, "main", ".worktrees").map(drop);
             // The user's own link leads into the checkout, where the agent's link leads out.
             symlink(app.join(".worktrees"), root.join("trees")).unwrap();
-            let through = for_branch(repo, "x", Some("main"), "../trees").map(drop);
+            let through = for_branch(&records, repo, "x", Some("main"), "../trees").map(drop);
             for made in [branch, detached, through] {
                 assert!(made.unwrap_err().contains("is a link a sandboxed agent"));
             }
-        });
+        }
         assert_eq!(
             std::fs::read_dir(root.join("elsewhere")).unwrap().count(),
             0
@@ -325,10 +331,11 @@ mod shared {
         let (_dir, root, app) = case();
         let repo = app.to_str().unwrap();
         symlink(root.join("elsewhere"), root.join("trees")).unwrap();
-        with_dir(&root.join("settings"), || {
-            for_branch(repo, "x", Some("main"), "../trees").unwrap();
-            for_branch(repo, "y", Some("main"), ".worktrees").unwrap();
-        });
+        let records = load_from(&root.join("settings"));
+        {
+            for_branch(&records, repo, "x", Some("main"), "../trees").unwrap();
+            for_branch(&records, repo, "y", Some("main"), ".worktrees").unwrap();
+        }
         assert!(root.join("elsewhere/x/.git").exists());
         assert!(app.join(".worktrees/y/.git").exists());
     }
@@ -342,10 +349,17 @@ mod shared {
         let _ = std::fs::remove_file(&exclude);
         std::fs::create_dir_all(exclude.parent().unwrap()).unwrap();
         symlink(&theirs, &exclude).unwrap();
-        with_dir(&root.join("settings"), || {
-            let made = for_branch(app.to_str().unwrap(), "x", Some("main"), "made-here");
+        let records = load_from(&root.join("settings"));
+        {
+            let made = for_branch(
+                &records,
+                app.to_str().unwrap(),
+                "x",
+                Some("main"),
+                "made-here",
+            );
             assert!(made.unwrap_err().contains("is a link a sandboxed agent"));
-        });
+        }
         assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "mine\n");
     }
 }
