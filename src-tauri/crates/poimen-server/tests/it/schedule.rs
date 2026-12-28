@@ -150,12 +150,9 @@ impl Dirs {
 
     fn start(&self) -> Env<'_> {
         let config = Config {
-            socket: self.root.join("run").join("server.sock"),
-            state_file: self.root.join("state").join("server.json"),
-            history_dir: self.root.join("state").join("history"),
             scrollback: 100,
             home: Some(self.root.join("home")),
-            pty_host: crate::server_dir::pty_host(&self.root),
+            ..crate::server_dir::config_in(&self.root)
         };
         let server = ServerDir::bind_after_restart(&config);
         let clock = Arc::clone(&self.clock);

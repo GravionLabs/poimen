@@ -62,12 +62,8 @@ fn fixture() -> Fixture {
     std::fs::write(&run, script).unwrap();
     std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)).unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..crate::server_dir::config_in(&dir)
     };
     let server = Server::bind(config.clone()).unwrap();
     server.set_program(run.display().to_string());

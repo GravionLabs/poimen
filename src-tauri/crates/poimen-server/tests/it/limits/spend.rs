@@ -52,11 +52,8 @@ impl Env {
     fn start(&self, n: u32) -> Running {
         let config = Config {
             socket: self.dir.join(format!("run{n}")).join("server.sock"),
-            state_file: self.state("server.json"),
-            history_dir: self.state("history"),
-            scrollback: 1000,
             home: Some(self.dir.join("home")),
-            pty_host: crate::server_dir::pty_host(&self.dir),
+            ..self.dir.config()
         };
         let server = ServerDir::bind_after_restart(&config);
         server.set_limit_source(Arc::new(Window5h {

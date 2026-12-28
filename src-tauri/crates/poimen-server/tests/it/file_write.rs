@@ -20,12 +20,8 @@ impl Env {
     fn new() -> Self {
         let dir = ServerDir::new("poimen-file-write-");
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir.join("state").join("history"),
             scrollback: 100,
-            home: None,
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
         let server = Server::bind(config.clone()).expect("bind");
         dir.serve(server);

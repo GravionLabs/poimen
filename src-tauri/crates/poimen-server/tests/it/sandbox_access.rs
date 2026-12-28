@@ -114,14 +114,9 @@ impl Env {
             env!("CARGO_BIN_EXE_poimen-server")
         );
         write_script(&base.join("server"), &program);
-        let state = base.join("state");
         let config = Config {
-            socket: base.join("run/server.sock"),
-            state_file: state.join("server.json"),
-            history_dir: state.join("history"),
-            scrollback: 1000,
             home: Some(base.join("home")),
-            pty_host: crate::server_dir::pty_host(&base),
+            ..crate::server_dir::config_in(&base)
         };
         let user = Client::new(&config.socket);
         let mut env = Self {

@@ -17,6 +17,8 @@ Do not take the guard as a temporary (`Tracker::new(&helper())` followed by more
 
 An integration test with a server or a PTY host uses `ServerDir` (`src-tauri/test-support/server_dir.rs`, included with `#[path]`): `dir.serve(server)` serves it, or `dir.watch(&socket)` registers a server the test starts itself.
 On drop the guard shuts every such server down with its terminals, waits until it is done, kills the PTY hosts a server left running and then removes the directory.
+A server takes its `Config` from `dir.config()` (`server_dir::config_in(&path)` for another directory), and the test names only what differs: `let config = Config { home: Some(home), ..dir.config() };`, then `dir.serve(Server::bind(config.clone()).unwrap())` and `Client::new(&config.socket)`.
+The `test-server-config` ratchet counts the server configs a test writes without such a `..` base; its baseline names the files that are not converted yet and only shrinks.
 A `TempDir` alone is not enough there: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back (#1479).
 
 A directory for a socket (`ServerDir::new`, `TestDir::for_socket`, `temp_socket`) lies on Unix in `test_tmpdir::base()` (`src-tauri/test-support/test_tmpdir.rs`): the directory `TEST_TMPDIR` names when it is set and not empty, else `/tmp`.

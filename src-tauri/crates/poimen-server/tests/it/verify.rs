@@ -140,14 +140,13 @@ impl Dirs {
         let refuse = self.root.join("no-host");
         let config = Config {
             socket: self.root.join(run).join("server.sock"),
-            state_file: self.root.join("state").join("server.json"),
-            history_dir: self.root.join("state").join("history"),
             scrollback: 100,
             home,
             pty_host: PtyHost::launch(move |start| match refuse.exists() {
                 true => Err("no\nhost".into()),
                 false => host(start),
             }),
+            ..crate::server_dir::config_in(&self.root)
         };
         let server = ServerDir::bind_after_restart(&config);
         server.set_events_dir(Some(self.root.join("events")));
