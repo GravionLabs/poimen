@@ -46,7 +46,7 @@ Needs the Rust toolchain (`rustup`, the version comes from `rust-toolchain.toml`
 
 The full list of verify commands, the ratchets and `pnpm check:changed` are in [AGENTS.md](AGENTS.md), "Verification".
 
-CI (`.github/workflows/ci.yml`, built on GravionLabs/ci) runs the frontend checks and `cargo fmt`, `clippy` and the tests of `src-tauri` on every pull request, and on `windows-latest` the tests of the server crates and `clippy` of the app crate; its gate job `ci` and the `pr-checks / PR checks` job are the required checks.
+CI (`.github/workflows/ci.yml`, built on GravionLabs/ci) runs the frontend checks and `cargo fmt`, `clippy` and the tests of `src-tauri` on every pull request, on `windows-latest` the tests of the server crates and `clippy` of the app crate, and on `macos-latest` (Apple silicon) `clippy` and the tests of the server crates; its gate job `ci` and the `pr-checks / PR checks` job are the required checks.
 
 ### Editors
 

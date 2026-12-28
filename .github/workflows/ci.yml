@@ -389,6 +389,43 @@ jobs:
         working-directory: src-tauri
         run: cargo clippy -p poimen-app --locked -- -D warnings
 
+  # The poimen backend on macOS (Apple silicon), the system the app is used on most: clippy -D warnings and the tests
+  # of the server crates, so their macOS branches break here and not in the release build (#2670). fmt is checked in
+  # `rust-server`; the app crate and the Tauri build are not tested here. The runner has no `srt`, so the sandbox test
+  # (tests/it/sandbox.rs of poimen-server) says "skipped" and returns. Usually about 8 min (an estimate from the
+  # Linux and Windows jobs, not yet measured), longer without a cache.
+  rust-macos:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    name: rust-macos (server crates clippy, test)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      PACKAGES: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host poimen-relay poimen-link"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: GravionLabs/ci/rust/ci@v1
+        with:
+          working-directory: src-tauri
+          cache-save: ${{ github.event_name != 'pull_request' }}
+          packages: ${{ env.PACKAGES }}
+          run-fmt: "false"
+          run-tests: "false"
+      # The runner of the tests (src-tauri/.config/nextest.toml): a process per test.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: nextest@0.9.154
+      - name: Test
+        working-directory: src-tauri
+        run: |
+          scope=()
+          for p in $PACKAGES; do scope+=(-p "$p"); done
+          cargo nextest run --locked "${scope[@]}"
+          cargo test --doc --locked "${scope[@]}"
+
   # The last stable release against this tree, both ways (#969, ADR 0009): the server of this tree adopts a
   # poimen-pty-host built from the latest stable tag, and the client of this tree pings and attaches to that tag's
   # poimen-server (src-tauri/crates/poimen-server/tests/it/previous_release.rs). Runs when the protocol, the host, the
@@ -427,7 +464,7 @@ jobs:
         working-directory: src-tauri
         run: cargo nextest run --locked -p poimen-server --test it -E 'test(/^previous_release::/)'
 
-  # The one check to require: green when ratchets, frontend, rust-server, cargo-deny, rust, windows, previous-release and release-scripts passed or were skipped because their
+  # The one check to require: green when ratchets, frontend, rust-server, cargo-deny, rust, windows, rust-macos, previous-release and release-scripts passed or were skipped because their
   # area did not change; red when any of them (or `changes`) failed or was cancelled.
   ci:
     name: ci
@@ -441,6 +478,7 @@ jobs:
       - cargo-deny
       - rust
       - windows
+      - rust-macos
       - previous-release
       - release-scripts
     runs-on: ubuntu-24.04
