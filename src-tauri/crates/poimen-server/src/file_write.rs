@@ -171,10 +171,9 @@ impl Shared {
 
     /// Removes the uploads older than 24 hours.
     pub(crate) fn file_sweep(&self) {
-        let clock = Arc::clone(&self.clock.read().unwrap_or_else(|e| e.into_inner()));
         sweep(
             &self.files_dir(),
-            UNIX_EPOCH + Duration::from_millis(clock()),
+            UNIX_EPOCH + Duration::from_millis(self.clock_ms()),
         );
     }
 }

@@ -20,6 +20,7 @@ mod agent_transcript;
 mod attach;
 mod awake;
 mod clients;
+mod dependencies;
 mod devices;
 mod file_write;
 mod grants_restart;

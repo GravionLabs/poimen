@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use poimen_core::repos;
 use poimen_core::snapshot::{self, Snapshot};
 use poimen_core::{branch_worktree, worktree};
 use poimen_protocol::{
@@ -12,7 +13,7 @@ use poimen_protocol::{
 use serde_json::{Value, json};
 
 use crate::space_ops::space_close;
-use crate::{ApiResult, Shared, repos};
+use crate::{ApiResult, Shared};
 
 /// `worktree.create` (#282): `task_worktree` of #190 through `poimen_core::worktree`, with the
 /// task modes of the user config and the trusted project file.

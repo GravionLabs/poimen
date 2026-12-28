@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::transport::{self, Conn, Entry};
 use poimen_protocol::host::{ClientMessage, HostMessage, HostStart, parse_host_line, to_line};
-use poimen_server::{Config, PtyHost, Server, StartError};
+use poimen_server::{Config, Dependencies, PtyHost, Server, StartError};
 
 use super::test_env;
 
@@ -74,9 +74,14 @@ impl ServerDir {
     /// just shut down can be held a moment longer by a child that another test of this process is
     /// just spawning (between its fork and exec), so a refused start is tried again.
     pub fn bind_after_restart(config: &Config) -> Server {
+        Self::bind_after_restart_with(config, &Dependencies::default())
+    }
+
+    /// As [`ServerDir::bind_after_restart`], with the fakes of the test.
+    pub fn bind_after_restart_with(config: &Config, dependencies: &Dependencies) -> Server {
         let deadline = Instant::now() + END;
         loop {
-            match Server::bind(config.clone()) {
+            match Server::bind_with(config.clone(), dependencies.clone()) {
                 Err(StartError::AlreadyRunning(_) | StartError::StateInUse { .. })
                     if Instant::now() < deadline =>
                 {

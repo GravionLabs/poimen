@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use poimen_core::bounded::output_within;
@@ -197,8 +197,8 @@ impl Cache {
 /// How long a `ps`, `lsof` or `getconf` run may take before it is killed and counts as failed.
 pub(crate) const READ_LIMIT: Duration = Duration::from_secs(5);
 
-/// What `terminal.list` reads the processes and ports with; tests replace it
-/// ([`crate::Server::set_readers`]).
+/// What `terminal.list` reads the processes and ports with; tests pass their own
+/// ([`crate::ProcessReaders`]).
 pub(crate) trait Readers: Send + Sync {
     fn table(&self) -> Option<Table> {
         read_table()
@@ -233,7 +233,7 @@ fn running(inner: &Inner) -> impl Iterator<Item = (&str, u32)> {
 /// A device gets no `verify`: its command and screen lines are terminal output (ADR 0037).
 pub(crate) fn terminal_list(shared: &Shared, p: TerminalList, role: &Role) -> ApiResult {
     shared.expire_tokens();
-    let readers = Arc::clone(&shared.readers.read().unwrap_or_else(|e| e.into_inner()));
+    let readers = &shared.dependencies.readers.0;
     let mut events = Vec::new();
     let terminals: Vec<Terminal> = {
         // Before `inner`: another reader holds this lock while its `ps` runs.

@@ -32,7 +32,7 @@ use poimen_protocol::{
 };
 use serde_json::{Value, json};
 
-use crate::{ApiResult, Server, Shared, lock, parsed};
+use crate::{ApiResult, Shared, lock, parsed};
 
 /// How often the event directories are read while a client follows them.
 pub(crate) const POLL: Duration = Duration::from_millis(500);
@@ -461,7 +461,7 @@ impl Shared {
         repo_of: impl FnMut(&str) -> Option<RepoRef>,
     ) -> Sources {
         Sources {
-            shared: lock(&self.events_dir).clone(),
+            shared: self.dependencies.events_dir.clone(),
             repos: distinct(dirs, repo_of),
             terminals,
         }
@@ -513,14 +513,6 @@ fn run_command(shared: &Arc<Shared>, p: RunCommand) -> ApiResult {
         Ok(id) => Ok(json!(RunCommandResult { id })),
         Err(SendError::Invalid(why)) => Err((ErrorCode::InvalidParams, why)),
         Err(SendError::Io(why)) => Err((ErrorCode::Internal, why)),
-    }
-}
-
-impl Server {
-    /// Uses `dir` instead of the shared event directory of this process's environment (tests
-    /// pass a temp directory). Take it before `serve`.
-    pub fn set_events_dir(&self, dir: Option<PathBuf>) {
-        *lock(&self.shared.events_dir) = dir;
     }
 }
 

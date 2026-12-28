@@ -553,7 +553,7 @@ impl Shared {
     /// The `poimen-server` that runs `sandbox-run`.
     fn server_program(&self) -> String {
         let own = || std::env::current_exe().map(|exe| exe.to_string_lossy().into_owned());
-        let set = lock(&self.program).clone();
+        let set = self.dependencies.program.clone();
         set.unwrap_or_else(|| own().unwrap_or_else(|_| "poimen-server".to_owned()))
     }
 }
@@ -567,14 +567,6 @@ impl TerminalEntry {
         for agent in agents.into_iter().flatten() {
             agent.session_id = None;
         }
-    }
-}
-
-impl crate::Server {
-    /// Replaces the `poimen-server` that runs `sandbox-run`; for tests.
-    #[doc(hidden)]
-    pub fn set_program(&self, program: String) {
-        *lock(&self.shared.program) = Some(program);
     }
 }
 

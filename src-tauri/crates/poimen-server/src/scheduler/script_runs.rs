@@ -379,11 +379,10 @@ pub(super) fn outcome_of(exit_code: Option<u32>) -> (ScheduleOutcome, Option<Str
 }
 
 impl Shared {
-    /// The `agent-scripts` runner: the one a test set, else the one beside the server or on
-    /// `PATH` (#1316).
+    /// The `agent-scripts` runner: the one the server was created with, else the one beside the
+    /// server or on `PATH` (#1316).
     fn script_runner(&self) -> Result<PathBuf, String> {
-        let set = lock(&self.inner).schedules.runner.clone();
-        match set {
+        match self.dependencies.script_runner.clone() {
             Some(runner) => Ok(runner),
             None => poimen_core::script_runner::locate(poimen_protocol::CHANNEL)
                 .map_err(|e| e.to_string()),
@@ -543,8 +542,7 @@ impl Shared {
     /// takes, or for a workflow with `safe-outputs`, whose tools only it gives (#2200).
     fn run_command(&self, due: &ScriptDue) -> Result<(Vec<String>, Option<PathBuf>), String> {
         let (program, verb) = if due.event.is_some() || due.safe_outputs {
-            let set = lock(&self.inner).schedules.runner.clone();
-            let program = match set {
+            let program = match self.dependencies.script_runner.clone() {
                 Some(fake) => fake,
                 None => std::env::current_exe().map_err(|e| e.to_string())?,
             };

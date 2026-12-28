@@ -15,7 +15,7 @@ use poimen_client::Client;
 use poimen_client::protocol::verify::{Verify, VerifyStart, VerifyStarted, VerifyStatus};
 use poimen_client::protocol::{Event, SpaceList, Terminal, TerminalStatus};
 use poimen_core::{sandbox_roots, settings, trust};
-use poimen_server::{Config, PtyHost};
+use poimen_server::{Config, Dependencies, PtyHost};
 use serde_json::{Value, json};
 
 use crate::server_dir::ServerDir;
@@ -148,8 +148,11 @@ impl Dirs {
             }),
             ..crate::server_dir::config_in(&self.root)
         };
-        let server = ServerDir::bind_after_restart(&config);
-        server.set_events_dir(Some(self.root.join("events")));
+        let dependencies = Dependencies {
+            events_dir: Some(self.root.join("events")),
+            ..Dependencies::default()
+        };
+        let server = ServerDir::bind_after_restart_with(&config, &dependencies);
         let sweep = Box::new(server.verify_sweeper());
         let (stop_tx, stopped) = mpsc::channel();
         server.on_shutdown(move || {

@@ -13,7 +13,7 @@ use poimen_client::{Client, ClientError};
 use poimen_core::github::Output;
 use poimen_core::repos::Gh;
 use poimen_core::settings;
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies, Server};
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = crate::test_env::command("git", dir)
@@ -128,8 +128,11 @@ impl Env {
             pty_host: crate::server_dir::pty_host(&self.guard),
             ..crate::server_dir::config_in(&self.dir)
         };
-        let server = Server::bind(config.clone()).unwrap();
-        server.set_gh(self.gh.clone());
+        let dependencies = Dependencies {
+            gh: self.gh.clone(),
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         self.guard.serve(server);
         Client::new(&config.socket)
     }

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use poimen_client::protocol::{Paused, Terminal};
 use poimen_core::usage::{Login, Window};
+use poimen_server::Dependencies;
 use poimen_server::claude_hold;
 use poimen_server::hook::{HookEnv, Outcome};
 use poimen_server::limits::LimitSource;
@@ -57,9 +58,12 @@ impl Hold {
             home: Some(env.dir.join("home")),
             ..env.config("run")
         };
-        let server = Server::bind(config.clone()).unwrap();
         let usage = Arc::new(Usage::default());
-        server.set_limit_source(usage.clone());
+        let dependencies = Dependencies {
+            limit_source: usage.clone(),
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         let sweep = Box::new(server.limits_sweeper());
         env.dir.serve(server);
         let client = Client::new(&config.socket);

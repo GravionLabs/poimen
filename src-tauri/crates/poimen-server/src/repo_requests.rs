@@ -51,15 +51,11 @@ fn with_tools<T>(
     shared: &Arc<Shared>,
     f: impl FnOnce(&Tools) -> Result<T, EnsureError>,
 ) -> Result<T, (ErrorCode, String)> {
-    let gh = Arc::clone(&shared.gh.read().unwrap_or_else(|e| e.into_inner()));
-    let git = Arc::clone(&shared.git.read().unwrap_or_else(|e| e.into_inner()));
-    let az = Client::new(SharedAz(Arc::clone(
-        &shared.az.read().unwrap_or_else(|e| e.into_inner()),
-    )));
+    let az = Client::new(SharedAz(Arc::clone(&shared.dependencies.az)));
     let tools = Tools {
-        gh: gh.as_ref(),
+        gh: shared.dependencies.gh.as_ref(),
         az: &az,
-        git: git.as_ref(),
+        git: shared.dependencies.git.as_ref(),
         home: shared.home.as_deref(),
     };
     f(&tools).map_err(failure)
@@ -86,10 +82,9 @@ pub(crate) fn repo_clone(shared: &Arc<Shared>, p: RepoClone) -> ApiResult {
 pub(crate) fn repo_ensure(shared: &Arc<Shared>, p: RepoEnsure) -> ApiResult {
     let home = shared.home.as_deref();
     let template = repos::user_repos_dir(home);
-    let gh = Arc::clone(&shared.gh.read().unwrap_or_else(|e| e.into_inner()));
     let roots = poimen_core::source_roots::user_roots(home);
     match repos::ensure(
-        gh.as_ref(),
+        shared.dependencies.gh.as_ref(),
         home,
         &template,
         &roots,

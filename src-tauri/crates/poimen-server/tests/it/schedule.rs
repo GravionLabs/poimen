@@ -49,7 +49,7 @@ use poimen_client::protocol::{
     AttachMode, ScheduleAlert, ScheduleAlerts, ScheduleInfo, ScheduleList, ScheduleOutcome,
     SpaceList, Terminal, TerminalStatus, decode_bytes,
 };
-use poimen_server::Config;
+use poimen_server::{Config, Dependencies};
 use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(15);
@@ -154,15 +154,18 @@ impl Dirs {
             home: Some(self.root.join("home")),
             ..crate::server_dir::config_in(&self.root)
         };
-        let server = ServerDir::bind_after_restart(&config);
         let clock = Arc::clone(&self.clock);
-        server.set_clock(move || clock.load(Ordering::SeqCst));
-        server.set_script_runner(self.root.join("runner"));
-        server.set_sandbox_engine(self.sandbox.clone());
-        // Never the event directory of this machine.
-        server.set_events_dir(Some(self.root.join("events")));
-        server.set_limit_source(self.usage.clone());
-        server.set_github_runner(github::Gh(self.gh.clone()));
+        let dependencies = Dependencies {
+            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
+            script_runner: Some(self.root.join("runner")),
+            sandbox_engine: Some(self.sandbox.clone()),
+            // Never the event directory of this machine.
+            events_dir: Some(self.root.join("events")),
+            limit_source: self.usage.clone(),
+            github_runner: Arc::new(github::Gh(self.gh.clone())),
+            ..Dependencies::default()
+        };
+        let server = ServerDir::bind_after_restart_with(&config, &dependencies);
         let polling = Box::new(server.github_polling());
         let read_limits = Box::new(server.limits_sweeper());
         let sweep = Box::new(server.schedule_sweeper());

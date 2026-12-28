@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use poimen_core::keep_awake::{keep_awake, platform_command, spawn};
+use poimen_core::keep_awake::{keep_awake, spawn};
 use poimen_core::settings::config_path;
 use poimen_protocol::{AgentStatus, Event, TerminalStatus};
 
@@ -40,8 +40,6 @@ pub(crate) struct Awake {
     idle_since: Option<u64>,
     /// The spawn failure was logged.
     failed: bool,
-    /// The program and arguments that hold, instead of the platform's (tests).
-    command: Option<Vec<String>>,
     /// The last look at the run files and when it was taken.
     runs: Option<(Instant, bool)>,
 }
@@ -60,10 +58,6 @@ impl Awake {
             let _ = child.wait();
         }
         self.idle_since = None;
-    }
-
-    pub(crate) fn set_command(&mut self, command: Vec<String>) {
-        self.command = Some(command);
     }
 
     /// The look at the run files taken at `at`.
@@ -131,8 +125,7 @@ impl Shared {
                     awake.holder = None;
                 }
                 if awake.holder.is_none() {
-                    let command = awake.command.clone().unwrap_or_else(platform_command);
-                    match spawn(&command) {
+                    match spawn(&self.dependencies.awake_command) {
                         Ok(child) => {
                             awake.holder = Some(child);
                             awake.failed = false;
@@ -167,12 +160,6 @@ impl Server {
     pub fn awake_sweeper(&self) -> impl Fn(u64) + Send + Sync + 'static {
         let shared = Arc::clone(&self.shared);
         move |now_ms| shared.awake_sweep(now_ms)
-    }
-
-    /// Holds the machine awake with this command line (it must wait on its standard input)
-    /// instead of the platform's; for tests.
-    pub fn set_awake_command(&self, command: Vec<String>) {
-        lock(&self.shared.awake.state).set_command(command);
     }
 }
 

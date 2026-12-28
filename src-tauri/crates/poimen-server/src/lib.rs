@@ -23,6 +23,7 @@ mod connection;
 use connection::{Attachment, ConnectionContext};
 pub mod copilot;
 mod create;
+mod dependencies;
 mod device_allow;
 mod devices;
 mod emulator;
@@ -52,7 +53,6 @@ mod processes;
 mod pty;
 mod records;
 mod relay_client;
-mod replace;
 pub mod report;
 mod reports;
 mod resources;
@@ -93,7 +93,7 @@ use worktree_requests::{worktree_cleanup, worktree_create};
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread;
@@ -102,10 +102,10 @@ use typing::type_commands;
 
 pub use adopt::late::AdoptTimes;
 pub use config::Config;
+pub use dependencies::{Dependencies, ProcessReaders};
 pub use devices::DeviceLink;
 use emulator::Colors;
-use poimen_core::agent_events::{self, RepoCache};
-use poimen_core::repos;
+use poimen_core::agent_events::RepoCache;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, SpaceList, Terminal,
@@ -348,17 +348,11 @@ struct Inner {
 pub(crate) struct Shared {
     inner: Mutex<Inner>,
     subscribers: Mutex<Vec<Subscriber>>,
-    /// How many events may wait for a subscriber before it is removed (#2528); tests shorten it
-    /// with [`Server::set_subscriber_queue`].
-    subscriber_queue: AtomicUsize,
     /// The run files followed for the subscriptions with `run_events`. Taken before
     /// `subscribers`, so a new subscription gets the replay and then every later event once.
     runs: Mutex<runs::Runs>,
     /// The repositories of the space and terminal directories, for `runs`.
     run_repos: Mutex<RepoCache>,
-    /// The shared event directory ([`Server::set_events_dir`]): followed for `runs` and given to
-    /// the terminals as `AGENT_EVENTS_DIR`.
-    events_dir: Mutex<Option<PathBuf>>,
     /// The transcript readers of `agent.transcript`, per terminal and follower.
     transcripts: Mutex<HashMap<(String, String), Followed>>,
     /// The worktrees of workers that are removed when their work is over (#1556).
@@ -376,7 +370,7 @@ pub(crate) struct Shared {
     history_read: Mutex<Option<Instant>>,
     scrollback: usize,
     home: Option<PathBuf>,
-    /// The limit readings per account and where they come from (ADR 0033, #1509).
+    /// The limit readings per account (ADR 0033, #1509).
     limits: limits::Limits,
     /// The sleep inhibitor of `agents.keepAwake` (#987).
     awake: awake::KeepAwake,
@@ -392,22 +386,9 @@ pub(crate) struct Shared {
     ports: Mutex<ports::Cache>,
     /// The sampled history and peaks of the terminals' memory and CPU load (#1609).
     resources: Mutex<resources::Sampler>,
-    /// What `terminal.list` reads processes and ports with; tests set their own.
-    readers: RwLock<Arc<dyn memory::Readers>>,
     /// The delayed write of `server.json`.
     later: persist::Later,
     pty_host: PtyHost,
-    /// What `repo.ensure` clones with: the real `gh`, or a fake set by tests ([`Server::set_gh`]).
-    gh: RwLock<Arc<dyn repos::Gh>>,
-    /// What `repo.list` and `repo.clone` list Azure DevOps with ([`Server::set_az`]).
-    az: RwLock<Arc<dyn poimen_core::azure_devops::Runner + Send + Sync>>,
-    /// What `repo.clone` clones Azure DevOps repositories with ([`Server::set_git`]).
-    git: RwLock<Arc<dyn poimen_core::repo_list::GitRunner>>,
-    /// The scheduler's wall clock in milliseconds; tests set their own ([`Server::set_clock`]).
-    clock: RwLock<Arc<dyn Fn() -> u64 + Send + Sync>>,
-    /// How long a resumed agent has to report before the resume counts as failed, milliseconds
-    /// (#904); tests shorten it with [`Server::set_resume_timeout`].
-    resume_timeout_ms: AtomicU64,
     /// The scheme colors for terminal queries, shared with every terminal's stream.
     colors: Arc<RwLock<Colors>>,
     /// Run once the terminals are ended after `server.shutdown`; the binary exits the process.
@@ -427,8 +408,8 @@ pub(crate) struct Shared {
     /// The server key, the paired devices and their sessions (ADR 0037).
     devices: Arc<devices::Devices>,
     open_access: sandbox::Open,
-    /// Replaces this program for `sandbox-run` in tests.
-    program: Mutex<Option<String>>,
+    /// The clock, the tools and the limits this server was created with; nothing replaces them.
+    dependencies: Dependencies,
 }
 
 impl Shared {
@@ -529,11 +510,12 @@ impl Server {
     /// [`StartError::AlreadyRunning`] when a server answers, [`StartError::StateInUse`] when one
     /// on another socket holds the state directory.
     pub fn bind(config: Config) -> Result<Self, StartError> {
-        Self::bind_with(config, AdoptTimes::default())
+        Self::bind_with(config, Dependencies::default())
     }
 
-    /// [`bind`](Self::bind) with other times for the adoption (tests shorten them).
-    pub fn bind_with(config: Config, times: AdoptTimes) -> Result<Self, StartError> {
+    /// [`bind`](Self::bind) with other dependencies than the real ones (tests pass fakes); the
+    /// server uses them from the start and keeps them.
+    pub fn bind_with(config: Config, dependencies: Dependencies) -> Result<Self, StartError> {
         let locks = lock_file::acquire(&config.socket, &config.state_file)?;
         let stored = store::load_or_refuse(&config.state_file)?;
         match transport::inspect(&config.socket)? {
@@ -583,10 +565,8 @@ impl Server {
                 late: Vec::new(),
             }),
             subscribers: Mutex::new(Vec::new()),
-            subscriber_queue: AtomicUsize::new(subscribers::SUBSCRIBER_QUEUE),
             runs: Mutex::default(),
             run_repos: Mutex::default(),
-            events_dir: Mutex::new(agent_events::shared_dir_here()),
             transcripts: Mutex::default(),
             finished: finished::Finished::load(&config.state_file),
             devices: Arc::new(devices::Devices::load(&config.state_file, |m| {
@@ -610,21 +590,15 @@ impl Server {
             processes: Mutex::new(memory::Cache::default()),
             ports: Mutex::default(),
             resources: Mutex::default(),
-            readers: RwLock::new(Arc::new(memory::SystemReaders)),
             later: persist::Later::default(),
             pty_host: config.pty_host,
-            gh: RwLock::new(Arc::new(repos::SystemGh)),
-            az: RwLock::new(Arc::new(poimen_core::azure_devops::SystemRunner)),
-            git: RwLock::new(Arc::new(poimen_core::repo_list::SystemGit)),
-            clock: RwLock::new(Arc::new(now_millis)),
-            resume_timeout_ms: AtomicU64::new(hibernate::RESUME_TIMEOUT.as_millis() as u64),
             colors: Arc::default(),
             on_shutdown: Mutex::new(None),
             stopped: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             starts: terminal_start::Starts::default(),
             open_access: Default::default(),
-            program: Mutex::default(),
+            dependencies,
             server_lock: Mutex::new(Some(locks)),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
@@ -634,7 +608,12 @@ impl Server {
             // only once its terminal is in the list.
             let mut guard = lock(&shared.inner);
             let inner = &mut *guard;
-            adopt::adopt_terminals(&shared, inner, stored.terminals, times);
+            adopt::adopt_terminals(
+                &shared,
+                inner,
+                stored.terminals,
+                shared.dependencies.adopt_times,
+            );
             // The leaves of terminals that did not come back, their splits and empty tabs go (#510).
             let live: Vec<tabs::Live<'_>> = inner
                 .terminals
@@ -663,14 +642,6 @@ impl Server {
     /// its terminals (tests use this to observe a shutdown without ending their process).
     pub fn on_shutdown(&self, f: impl FnOnce() + Send + 'static) {
         *lock(&self.shared.on_shutdown) = Some(Box::new(f));
-    }
-
-    /// How many events may wait for a subscriber before the server removes it and closes its
-    /// connection (4096 without this; tests use a small number).
-    pub fn set_subscriber_queue(&self, events: usize) {
-        self.shared
-            .subscriber_queue
-            .store(events, Ordering::Relaxed);
     }
 
     /// Accepts connections forever, one thread each.

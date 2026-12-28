@@ -6,11 +6,10 @@
 //! `gh` runs outside the `inner` lock; what it answered counts only when the registration, its
 //! hash, the consent and the position are still those the poll began with.
 
-use std::fmt;
 use std::sync::Arc;
 use std::thread;
 
-use poimen_core::github::{GhError, Output, Runner, SystemRunner};
+use poimen_core::github::{GhError, Output, Runner};
 use poimen_core::github_hosts::GITHUB_COM;
 use poimen_core::github_triggers::{self, GithubEvent, GithubTrigger};
 use poimen_core::schedules::Schedules;
@@ -120,27 +119,8 @@ struct Answer {
     events: Vec<Found>,
 }
 
-/// The `gh` of the poll; tests replace it.
-#[derive(Clone)]
-pub(crate) struct Gh(Arc<dyn Runner + Send + Sync>);
-
-impl Default for Gh {
-    fn default() -> Self {
-        Self(Arc::new(SystemRunner))
-    }
-}
-
-impl Gh {
-    pub(super) fn new(runner: impl Runner + Send + Sync + 'static) -> Self {
-        Self(Arc::new(runner))
-    }
-}
-
-impl fmt::Debug for Gh {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Gh")
-    }
-}
+/// The `gh` of the poll, shared by all polls.
+pub(super) struct Gh(pub(super) Arc<dyn Runner + Send + Sync>);
 
 impl Runner for Gh {
     fn gh(&self, args: &[String]) -> std::io::Result<Output> {
@@ -438,9 +418,9 @@ impl Shared {
     /// The reads of one poll.
     pub(super) fn github_reader(&self) -> Reader {
         let now = self.clock_ms();
-        let inner = lock(&self.inner);
-        let state = &inner.schedules;
-        Reader::new(state.gh.clone(), state.answers.clone(), now)
+        let gh = Gh(Arc::clone(&self.dependencies.github_runner));
+        let answers = lock(&self.inner).schedules.answers.clone();
+        Reader::new(gh, answers, now)
     }
 
     fn poll_bot(self: &Arc<Self>, asked: Asked) {
@@ -525,12 +505,6 @@ impl Shared {
 }
 
 impl Server {
-    /// Replaces the `gh` of the GitHub triggers; tests give a fake before `serve`.
-    #[doc(hidden)]
-    pub fn set_github_runner(&self, runner: impl Runner + Send + Sync + 'static) {
-        lock(&self.shared.inner).schedules.gh = Gh::new(runner);
-    }
-
     /// Whether a poll of GitHub is under way, its run not yet started; for tests. Take it before
     /// `serve`, which consumes the server.
     #[doc(hidden)]

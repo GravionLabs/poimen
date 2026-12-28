@@ -94,7 +94,6 @@ impl Shared {
     ) -> Result<host::Connected, String> {
         let sandbox_socket = access.map(|a| sandbox::socket_of(&self.socket, &a.key));
         let term = std::env::var("TERM").ok();
-        let events_dir = lock(&self.events_dir).clone();
         host::connect(
             &self.pty_host,
             &host::Spec {
@@ -108,7 +107,7 @@ impl Shared {
                 rows,
                 term: term.as_deref(),
                 locale_set: host::locale_set(|name| std::env::var(name).ok()),
-                events_dir: events_dir.as_deref(),
+                events_dir: self.dependencies.events_dir.as_deref(),
                 env,
                 priority: self.terminal_priority(),
             },

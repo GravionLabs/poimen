@@ -11,7 +11,7 @@ use crate::server_dir::ServerDir;
 use poimen_client::Client;
 use poimen_client::protocol::{Terminal, TerminalCreate};
 use poimen_console::mcp::{self, Env};
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies, Server};
 use serde_json::{Value, json};
 
 /// Reports itself idle (OSC 7501) and stays.
@@ -65,8 +65,11 @@ fn fixture() -> Fixture {
         home: Some(home),
         ..crate::server_dir::config_in(&dir)
     };
-    let server = Server::bind(config.clone()).unwrap();
-    server.set_program(run.display().to_string());
+    let dependencies = Dependencies {
+        program: Some(run.display().to_string()),
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     guard.serve(server);
     let user = Client::new(&config.socket);
     let root = dir.join("lead").display().to_string();

@@ -15,7 +15,7 @@ use poimen_client::Client;
 use poimen_client::protocol::{
     AgentStatus, AttachMode, Event, Hibernated, Terminal, TerminalCreate,
 };
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies, Server};
 
 const LONG: Duration = Duration::from_secs(10);
 const MINUTE_MS: u64 = 60_000;
@@ -60,8 +60,11 @@ impl Env {
             home: Some(home),
             ..dir.config()
         };
-        let server = Server::bind(config.clone()).unwrap();
-        server.set_resume_timeout(resume);
+        let dependencies = Dependencies {
+            resume_timeout: resume,
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         let sweep = Box::new(server.hibernate_sweeper());
         dir.serve(server);
         let client = Client::new(&config.socket);
