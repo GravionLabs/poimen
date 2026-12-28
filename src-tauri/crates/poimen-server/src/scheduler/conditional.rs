@@ -146,7 +146,7 @@ mod tests {
 
     /// Whether a read of `path` at `now` sent an ETag.
     fn conditional(fake: &Fake, answers: &Answers, path: &str, now: u64) -> bool {
-        let reader = Reader::new(Gh::new(fake.clone()), answers.clone(), now);
+        let reader = Reader::new(Gh(Arc::new(fake.clone())), answers.clone(), now);
         let body = reader.get("github.com", path.to_owned()).unwrap();
         assert_eq!(body, serde_json::json!([1]));
         lock(&fake.0).last().unwrap().is_some()
@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn a_304_without_a_kept_answer_is_read_again() {
         let fake = Unasked::default();
-        let reader = Reader::new(Gh::new(fake.clone()), Answers::default(), 0);
+        let reader = Reader::new(Gh(Arc::new(fake.clone())), Answers::default(), 0);
         let body = reader.get("github.com", "a".to_owned()).unwrap();
         assert_eq!(body, serde_json::json!([1]));
         assert_eq!(*lock(&fake.0.0), [None, None]);
@@ -206,7 +206,7 @@ mod tests {
     fn hosts_do_not_share_an_answer() {
         let (fake, answers) = (Fake::default(), Answers::default());
         assert!(!conditional(&fake, &answers, "a", 0));
-        let reader = Reader::new(Gh::new(fake.clone()), answers, 0);
+        let reader = Reader::new(Gh(Arc::new(fake.clone())), answers, 0);
         reader.get("ghe.example", "a".to_owned()).unwrap();
         assert_eq!(lock(&fake.0).last(), Some(&None));
     }

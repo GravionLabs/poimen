@@ -21,7 +21,7 @@ use poimen_client::protocol::{
     AgentStatus, AttachMode, Event, TerminalCreate, TerminalStatus, decode_bytes, encode_bytes,
 };
 use poimen_client::transport::{Conn, Listener};
-use poimen_server::{Config, PtyHost};
+use poimen_server::{Config, Dependencies, PtyHost};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 
@@ -322,8 +322,11 @@ fn a_resume_that_gets_no_report_publishes_resume_failed_and_the_shell_stays() {
     let (env, id) = host_gone("timeout", "claude", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx) = shell_host();
     let config = env.config(2, host);
-    let server = ServerDir::bind_after_restart(&config);
-    server.set_resume_timeout(Duration::from_millis(300));
+    let dependencies = Dependencies {
+        resume_timeout: Duration::from_millis(300),
+        ..Dependencies::default()
+    };
+    let server = ServerDir::bind_after_restart_with(&config, &dependencies);
     env.dir.serve(server);
     let b = Client::new(&config.socket);
     let stream = b.subscribe().unwrap();
@@ -357,8 +360,11 @@ fn a_resumed_codex_needs_no_report_and_publishes_no_failure() {
     let (env, id) = host_gone("codex", "codex", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx) = shell_host();
     let config = env.config(2, host);
-    let server = ServerDir::bind_after_restart(&config);
-    server.set_resume_timeout(Duration::from_millis(300));
+    let dependencies = Dependencies {
+        resume_timeout: Duration::from_millis(300),
+        ..Dependencies::default()
+    };
+    let server = ServerDir::bind_after_restart_with(&config, &dependencies);
     env.dir.serve(server);
     let b = Client::new(&config.socket);
     let t = b.list_terminals(None).unwrap().remove(0);

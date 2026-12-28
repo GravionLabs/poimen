@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::mcp::Env;
-use poimen_server::Server;
+use poimen_server::{Dependencies, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
@@ -49,10 +49,11 @@ fn fixture_with_queue(name: &str, queue: Option<usize>) -> Fixture {
     assert!(ok, "git init");
     let repo = repo.canonicalize().unwrap();
     let config = dir.config();
-    let server = Server::bind(config.clone()).unwrap();
+    let mut dependencies = Dependencies::default();
     if let Some(events) = queue {
-        server.set_subscriber_queue(events);
+        dependencies.subscriber_queue = events;
     }
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     dir.serve(server);
     let client = Client::new(&config.socket);
     let space = client

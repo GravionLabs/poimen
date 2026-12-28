@@ -20,6 +20,8 @@ On drop the guard shuts every such server down with its terminals, waits until i
 A server takes its `Config` from `dir.config()` (`server_dir::config_in(&path)` for another directory), and the test names only what differs: `let config = Config { home: Some(home), ..dir.config() };`, then `dir.serve(Server::bind(config.clone()).unwrap())` and `Client::new(&config.socket)`.
 The `test-server-config` ratchet counts the server configs a test writes without such a `..` base; its baseline names the files that are not converted yet and only shrinks.
 A `TempDir` alone is not enough there: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back (#1479).
+A server test passes its fakes as `Dependencies` to `Server::bind_with` (after a restart `ServerDir::bind_after_restart_with`), so the server never runs with the real ones.
+What a test changes while the server runs is a fake that can change (a clock that reads an `AtomicU64`), not a setter on `Server`.
 
 A directory for a socket (`ServerDir::new`, `TestDir::for_socket`, `temp_socket`) lies on Unix in `test_tmpdir::base()` (`src-tauri/test-support/test_tmpdir.rs`): the directory `TEST_TMPDIR` names when it is set and not empty, else `/tmp`.
 Not `TMPDIR`: a socket path must stay under the `sun_path` limit of macOS, so `TEST_TMPDIR` takes an existing directory by an absolute path of at most 40 bytes, and anything else ends the test with the reason.

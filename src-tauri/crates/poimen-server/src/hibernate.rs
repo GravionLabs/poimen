@@ -9,7 +9,6 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -330,7 +329,7 @@ impl Shared {
             self.end_hibernation(id, None);
             return;
         }
-        let timeout = Duration::from_millis(self.resume_timeout_ms.load(Ordering::SeqCst));
+        let timeout = self.dependencies.resume_timeout;
         let deadline = Instant::now() + timeout;
         loop {
             if self.resume_state(id) == ResumeState::Over {
@@ -395,14 +394,6 @@ enum ResumeState {
 }
 
 impl Server {
-    /// How long a resumed agent has to report before the resume counts as failed (default 30 s).
-    pub fn set_resume_timeout(&self, timeout: Duration) {
-        let ms = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX);
-        self.shared
-            .resume_timeout_ms
-            .store(ms, std::sync::atomic::Ordering::SeqCst);
-    }
-
     /// One pass of the hibernation sweeper at the given time in milliseconds (ADR 0014, #903);
     /// `serve` runs it on a timer, tests call this with a clock of their own. Take it before
     /// `serve`, which consumes the server.

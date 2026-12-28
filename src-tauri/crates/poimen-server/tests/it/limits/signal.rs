@@ -77,9 +77,12 @@ impl Env {
             ..dir.config()
         };
         let start = Instant::now();
-        let server = Server::bind(config.clone()).unwrap();
         let usage = Arc::new(Usage::default());
-        server.set_limit_source(usage.clone());
+        let dependencies = Dependencies {
+            limit_source: usage.clone(),
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         let sweep = Box::new(server.limits_sweeper());
         dir.serve(server);
         let client = Client::new(&config.socket);

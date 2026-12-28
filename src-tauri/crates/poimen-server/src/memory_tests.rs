@@ -12,7 +12,7 @@ use poimen_protocol::{Event, TerminalCreate};
 
 use super::{Readers, Table, parse};
 use crate::test_dir::server_dir::ServerDir;
-use crate::{Config, Server, Shared, lock, ports};
+use crate::{Config, Dependencies, ProcessReaders, Server, Shared, lock, ports};
 
 /// The safety net of every wait.
 const END: Duration = Duration::from_secs(20);
@@ -36,10 +36,11 @@ fn start(name: &str, readers: Option<Arc<dyn Readers>>) -> Env {
         home: None,
         pty_host: crate::test_dir::server_dir::pty_host(&dir),
     };
-    let server = Server::bind(config.clone()).unwrap();
+    let mut dependencies = Dependencies::default();
     if let Some(readers) = readers {
-        server.set_readers(readers);
+        dependencies.readers = ProcessReaders(readers);
     }
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     let shared = Arc::clone(&server.shared);
     dir.serve(server);
     let client = Client::new(&config.socket);

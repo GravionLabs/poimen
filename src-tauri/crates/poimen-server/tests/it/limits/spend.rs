@@ -55,13 +55,16 @@ impl Env {
             home: Some(self.dir.join("home")),
             ..self.dir.config()
         };
-        let server = ServerDir::bind_after_restart(&config);
-        server.set_limit_source(Arc::new(Window5h {
-            percent: Mutex::new(40.0),
-            resets_at: None,
-        }));
         let clock = Arc::clone(&self.clock);
-        server.set_clock(move || clock.load(Ordering::SeqCst));
+        let dependencies = Dependencies {
+            clock: Arc::new(move || clock.load(Ordering::SeqCst)),
+            limit_source: Arc::new(Window5h {
+                percent: Mutex::new(40.0),
+                resets_at: None,
+            }),
+            ..Dependencies::default()
+        };
+        let server = ServerDir::bind_after_restart_with(&config, &dependencies);
         let (tx, down) = channel();
         server.on_shutdown(move || {
             let _ = tx.send(());

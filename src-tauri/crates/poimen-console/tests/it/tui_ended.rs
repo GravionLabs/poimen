@@ -16,7 +16,7 @@ use poimen_client::protocol::{AttachMode, TerminalCreate, decode_bytes};
 use poimen_console::session::Error;
 use poimen_console::tui::config::Config;
 use poimen_console::tui::{self, Options, Outcome};
-use poimen_server::{Config as ServerConfig, Server};
+use poimen_server::{Config as ServerConfig, Dependencies, Server};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -122,15 +122,18 @@ fn an_ended_scheduled_run_keeps_its_output_and_exit_code_in_the_pane() {
     std::fs::write(config, user.to_string()).unwrap();
 
     let socket = dir.join("run").join("server.sock");
-    let server = Server::bind(ServerConfig {
+    let config = ServerConfig {
         socket: socket.clone(),
         home: Some(home),
         ..crate::server_dir::config_in(&dir)
-    })
-    .unwrap();
+    };
     let clock = Arc::new(AtomicU64::new(BEFORE));
     let now = Arc::clone(&clock);
-    server.set_clock(move || now.load(Ordering::SeqCst));
+    let dependencies = Dependencies {
+        clock: Arc::new(move || now.load(Ordering::SeqCst)),
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config, dependencies).unwrap();
     let sweep = server.schedule_sweeper();
     guard.serve(server);
     let client = Client::new(&socket);
@@ -258,13 +261,16 @@ fn a_tui_whose_subscription_is_removed_subscribes_again() {
     let guard = ServerDir::new("poimen-behind-");
     let dir = guard.canonicalize().unwrap();
     let socket = dir.join("run").join("server.sock");
-    let server = Server::bind(ServerConfig {
+    let config = ServerConfig {
         socket: socket.clone(),
         ..crate::server_dir::config_in(&dir)
-    })
-    .unwrap();
-    // Room for no event: every change removes the subscription.
-    server.set_subscriber_queue(0);
+    };
+    let dependencies = Dependencies {
+        // Room for no event: every change removes the subscription.
+        subscriber_queue: 0,
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config, dependencies).unwrap();
     guard.serve(server);
     let client = Client::new(&socket);
     let space = client

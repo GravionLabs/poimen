@@ -131,7 +131,7 @@ impl Shared {
     /// named pipe).
     fn drop_slow(&self, id: u64, kind: ClientKind, conn: Option<Conn>) -> Box<dyn Fn() + Send> {
         let me = self.me.get().cloned().unwrap_or_default();
-        let bound = self.subscriber_queue.load(Ordering::Relaxed);
+        let bound = self.dependencies.subscriber_queue;
         Box::new(move || {
             let (me, conn) = (me.clone(), conn.clone());
             thread::spawn(move || {
@@ -163,7 +163,7 @@ impl Shared {
         conn: Option<Conn>,
     ) -> Subscription {
         let id = NEXT_SUBSCRIBER.fetch_add(1, Ordering::Relaxed);
-        let bound = self.subscriber_queue.load(Ordering::Relaxed);
+        let bound = self.dependencies.subscriber_queue;
         let (tx, events) = queue(bound, self.drop_slow(id, kind, conn));
         // Held until the subscription is listed, so no run event falls between the two.
         let followed = runs.then(|| lock(&self.runs));

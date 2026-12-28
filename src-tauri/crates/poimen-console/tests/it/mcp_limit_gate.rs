@@ -14,7 +14,7 @@ use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_console::mcp::{self, Env};
 use poimen_core::usage::{Login, Window};
 use poimen_server::limits::LimitSource;
-use poimen_server::{Config, Server};
+use poimen_server::{Config, Dependencies, Server};
 use serde_json::{Value, json};
 
 const LATER: &str = "2099-06-15T12:00:00Z";
@@ -71,9 +71,12 @@ fn fixture(name: &str, limits: Value) -> Fixture {
         home: Some(home),
         ..crate::server_dir::config_in(&dir)
     };
-    let server = Server::bind(config.clone()).unwrap();
     let usage = Arc::new(Usage(Mutex::new(Err("not set".into()))));
-    server.set_limit_source(usage.clone());
+    let dependencies = Dependencies {
+        limit_source: usage.clone(),
+        ..Dependencies::default()
+    };
+    let server = Server::bind_with(config.clone(), dependencies).unwrap();
     let sweep = Box::new(server.limits_sweeper());
     guard.serve(server);
     let client = Client::new(&config.socket);

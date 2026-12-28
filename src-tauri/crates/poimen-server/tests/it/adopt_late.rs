@@ -15,7 +15,7 @@ use poimen_client::protocol::{
     AgentStatus, AttachMode, Event, Terminal, TerminalCreate, TerminalStatus,
 };
 use poimen_client::transport::Conn;
-use poimen_server::{AdoptTimes, PtyHost};
+use poimen_server::{AdoptTimes, Dependencies, PtyHost};
 use serde_json::json;
 
 use crate::adopt::{
@@ -134,15 +134,13 @@ fn times(late_for: Duration) -> AdoptTimes {
 }
 
 /// The next server on the same state, on socket number `n`.
-fn restart(dir: &ServerDir, env: &Env, n: u32, times: AdoptTimes) -> (Client, Receiver<()>) {
+fn restart(dir: &ServerDir, env: &Env, n: u32, adopt_times: AdoptTimes) -> (Client, Receiver<()>) {
     let config = env.config(n, no_new_host());
-    let server = loop {
-        match poimen_server::Server::bind_with(config.clone(), times) {
-            Ok(server) => break server,
-            // The locks of the server just shut down can be held a moment longer.
-            Err(_) => thread::yield_now(),
-        }
+    let dependencies = Dependencies {
+        adopt_times,
+        ..Dependencies::default()
     };
+    let server = ServerDir::bind_after_restart_with(&config, &dependencies);
     let (tx, rx) = mpsc::channel();
     server.on_shutdown(move || {
         let _ = tx.send(());

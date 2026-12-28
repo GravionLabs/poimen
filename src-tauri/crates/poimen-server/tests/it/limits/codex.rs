@@ -53,12 +53,15 @@ impl Env {
             home: Some(home.clone()),
             ..dir.config()
         };
-        let server = Server::bind(config.clone()).unwrap();
         let asked = Arc::new(Asked::default());
-        server.set_limit_source(asked.clone());
         let clock = Arc::new(AtomicU64::new(NOW));
         let now = Arc::clone(&clock);
-        server.set_clock(move || now.load(Ordering::SeqCst));
+        let dependencies = Dependencies {
+            clock: Arc::new(move || now.load(Ordering::SeqCst)),
+            limit_source: asked.clone(),
+            ..Dependencies::default()
+        };
+        let server = Server::bind_with(config.clone(), dependencies).unwrap();
         let sweep = Box::new(server.limits_sweeper());
         dir.serve(server);
         let client = Client::new(&config.socket);

@@ -8,7 +8,7 @@ Read before you touch `repo.ensure` or the repository list and clone of a source
 - A GitHub source root of the owner wins over `reposDir`, except when only the `reposDir` path holds a clone.
 - Azure DevOps clones use the URL of the listing, `https` only.
 - An authentication failure keeps git's message and adds a hint; nothing retries with a token.
-- Tests fake `gh`, `az` and `git` on the server (`set_gh`, `set_az`, `set_git`).
+- Tests fake `gh`, `az` and `git` in the `Dependencies` of the server.
 
 ## Decisions
 
