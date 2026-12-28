@@ -1319,7 +1319,7 @@ mod tests {
         let recorder = Arc::new(Recorder::default());
         let (shared, gated) = gate(&recorder);
         let backend = PoimenBackend::remote(Client::with_connector("ssh:box", Arc::new(gated)));
-        use crate::backend::Backend;
+        use crate::backend::TerminalBackend;
         for state in [
             State::Connecting,
             offline("down"),
@@ -1504,7 +1504,7 @@ mod tests {
             offline("ssh: Could not resolve hostname box.lan")
         );
         assert_eq!(machine.status().state, seen[1].state);
-        use crate::backend::Backend;
+        use crate::backend::SpaceBackend;
         assert!(machine.backend().snapshot().is_err());
         assert_eq!(recorder.connects.load(Ordering::SeqCst), 0);
     }

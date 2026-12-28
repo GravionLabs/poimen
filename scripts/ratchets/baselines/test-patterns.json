@@ -30,7 +30,6 @@
   "src-tauri/src/changes_git.rs waits": 1,
   "src-tauri/src/deliver.rs waits": 1,
   "src-tauri/src/machines.rs waits": 1,
-  "src-tauri/src/poimen_backend.rs waits": 1,
   "src-tauri/src/poimen_server.rs waits": 1,
   "src-tauri/src/remote_transcripts.rs waits": 5,
   "src-tauri/src/schemes.rs waits": 1,

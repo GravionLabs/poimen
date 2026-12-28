@@ -3,7 +3,11 @@
 Read before you touch the `Backend` trait, `poimen_backend.rs`, a Tauri command or the start and restart of the server.
 
 - Every command goes through `Arc<dyn Backend>`.
-  `PoimenBackend` is the only implementation; the trait stays as the seam the tests use (`backend_fake.rs`).
+  `PoimenBackend` is the only implementation; the traits stay as the seam the tests use (`backend_fake.rs`).
+- `Backend` is the sum of one trait per topic (`backend.rs`): `ServerBackend` (start, stop, version, client), `SpaceBackend` (spaces, layouts, tabs), `TerminalBackend`, `AgentBackend` (agents, sessions, grants) and `StreamBackend` (terminal streams, events).
+  A function that needs one topic takes that trait.
+- A trait method has a default only when it is built from other methods, never one that refuses.
+  `FakeBackend` panics with the method's name for a call it has no answer for.
 - A terminal without a leaf in its tab's split tree (exited, or from a server without trees) gets a tab of its own in the snapshot, so none is lost.
 - The server builds layouts (`create_space_with_layout`, `apply_layout`), so that it gates the project file behind trust.
 - A Tauri command lives in its area or feature module and is listed in `commands/mod.rs`.

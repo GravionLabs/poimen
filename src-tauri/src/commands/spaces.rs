@@ -4,7 +4,7 @@ use tauri::State;
 
 use poimen_core::{git, gui_path, harness, templates, trust};
 
-use crate::backend::{self, Backend};
+use crate::backend::{self, SpaceBackend};
 use crate::commands::settings::get_settings;
 use crate::{Shared, SharedMachines, home_dir, layout, machines, on_backend, on_routed};
 use crate::{project, project_edit, settings, spaces, worktree};
@@ -146,7 +146,7 @@ pub(crate) enum RebuildOutcome {
 /// only when nothing needs consent (no agent pane, no setup, nothing to trust); otherwise it
 /// answers `Consent` and creates nothing. A space with terminals is left alone.
 pub(crate) fn rebuild_space_with(
-    backend: &dyn Backend,
+    backend: &dyn SpaceBackend,
     home: Option<&std::path::Path>,
     space_id: &str,
     decision: Option<trust::Decision>,

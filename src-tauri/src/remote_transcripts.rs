@@ -11,7 +11,7 @@ use std::time::Duration;
 use poimen_client::protocol::{AgentTranscript, TranscriptState};
 use serde_json::Value;
 
-use crate::backend::Backend;
+use crate::backend::AgentBackend;
 
 /// Between two requests of a followed transcript. The machine's files cannot be watched from
 /// here, so this is a poll over the connection that exists anyway; it runs only while a view
@@ -44,7 +44,7 @@ pub enum Started {
 /// failures and stops when the server lost the reader (`fresh`), since its updates would repeat
 /// what was sent.
 pub fn start(
-    backend: Arc<dyn Backend>,
+    backend: Arc<dyn AgentBackend>,
     terminal_id: &str,
     follower: &str,
     interval: Duration,
@@ -57,7 +57,7 @@ pub fn start(
 /// name of its own on the server: while the option is switched, the last request of the old
 /// follow would otherwise switch the new one's reader back, and end it.
 pub fn start_with(
-    backend: Arc<dyn Backend>,
+    backend: Arc<dyn AgentBackend>,
     terminal_id: &str,
     follower: &str,
     main_entries: bool,

@@ -12,7 +12,7 @@ use super::run::{Ask, Outcome, run_argv};
 use super::schedule::TrustOutcome;
 use super::{ScriptInput, ScriptList, ScriptRow};
 use crate::SharedMachines;
-use crate::backend::Backend;
+use crate::backend::{ServerBackend, TerminalBackend};
 use agent_scripts::dir::{GH_AW_WORKFLOWS, PROJECT_SCRIPTS};
 use poimen_client::ClientError;
 use poimen_client::protocol::{ErrorCode, ScriptInfo, ScriptListing, ScriptReadResult};

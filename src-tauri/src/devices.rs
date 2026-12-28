@@ -18,7 +18,7 @@ const RELAY_URL: [&str; 2] = ["relay", "url"];
 
 /// Sends `method` with `params` to the local server and reads its result as `T`.
 fn device_request<T: DeserializeOwned>(
-    backend: &dyn crate::backend::Backend,
+    backend: &dyn crate::backend::ServerBackend,
     method: &str,
     params: Value,
 ) -> Result<T, String> {

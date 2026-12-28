@@ -1,12 +1,12 @@
 //! The app side of "start a task": the plan itself is `poimen_core::task_start`; opening the tab
 //! of a mode without a worktree needs the `Backend`.
 
-use crate::backend::Backend;
+use crate::backend::TerminalBackend;
 pub use poimen_core::task_start::*;
 
 /// Opens the tab `name` in the space at `dir` and runs `command` in it.
 pub fn start_tab(
-    backend: &dyn Backend,
+    backend: &dyn TerminalBackend,
     space_id: &str,
     dir: &str,
     name: &str,

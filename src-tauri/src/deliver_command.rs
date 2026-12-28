@@ -11,7 +11,7 @@ use poimen_core::agent_events::RepoRef;
 use poimen_core::run_commands;
 use tauri::{AppHandle, Emitter, State};
 
-use crate::backend::Backend;
+use crate::backend::ServerBackend;
 use crate::space_status::UNKNOWN_METHOD;
 use crate::{DeliverWatch, Shared, SharedMachines, deliver};
 
