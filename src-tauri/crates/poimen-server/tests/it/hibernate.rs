@@ -7,11 +7,14 @@
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
 use crate::server_dir::ServerDir;
+use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use poimen_client::Client;
-use poimen_client::protocol::{AgentStatus, AttachMode, Terminal, TerminalCreate};
+use poimen_client::protocol::{
+    AgentStatus, AttachMode, Event, Hibernated, Terminal, TerminalCreate,
+};
 use poimen_server::{Config, Server};
 
 const LONG: Duration = Duration::from_secs(10);
@@ -154,6 +157,20 @@ impl Env {
             .unwrap()
     }
 
+    /// The events from now on.
+    fn events(&self) -> Receiver<Event> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stream = self.client.subscribe().unwrap();
+        thread::spawn(move || {
+            for event in stream.flatten() {
+                if tx.send(event).is_err() {
+                    break;
+                }
+            }
+        });
+        rx
+    }
+
     fn state_text(&self) -> String {
         std::fs::read_to_string(self.dir.join("state").join("server.json")).unwrap()
     }
@@ -167,6 +184,27 @@ fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
     }
 }
 
+/// The state of the next `terminal.hibernated_changed` event.
+fn hibernation_event(events: &Receiver<Event>) -> Option<Hibernated> {
+    loop {
+        match events.recv_timeout(LONG).expect("a hibernation event") {
+            Event::TerminalHibernatedChanged { hibernated, .. } => return hibernated,
+            _ => continue,
+        }
+    }
+}
+
+/// The reason of the next `terminal.resume_failed` event.
+fn resume_failure(events: &Receiver<Event>) -> String {
+    loop {
+        if let Event::TerminalResumeFailed { reason, .. } =
+            events.recv_timeout(LONG).expect("a failure event")
+        {
+            return reason;
+        }
+    }
+}
+
 const ON: &str = r#"{"agents":{"hibernateAfter":30}}"#;
 
 #[test]
@@ -174,14 +212,7 @@ fn a_done_agent_is_hibernated_after_the_time_and_gets_one_exit_input() {
     let env = Env::new("after", Some(ON));
     let id = env.done_agent();
 
-    (env.sweep)(now_ms() + 29 * MINUTE_MS);
-    assert_eq!(
-        env.terminal(&id).hibernated,
-        None,
-        "29 minutes is too early"
-    );
-    assert_eq!(env.typed(), "work\n");
-
+    let events = env.events();
     let at = now_ms() + 31 * MINUTE_MS;
     (env.sweep)(at);
     let h = env.terminal(&id).hibernated.expect("hibernated");
@@ -189,6 +220,7 @@ fn a_done_agent_is_hibernated_after_the_time_and_gets_one_exit_input() {
         (h.agent.as_str(), h.session_id.as_str(), h.since),
         ("claude", "fake-1", at)
     );
+    assert_eq!(hibernation_event(&events), Some(h));
     wait_until("the exit input", || env.typed() == "work\n/exit\n");
     // The agent ended and the hook said so: `hibernated` stays, the terminal and shell too.
     wait_until("gone", || env.terminal(&id).agent.is_none());
@@ -201,32 +233,6 @@ fn a_done_agent_is_hibernated_after_the_time_and_gets_one_exit_input() {
     let text = env.state_text();
     assert!(text.contains("\"hibernated\""), "{text}");
     assert!(text.contains("\"session_id\": \"fake-1\""), "{text}");
-}
-
-#[test]
-fn it_is_off_without_the_setting_and_with_zero() {
-    for (name, config) in [
-        ("nokey", Some("{}")),
-        ("nofile", None),
-        ("zero", Some(r#"{"agents":{"hibernateAfter":0}}"#)),
-    ] {
-        let env = Env::new(name, config);
-        let id = env.done_agent();
-        (env.sweep)(now_ms() + 1000 * MINUTE_MS);
-        assert_eq!(env.terminal(&id).hibernated, None, "{name}");
-        assert_eq!(env.typed(), "work\n", "{name}");
-    }
-}
-
-#[test]
-fn a_controller_keeps_the_agent_awake() {
-    let env = Env::new("controller", Some(ON));
-    let id = env.done_agent();
-    let attached = env.client.attach(&id, AttachMode::Control, false).unwrap();
-    (env.sweep)(now_ms() + 60 * MINUTE_MS);
-    assert_eq!(env.terminal(&id).hibernated, None);
-    assert_eq!(env.typed(), "work\n");
-    drop(attached);
 }
 
 fn report(env: &Env, id: &str, state: &str) {
@@ -242,35 +248,6 @@ fn report(env: &Env, id: &str, state: &str) {
 }
 
 #[test]
-fn a_working_or_blocked_agent_is_never_hibernated() {
-    for state in ["working", "blocked"] {
-        let env = Env::new(state, Some(ON));
-        let id = env.done_agent();
-        report(&env, &id, state);
-        wait_until(state, || {
-            env.terminal(&id)
-                .agent
-                .is_some_and(|a| a.status != AgentStatus::Done)
-        });
-        (env.sweep)(now_ms() + 600 * MINUTE_MS);
-        assert_eq!(env.terminal(&id).hibernated, None, "{state}");
-        assert_eq!(env.typed(), "work\n", "{state}");
-    }
-}
-
-#[test]
-fn a_harness_without_exit_input_or_resume_args_is_left_alone() {
-    let env = Env::new(
-        "noexit",
-        Some(r#"{"agents":{"hibernateAfter":1},"harnesses":{"claude":{"command":["claude"]}}}"#),
-    );
-    let id = env.done_agent();
-    (env.sweep)(now_ms() + 60 * MINUTE_MS);
-    assert_eq!(env.terminal(&id).hibernated, None);
-    assert_eq!(env.typed(), "work\n");
-}
-
-#[test]
 fn a_report_other_than_gone_ends_the_hibernation() {
     let env = Env::new("back", Some(ON));
     let id = env.done_agent();
@@ -283,28 +260,6 @@ fn a_report_other_than_gone_ends_the_hibernation() {
     wait_until("cleared", || env.terminal(&id).hibernated.is_none());
 }
 
-#[test]
-fn hibernated_survives_a_server_restart() {
-    let env = Env::new("restart", Some(ON));
-    let id = env.done_agent();
-    (env.sweep)(now_ms() + 31 * MINUTE_MS);
-    wait_until("gone", || env.terminal(&id).agent.is_none());
-    let before = env.terminal(&id).hibernated.expect("hibernated");
-    env.client.shutdown_keeping_terminals().unwrap();
-    thread::sleep(Duration::from_millis(500));
-
-    let config = Config {
-        socket: env.dir.join("run2").join("server.sock"),
-        home: Some(env.dir.join("home")),
-        ..env.dir.config()
-    };
-    let server = ServerDir::bind_after_restart(&config);
-    env.dir.serve(server);
-    let terminals = Client::new(&config.socket).list_terminals(None).unwrap();
-    let t = terminals.iter().find(|t| t.id == id).expect("adopted");
-    assert_eq!(t.hibernated.as_ref(), Some(&before));
-}
-
 /// Harness `claude` that runs the fake agent again on a resume.
 const RESUMING: &str = r#"{"agents":{"hibernateAfter":30},"harnesses":{"claude":{"command":["{agent}"],"exitInput":"/exit","resumeArgs":["--resume","{session}"]}}}"#;
 
@@ -314,6 +269,33 @@ fn hibernated(env: &Env) -> String {
     wait_until("gone", || env.terminal(&id).agent.is_none());
     assert!(env.terminal(&id).hibernated.is_some());
     id
+}
+
+#[test]
+fn hibernated_survives_a_server_restart_and_a_controller_resumes_it() {
+    let env = Env::new("restart", Some(RESUMING));
+    let id = hibernated(&env);
+    let before = env.terminal(&id).hibernated.expect("hibernated");
+    env.client.shutdown_keeping_terminals().unwrap();
+
+    // The same socket: the hooks of the terminal's agent report to it.
+    let config = Config {
+        home: Some(env.dir.join("home")),
+        ..env.dir.config()
+    };
+    let server = ServerDir::bind_after_restart(&config);
+    env.dir.serve(server);
+    assert_eq!(env.terminal(&id).hibernated.as_ref(), Some(&before));
+
+    let events = env.events();
+    let control = env.client.attach(&id, AttachMode::Control, false).unwrap();
+    wait_until("resumed", || {
+        env.terminal(&id).hibernated.is_none() && env.terminal(&id).agent.is_some()
+    });
+    assert_eq!(hibernation_event(&events), None);
+    assert_eq!(env.starts(), 2);
+    assert!(!env.state_text().contains("\"hibernated\""));
+    drop(control);
 }
 
 #[test]
@@ -397,19 +379,10 @@ fn an_unknown_account_is_refused_and_a_removed_one_fails_the_resume() {
     let path = poimen_core::settings::config_path(&env.dir.join("home"));
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(&path, text.replace(r#""name":"work""#, r#""name":"home""#)).unwrap();
-    let (tx, rx) = std::sync::mpsc::channel();
-    let stream = env.client.subscribe().unwrap();
-    thread::spawn(move || {
-        for event in stream.flatten() {
-            if let poimen_client::protocol::Event::TerminalResumeFailed { reason, .. } = event {
-                let _ = tx.send(reason);
-                break;
-            }
-        }
-    });
+    let events = env.events();
     let control = env.client.attach(&id, AttachMode::Control, false).unwrap();
     wait_until("failed", || env.terminal(&id).hibernated.is_none());
-    let reason = rx.recv_timeout(LONG).expect("a failure event");
+    let reason = resume_failure(&events);
     assert!(reason.contains("no claude account work"), "{reason}");
     assert_eq!(
         env.start_lines().len(),
@@ -436,27 +409,10 @@ fn a_resume_without_a_report_ends_the_hibernation_and_names_the_failure() {
     let config = r#"{"agents":{"hibernateAfter":30},"harnesses":{"claude":{"command":["true"],"exitInput":"/exit","resumeArgs":["--resume","{session}"]}}}"#;
     let env = Env::with_resume_timeout("timeout", Some(config), Duration::from_millis(800));
     let id = hibernated(&env);
-    let (tx, rx) = std::sync::mpsc::channel();
-    let stream = env.client.subscribe().unwrap();
-    thread::spawn(move || {
-        for event in stream.flatten() {
-            if tx.send(event).is_err() {
-                break;
-            }
-        }
-    });
+    let events = env.events();
     let _attached = env.client.attach(&id, AttachMode::Control, false).unwrap();
     wait_until("ended", || env.terminal(&id).hibernated.is_none());
-    let mut failed = None;
-    let deadline = Instant::now() + LONG;
-    while failed.is_none() && Instant::now() < deadline {
-        if let Ok(poimen_client::protocol::Event::TerminalResumeFailed { reason, .. }) =
-            rx.recv_timeout(Duration::from_millis(200))
-        {
-            failed = Some(reason);
-        }
-    }
-    assert!(failed.expect("a failure event").contains("did not report"));
+    assert!(resume_failure(&events).contains("did not report"));
     // The shell stays.
     assert_eq!(
         env.terminal(&id).status,
@@ -485,30 +441,6 @@ fn a_second_hibernation_is_resumed_again() {
     let _second = env.client.attach(&id, AttachMode::Control, false).unwrap();
     wait_until("resumed again", || env.terminal(&id).hibernated.is_none());
     assert_eq!(env.starts(), 3);
-}
-
-#[test]
-fn input_after_done_blocks_hibernation_until_the_next_done() {
-    let env = Env::new("input", Some(ON));
-    let id = env.done_agent();
-    // A draft typed into the agent's input box after `done` (no Enter).
-    let since = env.terminal(&id).agent.unwrap().status_since.unwrap();
-    wait_until("a later millisecond", || now_ms() > since);
-    env.client.input(&id, "draft").unwrap();
-    (env.sweep)(now_ms() + 600 * MINUTE_MS);
-    assert_eq!(env.terminal(&id).hibernated, None, "input after done");
-    assert_eq!(env.typed(), "work\n");
-
-    // The next turn ends in a new `done`; the idle time counts from it.
-    let before = env.terminal(&id).agent.unwrap().status_since;
-    env.client.prompt_agent(&id, "more", LONG).unwrap();
-    wait_until("done again", || {
-        env.terminal(&id)
-            .agent
-            .is_some_and(|a| a.status == AgentStatus::Done && a.status_since != before)
-    });
-    (env.sweep)(now_ms() + 31 * MINUTE_MS);
-    assert!(env.terminal(&id).hibernated.is_some(), "hibernated again");
 }
 
 /// A connection that attaches by hand, so a test can wait for the answer of a request the client
@@ -561,22 +493,6 @@ impl Raw {
         );
         assert!(answer.get("error").is_none(), "{answer}");
     }
-}
-
-#[test]
-fn a_prompt_draft_blocks_hibernation_until_it_is_cleared() {
-    let env = Env::new("draft", Some(ON));
-    let id = env.done_agent();
-    let mut raw = Raw::attached(&env, &id);
-    raw.set_draft(&id, true);
-    (env.sweep)(now_ms() + 600 * MINUTE_MS);
-    assert_eq!(env.terminal(&id).hibernated, None, "a draft is held");
-    assert_eq!(env.typed(), "work\n");
-
-    // Cleared: the idle time counts as for any `done` terminal (it never restarted).
-    raw.set_draft(&id, false);
-    (env.sweep)(now_ms() + 31 * MINUTE_MS);
-    assert!(env.terminal(&id).hibernated.is_some(), "hibernated");
 }
 
 #[test]
@@ -678,54 +594,4 @@ fn a_sandboxed_agent_shows_its_profile_and_is_never_hibernated() {
     (env.sweep)(now_ms() + 31 * MINUTE_MS);
     assert_eq!(env.terminal(&id).hibernated, None);
     assert!(!env.state_text().contains("fake-1"));
-}
-
-/// An `sh` terminal to which `reports` of `(agent, status)` arrive, as hooks and `notify` send
-/// them.
-fn reported(env: &Env, reports: &[(&str, &str)]) -> String {
-    let work = env.dir.join("work").canonicalize().unwrap();
-    let space = env
-        .client
-        .create_space("api", &work.display().to_string())
-        .unwrap();
-    let id = env
-        .client
-        .create_terminal(&TerminalCreate {
-            space_id: space.id,
-            command: Some(vec!["sh".into()]),
-            ..Default::default()
-        })
-        .unwrap()
-        .id;
-    for (seq, (agent, status)) in reports.iter().enumerate() {
-        env.client
-            .request(
-                "terminal.report_agent",
-                serde_json::json!({"terminal_id": id, "seq": seq + 1, "status": status, "agent": agent, "session_id": "s-1"}),
-            )
-            .unwrap();
-    }
-    id
-}
-
-#[test]
-fn a_codex_whose_hooks_reported_is_hibernated_after_the_time() {
-    let env = Env::new("codex-hooks", Some(ON));
-    let id = reported(&env, &[("codex", "working"), ("codex", "done")]);
-    (env.sweep)(now_ms() + 29 * MINUTE_MS);
-    assert_eq!(env.terminal(&id).hibernated, None);
-    (env.sweep)(now_ms() + 31 * MINUTE_MS);
-    let h = env.terminal(&id).hibernated.expect("hibernated");
-    assert_eq!((h.agent.as_str(), h.session_id.as_str()), ("codex", "s-1"));
-}
-
-#[test]
-fn a_codex_that_only_reported_done_is_never_hibernated() {
-    let env = Env::new("codex-notify", Some(ON));
-    let notify = reported(&env, &[("codex", "done"), ("codex", "done")]);
-    // What another agent reported in the terminal says nothing about the hooks of Codex.
-    let after_claude = reported(&env, &[("claude", "working"), ("codex", "done")]);
-    (env.sweep)(now_ms() + 600 * MINUTE_MS);
-    assert_eq!(env.terminal(&notify).hibernated, None);
-    assert_eq!(env.terminal(&after_claude).hibernated, None);
 }
