@@ -81,7 +81,10 @@ test("opens the editor of a pane, browses its files and reads one", async ({ pag
   await page.keyboard.press("Enter");
   await expect(page.getByRole("tab", { name: /Editor:/ })).toHaveCount(1);
 
-  await page.getByRole("button", { name: /^Close .*Editor:/ }).click();
+  await page
+    .getByRole("tab", { name: /Editor:/ })
+    .locator(".close")
+    .click();
   await expect(editor).toBeHidden();
   await expect(page.locator("app-terminal-view")).toBeVisible();
   const closed = (await calls(page)).filter((c) => c.command === "pane_close");

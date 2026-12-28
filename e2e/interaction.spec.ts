@@ -43,7 +43,7 @@ test.describe("fake backend", () => {
       .toContain("open_terminal");
     await clearCalls(page);
 
-    await page.getByRole("button", { name: /^Close .*shell$/ }).click();
+    await page.getByRole("tab", { name: /shell/ }).locator(".close").click();
     await expect
       .poll(async () => (await calls(page)).filter((c) => c.command === "close_terminal"))
       .toEqual([{ command: "close_terminal", args: { id: nextId } }]);

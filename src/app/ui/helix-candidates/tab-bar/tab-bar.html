@@ -35,6 +35,7 @@
       [class.drop-before]="side(i) === 'before' || foreignAt() === i"
       [class.drop-after]="side(i) === 'after'"
       [attr.aria-selected]="tab.id === activeId"
+      aria-keyshortcuts="Delete"
       [attr.tabindex]="tab.id === activeId ? 0 : -1"
       (pointerup)="pointerUp($event, tab.id)"
       (click)="click($event, tab.id)"
@@ -74,17 +75,16 @@
       @if (tab.dirty) {
         <span class="dirty" role="img" aria-label="Unsaved changes"></span>
       }
-      <button
-        type="button"
+      <!-- Only for the pointer: a tab holds no other control, so the keyboard closes it with Delete. -->
+      <span
         class="close"
-        tabindex="-1"
-        [attr.aria-label]="'Close ' + (tab.group ? tab.group + ' / ' : '') + tab.label"
+        aria-hidden="true"
         (pointerup)="$event.stopPropagation()"
         (click)="$event.stopPropagation(); closed.emit(tab.id)"
         (dblclick)="$event.stopPropagation()"
       >
         <app-icon name="close" />
-      </button>
+      </span>
     </div>
   }
 </div>

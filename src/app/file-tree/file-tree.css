@@ -70,7 +70,7 @@ hx-tree ::ng-deep .hx-tree-node-content {
 }
 
 .ignored {
-  opacity: 0.55;
+  color: var(--h-text-muted-color);
 }
 
 .more {

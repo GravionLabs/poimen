@@ -53,6 +53,7 @@ import { LineMenu, lineMenuExtension } from "./line-menu";
 import { RemoteSources } from "./remote-url";
 import { PreviewSelections } from "../core/preview-selection";
 import { ContextMenu } from "../ui/context-menu/context-menu";
+import { fileName } from "./preview-model";
 import { plainGroups } from "../ui/context-menu/menu-model";
 
 /** The user's or a reload's change of the text, with the editor state that holds the history. */
@@ -68,12 +69,13 @@ const access = new Compartment();
 const gutter = new Compartment();
 
 const themeOf = (dark: boolean) => EditorView.theme(diffThemeRules(), { dark });
-const accessOf = (editable: boolean): Extension => [
+const accessOf = (path: string, editable: boolean): Extension => [
   EditorState.readOnly.of(!editable),
   EditorView.editable.of(editable),
   // Without it a read-only text takes no focus, and a click in it drops the focus of its
   // surroundings (the shortcuts of the pane editor, #1403).
   editable ? [] : EditorView.contentAttributes.of({ tabindex: "0" }),
+  EditorView.contentAttributes.of({ "aria-label": `Source of ${fileName(path)}` }),
 ];
 
 /**
@@ -199,7 +201,7 @@ export class SourceView {
     effect(() => {
       const editable = this.canEdit();
       untracked(() => {
-        this.view?.dispatch({ effects: access.reconfigure(accessOf(editable)) });
+        this.view?.dispatch({ effects: access.reconfigure(accessOf(this.filePath(), editable)) });
         if (editable) this.view?.focus();
       });
     });
@@ -235,7 +237,7 @@ export class SourceView {
           gutter.of(lineNumbers()),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          access.of(accessOf(editable)),
+          access.of(accessOf(path, editable)),
           theme.of(themeOf(dark)),
           EditorView.lineWrapping,
           findExtension(this.keymap),
@@ -277,7 +279,7 @@ export class SourceView {
       });
     }
     view.dispatch({
-      effects: [access.reconfigure(accessOf(editable)), theme.reconfigure(themeOf(dark))],
+      effects: [access.reconfigure(accessOf(path, editable)), theme.reconfigure(themeOf(dark))],
     });
     if (editable) view.focus();
     this.configureGutter();
