@@ -340,6 +340,50 @@ export function testServerStarts(root, files = tracked(root)) {
   return map;
 }
 
+// The server's `Config` in a test: `server_dir.rs` builds the usual one, so that a new field is added
+// there and not in each test. A literal with a `..base` names only what differs.
+const SERVER_CONFIG = /(?<!(?:->|\b(?:struct|impl|for))\s*)\b(?:Server)?Config\s*\{/g;
+// What may hold a brace or `..` that is not code.
+const RUST_LITERAL =
+  /\/\/.*|\/\*[\s\S]*?\*\/|\br(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])'/g;
+
+/**
+ * The server `Config` literals of a test that name every field themselves: those with a `state_file` field and
+ * without a `..base`, both at the top level of the literal.
+ */
+export function countHandWrittenConfigs(text) {
+  const code = text.replace(RUST_LITERAL, '""');
+  let n = 0;
+  for (const m of code.matchAll(SERVER_CONFIG)) {
+    let depth = 1;
+    let fields = "";
+    for (let i = m.index + m[0].length; i < code.length && depth > 0; i += 1) {
+      if ("([{".includes(code[i])) depth += 1;
+      else if (")]}".includes(code[i])) depth -= 1;
+      else if (depth === 1) fields += code[i];
+    }
+    if (/\bstate_file\b/.test(fields) && !/(^|,)\s*\.\./.test(fields)) n += 1;
+  }
+  return n;
+}
+
+export function testServerConfigs(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    // The builder itself is in test-support.
+    if (!file.endsWith(".rs") || file.startsWith("src-tauri/test-support/")) continue;
+    let text = read(root, file);
+    if (!INTEGRATION_TEST.test(file)) {
+      // A `_tests.rs` module may hold only `#[tokio::test]`, which `isTestFile` does not see.
+      if (!isTestFile(file, text) && !RUST_TEST.test(file)) continue;
+      text = testSection(text);
+    }
+    const n = countHandWrittenConfigs(text);
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
 /** The index after the `)` that closes the `(` at `open`, skipping strings and comments; -1 without one. */
 function closingParen(text, open) {
   let depth = 0;

@@ -54,15 +54,8 @@ impl Env {
             std::fs::write(path, text).unwrap();
         }
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir
-                .join("state")
-                .join("server.json")
-                .with_file_name("history"),
-            scrollback: 1000,
             home: Some(home),
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_resume_timeout(resume);
@@ -302,15 +295,8 @@ fn hibernated_survives_a_server_restart() {
 
     let config = Config {
         socket: env.dir.join("run2").join("server.sock"),
-        state_file: env.dir.join("state").join("server.json"),
-        history_dir: env
-            .dir
-            .join("state")
-            .join("server.json")
-            .with_file_name("history"),
-        scrollback: 1000,
         home: Some(env.dir.join("home")),
-        pty_host: crate::server_dir::pty_host(&env.dir),
+        ..env.dir.config()
     };
     let server = ServerDir::bind_after_restart(&config);
     env.dir.serve(server);

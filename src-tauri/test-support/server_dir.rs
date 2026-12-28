@@ -59,6 +59,11 @@ impl ServerDir {
         }
     }
 
+    /// The usual [`Config`] of a server in this directory, see [`config_in`].
+    pub fn config(&self) -> Config {
+        config_in(&self.path)
+    }
+
     /// Serves `server` on a thread; the guard ends it.
     pub fn serve(&self, server: Server) {
         self.watch(server.socket());
@@ -95,6 +100,22 @@ impl ServerDir {
         if !sockets.iter().any(|s| s == socket) {
             sockets.push(socket.to_path_buf());
         }
+    }
+}
+
+/// The usual [`Config`] of a test server in `dir`: the socket `run/server.sock`, the state file
+/// and the history in `state/`, 1000 lines of scrollback, no home and [`pty_host`] with `dir` as
+/// the home of its terminals. A test names only what differs:
+/// `Config { home: Some(home), ..dir.config() }`.
+pub fn config_in(dir: &Path) -> Config {
+    let state = dir.join("state");
+    Config {
+        socket: dir.join("run").join("server.sock"),
+        state_file: state.join("server.json"),
+        history_dir: state.join("history"),
+        scrollback: 1000,
+        home: None,
+        pty_host: pty_host(dir),
     }
 }
 

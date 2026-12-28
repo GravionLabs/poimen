@@ -50,12 +50,8 @@ fn fixture(name: &str) -> Fixture {
     let settings = json!({"accounts": {"claude": [{"name": "work", "dir": "~/.claude-work"}]}});
     std::fs::write(file, settings.to_string()).unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..crate::server_dir::config_in(&dir)
     };
     let server = Server::bind(config.clone()).unwrap();
     let usage = Arc::new(Usage(Mutex::new(Err("not set".into()))));
