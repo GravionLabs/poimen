@@ -112,4 +112,10 @@ describe("renderMarkdown", () => {
     );
     expect(renderMarkdown("")).toBe("");
   });
+
+  it("returns the empty string when a frameset leaves the sanitizer no body to return", () => {
+    const source = '<frameset onload="alert(1)"><frame src="javascript:alert(2)"></frameset>';
+
+    expect(renderMarkdown(source)).toBe("");
+  });
 });

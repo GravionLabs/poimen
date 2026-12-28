@@ -140,10 +140,13 @@ describe("BottomPanel empty states", () => {
       send(new KeyboardEvent("keydown", { key: name, shiftKey }));
     expect(key("ArrowUp")).toBe(210);
     expect(key("ArrowDown", true)).toBe(170);
+    // The splitter captures the pointer: 1 is the mouse, the only one jsdom counts as active.
+    const pointer = (type: string, clientY: number) =>
+      send(new PointerEvent(type, { pointerId: 1, clientY }));
     // The panel is below the splitter: dragging up grows it, down to the minimum height.
-    send(new MouseEvent("pointerdown", { clientY: 500 }));
-    expect(send(new MouseEvent("pointermove", { clientY: 450 }))).toBe(220);
-    expect(send(new MouseEvent("pointermove", { clientY: 900 }))).toBe(80);
+    pointer("pointerdown", 500);
+    expect(pointer("pointermove", 450)).toBe(220);
+    expect(pointer("pointermove", 900)).toBe(80);
   });
 
   it("names the harnesses on the Output tab", () => {
