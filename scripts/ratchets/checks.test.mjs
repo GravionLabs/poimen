@@ -30,6 +30,9 @@ import {
   scriptTests,
   testsRunBy,
   tauriModuleMocks,
+  coreImports,
+  importCircles,
+  importsOf,
 } from "./checks.mjs";
 
 const map = (o) => new Map(Object.entries(o));
@@ -556,6 +559,14 @@ const VIOLATIONS = {
     "src/app/g.spec.ts": 'vi.mock("@tauri-apps/api/core", () => ({}));\n',
   },
   "hand-built-rows": { "src/app/sidebar/f.html": '<div role="treeitem"></div>\n' },
+  "import-circles": {
+    "src/app/g/g.ts": 'import { h } from "./h";\n',
+    "src/app/g/h.ts": 'import { g } from "./g";\n',
+  },
+  "core-imports": {
+    "src/app/core/i.ts": 'import { j } from "../j/j";\n',
+    "src/app/j/j.ts": "\n",
+  },
   "script-tests": { "scripts/new.test.sh": "true\n" },
 };
 
@@ -643,4 +654,80 @@ test("the vendored runner is compared with an installed skill and the difference
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a circle of value imports in src/app is found, a type-only import closes none", () => {
+  withFiles(
+    {
+      "src/app/a/one.ts": 'import { two } from "./two";\n',
+      "src/app/a/two.ts": 'import {\n  three, // "kept"\n} from "../b/three";\n',
+      "src/app/b/three.ts": 'export * from "../a/one";\n',
+      "src/app/c/one.ts": 'import { two } from "./two";\n',
+      "src/app/c/two.ts": [
+        'import type { One } from "./one";',
+        'import { type Other } from "./one";',
+        'export type { One } from "./one";',
+        '// import { one } from "./one";',
+        'const example = `\nimport { one } from "./one";\n`;',
+        'const later = () => import("./one");',
+      ].join("\n"),
+    },
+    (dir, files) =>
+      assert.deepEqual(
+        importCircles(dir, files),
+        map({
+          "src/app/a/one.ts -> src/app/a/two.ts -> src/app/b/three.ts -> src/app/a/one.ts": 3,
+        }),
+      ),
+  );
+});
+
+test("imports: only a clause of types alone is type-only", () => {
+  const text = [
+    'import type from "./a";',
+    'import Main, { type B } from "./b";',
+    'import { type C, d } from "./c";',
+    'import "./e";',
+    'import type * as f from "./f";',
+    'export const g = "from";',
+  ].join("\n");
+  assert.deepEqual(
+    importsOf(text).map((i) => [i.from, i.typeOnly]),
+    [
+      ["./a", false],
+      ["./b", false],
+      ["./c", false],
+      ["./e", false],
+      ["./f", true],
+    ],
+  );
+});
+
+test("an import from core into a feature is listed, from ui, themes or core or in a spec is not", () => {
+  withFiles(
+    {
+      "src/app/core/a.ts": [
+        'import { b } from "./b";',
+        'import { u } from "../ui/u";',
+        'import theme from "../themes/t";',
+        'import type { S } from "../sidebar/s";',
+        'const lazy = () => import("../sidebar/s");',
+        'import { root } from "../root";',
+      ].join("\n"),
+      "src/app/core/a.spec.ts": 'import { s } from "../sidebar/s";\n',
+      "src/app/core/b.ts": "\n",
+      "src/app/ui/u.ts": "\n",
+      "src/app/themes/t.ts": "\n",
+      "src/app/sidebar/s.ts": 'import { b } from "../core/b";\n',
+      "src/app/root.ts": "\n",
+    },
+    (dir, files) =>
+      assert.deepEqual(
+        coreImports(dir, files),
+        map({
+          "src/app/core/a.ts src/app/sidebar/s.ts": 2,
+          "src/app/core/a.ts src/app/root.ts": 1,
+        }),
+      ),
+  );
 });

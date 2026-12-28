@@ -9,7 +9,15 @@ import type { SidebarSort } from "./settings";
 import type { SpaceIssue } from "./space-issue";
 import { repoStatesOf, type RepoState, type SpaceRepo } from "./space-repos";
 import { naturalCompare } from "./natural-compare";
-import { paneDetails, stateText, type StateDetails } from "./state-text";
+import {
+  WARNING_TONE,
+  isWarning,
+  paneDetails,
+  stateText,
+  validProgress,
+  type StateDetails,
+} from "./state-text";
+import { agentKind, paneDir, paneLabel, pathSegments, rowName } from "./pane-name";
 import { verifyFailed } from "./verify-state";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
@@ -20,20 +28,14 @@ import { tabHeader } from "./tab-header";
 import { agentStep } from "./agent-step";
 
 export { naturalCompare, plainText, qualifyId, splitId, stateText, type StateDetails };
+export { WARNING_TONE, isWarning, validProgress };
+export { agentKind, paneDir, paneLabel, pathSegments, rowName };
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "error" | "unknown";
 
 /** The agent waits for the user or failed: it rings like a block (OSC 7501 `error`, #682). */
 export function needsAttention(status: AgentStatus): boolean {
   return status === "blocked" || status === "error";
-}
-
-/** The only tone OSC 7501 knows (#1152): a `done` that wants a look. */
-export const WARNING_TONE = "warning";
-
-/** Whether a status and tone are a finished agent with a warning; the tone means nothing for another status. */
-export function isWarning(status: AgentStatus, tone: string | undefined): boolean {
-  return status === "done" && tone === WARNING_TONE;
 }
 
 type Warnable = Pick<Terminal, "agent_status" | "agent_tone" | "verify">;
@@ -46,13 +48,6 @@ export function paneWarning(pane: Warnable): boolean {
 /** The pane's agent waits for the user, failed, or finished with a warning: it needs a look. */
 export function paneNeedsAttention(pane: Warnable): boolean {
   return needsAttention(pane.agent_status) || paneWarning(pane);
-}
-
-/** 0 to 100 as the backend reports it; anything else is no progress. */
-export function validProgress(value: number | undefined): number | undefined {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100
-    ? value
-    : undefined;
 }
 
 export interface Space {
@@ -482,39 +477,6 @@ export function buildTree(
   }));
 }
 
-/** The segments of a path, split at `/` and `\` (Windows cwds), without empty ones. */
-export function pathSegments(path: string): string[] {
-  return path.split(/[\\/]+/).filter(Boolean);
-}
-
-const basename = (path: string): string => pathSegments(path).pop() ?? path;
-const separatorOf = (path: string): string => (/^([a-z]:)?\\/i.test(path) ? "\\" : "/");
-
-export function paneLabel(pane: Terminal): string {
-  return (
-    pane.terminal_title_stripped?.trim() ||
-    pane.agent ||
-    (pane.cwd ? basename(pane.cwd) : "") ||
-    pane.terminal_id
-  );
-}
-
-/**
- * Sidebar name of a pane row. The pane label wins when set (a rename); without one, an agent pane
- * shows its session title, and a plain terminal shows the tab label (`herdr tab list`, e.g.
- * "terminal"). The shell's terminal title (`user@host:~/path`) is never shown. With no label at
- * all, the directory name stands in.
- */
-export function rowName(pane: Terminal, tabLabel?: string): string {
-  if (agentKind(pane)) return pane.label?.trim() || paneLabel(pane);
-  return (
-    pane.label?.trim() ||
-    tabLabel?.trim() ||
-    (paneDir(pane) ? basename(paneDir(pane)!) : "") ||
-    pane.terminal_id
-  );
-}
-
 /** Panes whose agent waits for the user. */
 export function waitingCount(panes: Terminal[]): number {
   return panes.filter(paneNeedsAttention).length;
@@ -570,16 +532,6 @@ export function applyStatus(
   };
 }
 
-/** The directory to show for a pane. */
-export function paneDir(pane: Terminal): string | undefined {
-  return pane.foreground_cwd || pane.cwd || undefined;
-}
-
-/** Agent kind of a pane (`claude`, `codex`, ...); `undefined` for a plain terminal. */
-export function agentKind(pane: Terminal): string | undefined {
-  return pane.agent?.trim() || undefined;
-}
-
 /** Name of the agent whose transcripts `pane` follows; the hooks' kind wins over OSC 7501 (#1896). */
 export function flowAgentName(pane: Terminal | undefined): string | undefined {
   const kind = pane && (pane.hook_agent?.trim() || agentKind(pane));
@@ -605,6 +557,8 @@ export function statusText(pane: Terminal): string | undefined {
   const step = agentStep(pane.tokens);
   return [state, step].filter(Boolean).join(" · ") || undefined;
 }
+
+const separatorOf = (path: string): string => (/^([a-z]:)?\\/i.test(path) ? "\\" : "/");
 
 /** The last two path segments, so rows stay short; a Windows path (also of a machine) keeps its `\`. */
 export function shortPath(path: string): string {

@@ -5,6 +5,10 @@ The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI
 Notes follow the rules in `docs/agents-md-refs/notes.md`.
 Read the topic file before you touch its topic.
 
+Features import `core` (`src/app/core`), not the other way round: what `core` needs from a feature moves into `core`.
+`ui/` and `themes/` are no features.
+The `core-imports` and `import-circles` ratchets check this and circles of value imports.
+
 - `frontend/shell.md`: before you touch the app shell, the split tab, the tab strip or the order of spaces and tabs.
 - `frontend/terminal-view.md`: before you touch search, file links or an ended terminal.
 - `frontend/setup-and-start-page.md`: before you touch the first-run setup or the empty start page.

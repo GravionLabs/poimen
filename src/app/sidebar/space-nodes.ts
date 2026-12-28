@@ -2,15 +2,8 @@ import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { repoColor, type RepoColor, type RepoColors } from "../core/repo-color";
 import { starterId } from "../core/started-by";
 import type { AgentStatus, PaneRow, Space, SpaceNode } from "../core/snapshot";
-import {
-  DEFAULT_SIDEBAR_ROWS,
-  aggregateStatus,
-  renderRow,
-  rowType,
-  spaceContext,
-  type Line,
-  type SidebarRows,
-} from "./spaces";
+import { DEFAULT_SIDEBAR_ROWS, type SidebarRows } from "../core/sidebar-rows";
+import { aggregateStatus, renderRow, rowType, spaceContext, type Line } from "./spaces";
 
 /** What a tree node carries back to the template. */
 export type SpaceData =
