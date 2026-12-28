@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Injector } from "@angular/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { BottomPanel } from "./bottom-panel";
 import { UI_STORAGE, UiState } from "../core/ui-state";
 
@@ -20,7 +20,12 @@ function setup() {
   return { ui, panel };
 }
 
-const down = (x: number) => ({ clientX: x, pointerId: 1, target: document.createElement("i") });
+/** A press on a border in the document: only there can an element capture the pointer. */
+const down = (x: number) => {
+  const target = document.body.appendChild(document.createElement("i"));
+  onTestFinished(() => target.remove());
+  return { clientX: x, pointerId: 1, target };
+};
 const key = (k: string, shiftKey = false) => ({ key: k, shiftKey, preventDefault() {} });
 
 describe("Events column resizing", () => {
