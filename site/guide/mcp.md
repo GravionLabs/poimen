@@ -13,12 +13,13 @@ When poimen installs an agent's hooks (the offer on the first start, **Settings 
 - **Claude Code**: `mcpServers.poimen` in `~/.claude.json` (user scope).
 - **Copilot CLI**: `mcpServers.poimen` in `~/.copilot/mcp-config.json`, with all tools allowed.
 - **Gemini CLI**: `mcpServers.poimen` in `~/.gemini/settings.json`, the file of its hooks. `trust` is not set, so Gemini CLI still confirms the tools. A file poimen cannot parse as JSON (for example one with comments) is not rewritten, and the command says so.
+- **Codex CLI**: the table `[mcp_servers.poimen]` in `~/.codex/config.toml`, the file of its hooks. Its `env_vars` names `POIMEN_SOCKET`, `POIMEN_TERMINAL_ID` and `POIMEN_STATE_DIR`, which Codex CLI would otherwise not pass to the server, so it knows its terminal. Comments and everything else in the file stay, and no tool is approved for you. A file poimen cannot parse as TOML is not rewritten, and the command says so.
 
 An agent reads its MCP config when it starts, so restart one that was already running. `poimen doctor` shows per agent whether the entry is there.
 
 poimen only touches its own entry: an entry named `poimen` with another command or arguments is yours and stays as it is. The RC channel uses `poimen-rc`, so a pre-release runs next to the stable one without touching its entries.
 
-The entry needs the `poimen` binary next to `poimen-server` or on the `PATH`; without it only the hooks are installed and the status says `mcp: unavailable`. **Settings > Backend > Server** shows the state per agent. `poimen integration uninstall claude|copilot|gemini` removes the entry together with the hooks; any other entry under `mcpServers` stays untouched.
+The entry needs the `poimen` binary next to `poimen-server` or on the `PATH`; without it only the hooks are installed and the status says `mcp: unavailable`. **Settings > Backend > Server** shows the state per agent. `poimen integration uninstall claude|copilot|gemini|codex` removes the entry together with the hooks; any other MCP server in the file stays untouched.
 
 ### By hand
 

@@ -419,7 +419,7 @@ poimen integration status claude
 poimen integration uninstall claude
 ```
 
-`poimen-server integration` still works for one release and prints a deprecation note on stderr. `--settings <path>` names the agent's file instead of its default. The same step registers the [MCP server](/guide/mcp) for Claude Code, Copilot CLI and Gemini CLI. `poimen doctor` shows what is installed.
+`poimen-server integration` still works for one release and prints a deprecation note on stderr. `--settings <path>` names the agent's file instead of its default. The same step registers the [MCP server](/guide/mcp) for Claude Code, Copilot CLI, Gemini CLI and Codex CLI. `poimen doctor` shows what is installed.
 
 ## What the console does not do (yet)
 

@@ -185,22 +185,28 @@ pub fn hook_command(exe: &Path, event: &str, channel: Channel) -> String {
     )
 }
 
+/// The text of the config; empty when there is no file.
+pub(crate) fn read_text(path: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("cannot read {}: {e}", path.display())),
+    }
+}
+
 fn read(path: &Path) -> Result<DocumentMut, String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
-    };
-    text.parse::<DocumentMut>()
+    read_text(path)?
+        .parse::<DocumentMut>()
         .map_err(|e| format!("{} is not valid TOML ({e}); left untouched", path.display()))
 }
 
-fn write(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+/// Writes through a temp file in the same directory and a rename, keeping the file mode.
+pub(crate) fn write_text(path: &Path, text: &str) -> Result<(), String> {
     let err = |e: std::io::Error| format!("cannot write {}: {e}", path.display());
     let dir = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir).map_err(err)?;
     let tmp = dir.join(format!(".config.toml.poimen-{}", std::process::id()));
-    std::fs::write(&tmp, doc.to_string()).map_err(err)?;
+    std::fs::write(&tmp, text).map_err(err)?;
     if let Ok(meta) = std::fs::metadata(path) {
         let _ = std::fs::set_permissions(&tmp, meta.permissions());
     }
@@ -208,6 +214,10 @@ fn write(path: &Path, doc: &DocumentMut) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp);
         err(e)
     })
+}
+
+fn write(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+    write_text(path, &doc.to_string())
 }
 
 /// The strings of the `notify` array, `None` when the key is missing or not an array of strings.
