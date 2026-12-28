@@ -1,19 +1,11 @@
 use super::*;
+use crate::Server;
 use crate::test_dir::server_dir::ServerDir;
-use crate::{Config, Server};
 
 /// The streams of a server without paired devices, and the directory that ends the server.
 fn streams(name: &str) -> (Streams, ServerDir) {
     let dir = ServerDir::new(&format!("poimen-streams-{name}-"));
-    let server = Server::bind(Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
-        home: None,
-        pty_host: crate::test_dir::server_dir::pty_host(&dir),
-    })
-    .unwrap();
+    let server = Server::bind(dir.config()).unwrap();
     let link = server.devices();
     dir.serve(server);
     let (data, _) = mpsc::channel(1);

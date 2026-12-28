@@ -22,6 +22,7 @@ import {
   sentenceLines,
   cssClassAssertions,
   testServerStarts,
+  testServerConfigs,
   gitCalls,
   tuiJoins,
   testCommands,
@@ -462,6 +463,25 @@ test("a test file with a hand-written server config counts, one with a base or a
     fn host() { let c = Config { token: None }; let m = MachineConfig { state_file }; }
   `;
   assert.equal(countHandWrittenConfigs(built), 0);
+});
+
+test("a config in a unit test file with only tokio tests counts, one in production code does not", () => {
+  const tokio = `
+    fn start() { Config { socket, state_file }; }
+    #[tokio::test(start_paused = true)]
+    async fn t() {}
+  `;
+  const files = {
+    "src-tauri/crates/poimen-server/src/relay_client/stream_tests.rs": tokio,
+    "src-tauri/crates/poimen-server/src/start.rs":
+      "fn start() { Config { socket, state_file }; }\n",
+  };
+  withFiles(files, (dir) =>
+    assert.deepEqual(
+      testServerConfigs(dir, Object.keys(files)),
+      map({ "src-tauri/crates/poimen-server/src/relay_client/stream_tests.rs": 1 }),
+    ),
+  );
 });
 
 const RUNNER = import.meta.dirname;

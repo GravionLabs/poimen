@@ -374,7 +374,8 @@ export function testServerConfigs(root, files = tracked(root)) {
     if (!file.endsWith(".rs") || file.startsWith("src-tauri/test-support/")) continue;
     let text = read(root, file);
     if (!INTEGRATION_TEST.test(file)) {
-      if (!isTestFile(file, text)) continue;
+      // A `_tests.rs` module may hold only `#[tokio::test]`, which `isTestFile` does not see.
+      if (!isTestFile(file, text) && !RUST_TEST.test(file)) continue;
       text = testSection(text);
     }
     const n = countHandWrittenConfigs(text);

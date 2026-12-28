@@ -37,7 +37,6 @@
   "src-tauri/crates/poimen-console/tests/it/tui_reload.rs": 1,
   "src-tauri/crates/poimen-console/tests/it/tui_tab_click.rs": 1,
   "src-tauri/crates/poimen-pty-host/tests/it/server.rs": 1,
-  "src-tauri/crates/poimen-server/src/awake_tests.rs": 1,
   "src-tauri/crates/poimen-server/src/device_allow_tests.rs": 2,
   "src-tauri/crates/poimen-server/src/finished_tests.rs": 1,
   "src-tauri/crates/poimen-server/src/history_tests.rs": 1,

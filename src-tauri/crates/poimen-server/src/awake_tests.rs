@@ -19,12 +19,8 @@ fn server(dir: &std::path::Path) -> Server {
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, r#"{"agents":{"keepAwake":true}}"#).unwrap();
     let server = Server::bind(Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::test_dir::server_dir::pty_host(dir),
+        ..crate::test_dir::server_dir::config_in(dir)
     })
     .unwrap();
     // Not the runs of the machine the test runs on.
