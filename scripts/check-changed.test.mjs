@@ -363,8 +363,20 @@ function releaseAreas(t, onMain) {
   });
 }
 
-const noArea = { frontend: "false", rust: "false", compat: "false", e2e: "false" };
-const everyArea = { frontend: "true", rust: "true", compat: "true", e2e: "true" };
+const noArea = {
+  frontend: "false",
+  rust: "false",
+  compat: "false",
+  e2e: "false",
+  release_scripts: "false",
+};
+const everyArea = {
+  frontend: "true",
+  rust: "true",
+  compat: "true",
+  e2e: "true",
+  release_scripts: "true",
+};
 
 test("release PR: a Cargo lock or manifest only main changes runs the rust jobs", (t) => {
   for (const file of ["src-tauri/Cargo.lock", "src-tauri/Cargo.toml"]) {
@@ -449,6 +461,30 @@ test("push: a file moved out of an area runs that area", (t) => {
   git("mv", "src-tauri/src/notes.rs", "docs/notes.rs");
   commit({});
   assert.deepEqual(pushAreas(t, repo, [run(first)]), { ...noArea, rust: "true" });
+});
+
+test("push: a change under scripts/, of a workflow or of the nfpm file runs the release script tests", (t) => {
+  for (const file of [
+    "scripts/aur-pkgbuild.sh",
+    "scripts/macos-signing.test.sh",
+    ".github/workflows/release.yml",
+    "packaging/nfpm-poimen-cli.yaml",
+  ]) {
+    const { repo, commit } = gateRepo(t);
+    const first = commit({ "docs/a.md": "1" });
+    commit({ [file]: "new" });
+    assert.deepEqual(
+      pushAreas(t, repo, [run(first)]),
+      { ...noArea, release_scripts: "true" },
+      file,
+    );
+  }
+});
+
+test("the `ci` job needs the job of the release script tests, which follows its area", () => {
+  const workflow = fs.readFileSync(path.join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+  assert.match(workflow, /^ {4}if: needs\.changes\.outputs\.release_scripts == 'true'$/m);
+  assert.match(workflow, /^ {2}ci:\n[\s\S]*^ {6}- release-scripts$/m);
 });
 
 test("push: without a green ancestor, or when the runs cannot be read, every area runs", (t) => {

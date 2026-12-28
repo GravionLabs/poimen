@@ -5,7 +5,8 @@ name: CI
 # are skipped. The Rust jobs follow the `rust` area: src-tauri/, rust-toolchain.toml, the root package.json (the version
 # test reads it), the frontend fixtures that Rust tests read (src/app/deliver/fixtures/) and the scripts that
 # `rust-server` tests (scripts/srt/, the load measurement and the console video's server); the frontend job covers the
-# frontend build that the Rust jobs also run. The path rules are in scripts/changed-paths.json (also read by
+# frontend build that the Rust jobs also run. The `release-scripts` job follows the `releaseScripts` area: scripts/, the
+# workflows and the nfpm file that the packaging test reads (#2671). The path rules are in scripts/changed-paths.json (also read by
 # `pnpm check:changed`). On a pull request the `changes` job takes the script and the rules from the base commit, and a
 # change of one of the two runs every area (#1916). A push to a release branch runs the areas that changed since the
 # last commit tested green there (see `concurrency`). The `ci` job always runs
@@ -55,6 +56,7 @@ jobs:
       rust: ${{ steps.diff.outputs.rust }}
       compat: ${{ steps.diff.outputs.compat }}
       e2e: ${{ steps.diff.outputs.e2e }}
+      release_scripts: ${{ steps.diff.outputs.release_scripts }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -90,7 +92,7 @@ jobs:
             fi
           fi
           all() {
-            printf '%s\n' frontend=true rust=true compat=true e2e=true >> "$GITHUB_OUTPUT"
+            printf '%s\n' frontend=true rust=true compat=true e2e=true release_scripts=true >> "$GITHUB_OUTPUT"
             exit 0
           }
           if [ -z "$base" ]; then
@@ -175,6 +177,33 @@ jobs:
           node-version-file: .nvmrc
       - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts scripts/renovate-config.test.mjs scripts/release-version.test.mjs scripts/release-carry.test.mjs scripts/release-needed.test.mjs scripts/workflow-timeouts.test.mjs scripts/workflow-environments.test.mjs scripts/codeql-languages.test.mjs scripts/gate.test.mjs scripts/server-load-check.test.mjs scripts/srt.test.mts scripts/srt/denials.test.mjs
       - run: node scripts/ratchets/run-ratchets.mts
+
+  # The tests of the scripts that release.yml runs (#2671). release.yml runs them again before it uses a script, but
+  # only after the version and the draft of the release exist. macos-signing.sh runs on macOS only, so does its test.
+  release-scripts:
+    needs: changes
+    if: needs.changes.outputs.release_scripts == 'true'
+    name: release-scripts (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            tests: package-cli fetch-nfpm release-checksums homebrew-cask aur-pkgbuild
+          - os: macos-latest
+            tests: macos-signing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Test the release scripts
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          for t in $TESTS; do
+            echo "== scripts/$t.test.sh"
+            bash "scripts/$t.test.sh"
+          done
 
   # The server crates and the formatting of the whole workspace: no Tauri libraries, no frontend build.
   rust-server:
@@ -396,13 +425,22 @@ jobs:
         working-directory: src-tauri
         run: cargo nextest run --locked -p poimen-server --test it -E 'test(/^previous_release::/)'
 
-  # The one check to require: green when ratchets, frontend, rust-server, cargo-deny, rust, windows and previous-release passed or were skipped because their
+  # The one check to require: green when ratchets, frontend, rust-server, cargo-deny, rust, windows, previous-release and release-scripts passed or were skipped because their
   # area did not change; red when any of them (or `changes`) failed or was cancelled.
   ci:
     name: ci
     if: always()
     needs:
-      [changes, ratchets, frontend, e2e, rust-server, cargo-deny, rust, windows, previous-release]
+      - changes
+      - ratchets
+      - frontend
+      - e2e
+      - rust-server
+      - cargo-deny
+      - rust
+      - windows
+      - previous-release
+      - release-scripts
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
