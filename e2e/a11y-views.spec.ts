@@ -125,7 +125,7 @@ const VIEWS: View[] = [
 ];
 
 for (const { screen, state, open } of VIEWS) {
-  test(`the ${screen} view is scanned`, async ({ page }) => {
+  test(`the ${screen} view is scanned`, { tag: "@theme" }, async ({ page }) => {
     const errors = await openDemo(page, state);
     await ready(page);
     await open(page);

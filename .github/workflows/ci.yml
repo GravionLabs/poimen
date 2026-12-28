@@ -15,10 +15,16 @@ name: CI
 # request head to the merge ref, so a stale lock file fails here); for the rest its `ci` job waits for the run of the
 # same commit on release/next.
 # Pushes to main run these checks through release.yml (workflow_call), so they run once per release, and always all of
-# them.
+# them. Only that call asks for every browser test in both themes (input `all-themes`, #2767); every other run has in
+# the dark theme only the tests tagged `@theme`.
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      all-themes:
+        description: Run every browser test in the dark theme too, not only those tagged `@theme`
+        type: boolean
+        default: false
   pull_request:
     branches: [main, "release/**"]
   push:
@@ -145,6 +151,8 @@ jobs:
       # The runner image has the system packages of Chromium.
       - run: pnpm exec playwright install chromium
       - run: pnpm e2e
+        env:
+          POIMEN_E2E_ALL_THEMES: ${{ inputs.all-themes && '1' || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
