@@ -119,11 +119,4 @@ mod tests {
         assert_eq!(status.state, "failed");
         assert_eq!(status.reason.as_deref(), Some("0.11.0 still runs"));
     }
-
-    #[test]
-    fn the_fake_backend_cannot_be_restarted() {
-        let fake = crate::backend_fake::FakeBackend::default();
-        let status: AutoRestartStatus = crate::backend::Backend::auto_restart_server(&fake).into();
-        assert_eq!(status.state, "failed");
-    }
 }

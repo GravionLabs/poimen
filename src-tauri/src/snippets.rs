@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 
-use crate::backend::Backend;
+use crate::backend::TerminalBackend;
 use crate::{Shared, SharedMachines, home_dir, on_routed};
 
 /// Where a snippet goes.
@@ -113,7 +113,7 @@ pub async fn terminal_type(
     .await
 }
 
-fn type_text(b: &dyn Backend, id: &str, text: &str, enter: bool) -> Result<(), String> {
+fn type_text(b: &dyn TerminalBackend, id: &str, text: &str, enter: bool) -> Result<(), String> {
     if enter {
         b.send_input(id, text)
     } else {

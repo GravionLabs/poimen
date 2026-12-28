@@ -1,12 +1,12 @@
 //! The worktree rules live in `poimen_core::worktree`; the app adds the cleanup over its `Backend`.
 
-use crate::backend::Backend;
+use crate::backend::SpaceBackend;
 use poimen_core::snapshot::Snapshot;
 use poimen_core::worktree::Spaces;
 pub use poimen_core::worktree::*;
 
-/// The running `Backend` as the spaces the cleanup may close (`cleanup_merged`).
-pub struct BackendSpaces<'a>(pub &'a dyn Backend);
+/// The spaces of the running backend as the spaces the cleanup may close (`cleanup_merged`).
+pub struct BackendSpaces<'a>(pub &'a dyn SpaceBackend);
 
 impl Spaces for BackendSpaces<'_> {
     fn view(&self) -> Result<Snapshot, String> {

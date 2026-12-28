@@ -32,7 +32,7 @@ use poimen_core::script_trust::{TrustedScripts, machine_root};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::backend::{Backend, BackendEvent};
+use crate::backend::{BackendEvent, ServerBackend};
 use crate::scripts::schedule::{ScheduleAsk, schedule_ask};
 use tauri::{AppHandle, Manager};
 

@@ -22,17 +22,19 @@ use serde_json::{Value, json};
 
 use crate::agent_session::{AgentSession, PromptOutcome};
 use crate::backend::{
-    ApplyRequest, Backend, BackendEvent, BackendInfo, CloseCode, LaidOut, LayoutRequest, Mode,
-    OnRecord, OpenedStream, Outcome, Snapshot, SplitDirection, StartError, StreamRecord,
-    StreamRequest,
+    ApplyRequest, BackendEvent, BackendInfo, CloseCode, LaidOut, LayoutRequest, Mode, OnRecord,
+    OpenedStream, Outcome, ServerBackend, Snapshot, SpaceBackend, SplitDirection, StartError,
+    StreamRecord, StreamRequest, TerminalBackend,
 };
 use answers::{applied, laid_out, trust_answer};
 use snapshot_terminal::{default_name, number, snapshot_terminal, tabs_of};
 use stream_closed::{closed_silently, controller_held, history_ended, lost};
 use streams::Stream;
 mod agent_start;
+mod agents;
 mod answers;
 mod snapshot_terminal;
+mod stream_backend;
 mod stream_closed;
 mod streams;
 mod worker;
@@ -323,7 +325,7 @@ pub fn map_event(event: Event) -> Option<StreamRecord> {
     }
 }
 
-impl Backend for PoimenBackend {
+impl ServerBackend for PoimenBackend {
     fn set_claude_classic_renderer(&self, on: bool) {
         self.classic_renderer.store(on, Ordering::Relaxed);
     }
@@ -361,6 +363,12 @@ impl Backend for PoimenBackend {
         })
     }
 
+    fn agent_client(&self) -> Option<&Client> {
+        Some(&self.client)
+    }
+}
+
+impl SpaceBackend for PoimenBackend {
     fn snapshot(&self) -> Result<Snapshot, String> {
         let layout = self.client.list_layout().map_err(text)?;
         let terminals = self.client.list_terminals(None).map_err(text)?;
@@ -423,6 +431,37 @@ impl Backend for PoimenBackend {
         sent.map(drop).map_err(crate::space_status::error_text)
     }
 
+    fn close_tab(&self, tab_id: &str) -> Result<(), String> {
+        self.client.close_tab(tab_id).map_err(text)
+    }
+
+    fn rename_tab(&self, tab_id: &str, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("The name of a tab cannot be empty.".into());
+        }
+        self.client.rename_tab(tab_id, name).map(drop).map_err(text)
+    }
+
+    fn resize_split(&self, tab_id: &str, split_id: &str, ratio: f64) -> Result<(), String> {
+        if !(ratio.is_finite() && ratio > 0.0 && ratio < 1.0) {
+            return Err("The ratio of a split must be between 0 and 1.".into());
+        }
+        self.client
+            .resize_split(tab_id, split_id, ratio)
+            .map(drop)
+            .map_err(text)
+    }
+
+    fn focus_tab(&self, tab_id: &str, terminal_id: &str) -> Result<(), String> {
+        self.client
+            .focus_tab(tab_id, Some(terminal_id))
+            .map(drop)
+            .map_err(text)
+    }
+}
+
+impl TerminalBackend for PoimenBackend {
     fn terminal_processes(&self, id: &str) -> Result<Vec<TerminalProcess>, String> {
         let read = self.client.terminal_processes(id);
         read.map_err(crate::space_status::error_text)
@@ -435,6 +474,29 @@ impl Backend for PoimenBackend {
 
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String> {
         Ok(Some(self.new_terminal(space_id, cwd)?.id))
+    }
+
+    fn create_program_terminal_env(
+        &self,
+        space_id: &str,
+        cwd: &str,
+        name: &str,
+        argv: &[String],
+        env: std::collections::BTreeMap<String, String>,
+    ) -> Result<Option<String>, String> {
+        let created = self
+            .client
+            .create_terminal(&TerminalCreate {
+                space_id: space_id.into(),
+                cwd: Some(cwd.to_owned()),
+                name: Some(name.to_owned()),
+                command: Some(argv.to_vec()),
+                placement: Some(wire::Placement::Panel),
+                env,
+                ..Default::default()
+            })
+            .map_err(text)?;
+        Ok(Some(created.id))
     }
 
     /// `tab.split`: the leaf of `target` becomes a split of it (first) and the new terminal.
@@ -507,252 +569,16 @@ impl Backend for PoimenBackend {
         Ok(())
     }
 
-    fn close_tab(&self, tab_id: &str) -> Result<(), String> {
-        self.client.close_tab(tab_id).map_err(text)
-    }
-
-    fn rename_tab(&self, tab_id: &str, name: &str) -> Result<(), String> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err("The name of a tab cannot be empty.".into());
-        }
-        self.client.rename_tab(tab_id, name).map(drop).map_err(text)
-    }
-
-    fn resize_split(&self, tab_id: &str, split_id: &str, ratio: f64) -> Result<(), String> {
-        if !(ratio.is_finite() && ratio > 0.0 && ratio < 1.0) {
-            return Err("The ratio of a split must be between 0 and 1.".into());
-        }
-        self.client
-            .resize_split(tab_id, split_id, ratio)
-            .map(drop)
-            .map_err(text)
-    }
-
-    fn focus_tab(&self, tab_id: &str, terminal_id: &str) -> Result<(), String> {
-        self.client
-            .focus_tab(tab_id, Some(terminal_id))
-            .map(drop)
-            .map_err(text)
-    }
-
     fn send_input(&self, terminal_id: &str, text_: &str) -> Result<(), String> {
         self.send_text(terminal_id, &poimen_core::typed_line::typed(text_))
     }
+
     fn send_text(&self, terminal_id: &str, text_: &str) -> Result<(), String> {
         self.client.input(terminal_id, text_).map_err(text)
     }
 
-    /// Runs the agent in the terminal (`agent_start.rs`); a name renames the terminal, without one
-    /// the terminal keeps its name.
-    fn agent_start(
-        &self,
-        terminal_id: &str,
-        kind: &str,
-        name: Option<&str>,
-        args: &[String],
-        account: Option<&crate::backend::AccountChoice>,
-        under: &str,
-    ) -> Result<(), String> {
-        agent_start::start(self, terminal_id, kind, args, account, under)?;
-        match name.map(str::trim).filter(|n| !n.is_empty()) {
-            Some(name) => self.agent_rename(terminal_id, Some(name)),
-            None => Ok(()),
-        }
-    }
-
-    /// The agent's name is the name of its terminal; a blank name restores the default.
-    fn agent_rename(&self, target: &str, name: Option<&str>) -> Result<(), String> {
-        self.rename_terminal(target, name)
-    }
-
-    fn agent_client(&self) -> Option<&Client> {
-        Some(&self.client)
-    }
-
-    fn agent_prompt(&self, target: &str, text: &str) -> PromptOutcome {
-        let failed = |message: &str| PromptOutcome::Failed {
-            message: message.into(),
-        };
-        match self.client.prompt_agent(target, text, agent::PROMPT_WAIT) {
-            Ok(PromptResult::Started(status)) => PromptOutcome::Started {
-                status: status_name(status).into(),
-            },
-            Ok(PromptResult::Stalled) => PromptOutcome::Stalled,
-            Ok(PromptResult::Blocked) => PromptOutcome::Blocked,
-            Ok(PromptResult::Working) => failed("the agent is working; wait until it is idle"),
-            Ok(PromptResult::NoAgent) => agent_start::prompt_unreported(self, target, text),
-            Err(e) => failed(&e.to_string()),
-        }
-    }
-
-    fn agent_session(&self, terminal_id: &str) -> Result<Option<AgentSession>, String> {
-        let terminals = self.client.list_terminals(None).map_err(text)?;
-        Ok(terminals
-            .iter()
-            .find(|t| t.id == terminal_id)
-            .and_then(|t| {
-                let agent = t.agent.as_ref()?;
-                // Behind a program's own status (OSC 7501) the hooks name the agent (#1896).
-                crate::agent_session::session_of(
-                    t.hook_agent_kind(),
-                    agent.session_id.as_deref(),
-                    &t.cwd,
-                )
-            }))
-    }
-
-    fn agent_transcript(
-        &self,
-        request: &wire::AgentTranscript,
-    ) -> Result<wire::AgentTranscriptResult, String> {
-        self.client.agent_transcript_with(request).map_err(text)
-    }
-
-    fn open_stream(
-        &self,
-        request: StreamRequest<'_>,
-        on_record: OnRecord,
-    ) -> Result<OpenedStream, String> {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-        let opened = OpenedStream { id };
-        let mode = match request.mode {
-            Mode::Observe => AttachMode::Observe,
-            Mode::Control => AttachMode::Control,
-        };
-        let mut attachment = match self.client.attach(request.target, mode, request.takeover) {
-            Ok(attachment) => attachment,
-            // Another client controls the terminal: the view falls back to observing.
-            Err(ClientError::Server {
-                code: ErrorCode::Conflict,
-                ..
-            }) => {
-                on_record(id, controller_held());
-                return Ok(opened);
-            }
-            Err(err) => return Err(text(err)),
-        };
-        let writer = attachment.writer().map_err(text)?;
-        let stream = Arc::new(Stream {
-            terminal_id: request.target.to_owned(),
-            writer: Mutex::new(writer),
-        });
-        lock(&self.streams).insert(id, Arc::clone(&stream));
-        streams::restore(self, &stream);
-        let streams = Arc::clone(&self.streams);
-        let info = attachment.info.clone();
-        let controls = request.mode == Mode::Control;
-        std::thread::spawn(move || {
-            on_record(
-                id,
-                StreamRecord::Reset {
-                    cols: info.cols,
-                    rows: info.rows,
-                    bytes: info.snapshot,
-                },
-            );
-            if controls {
-                on_record(id, StreamRecord::Controller { attached: true });
-            }
-            let last = loop {
-                match attachment.next_record() {
-                    Ok(event) => {
-                        if let Some(record) = map_event(event) {
-                            let record = history_ended(record, info.read_only);
-                            if matches!(record, StreamRecord::Closed { .. }) {
-                                break record;
-                            }
-                            on_record(id, record);
-                        }
-                    }
-                    // The server went away (a restart, a crash): the terminal may live on in its
-                    // host and come back with the next server (ADR 0009). (A stream closed by
-                    // poimen ends here too, but its view no longer listens.)
-                    Err(err) => break lost(&err),
-                }
-            };
-            lock(&streams).remove(&id);
-            on_record(id, last);
-        });
-        Ok(opened)
-    }
-
-    fn stream_input(&self, id: u32, text_: &str) -> Result<(), String> {
-        let stream = self.stream(id)?;
-        lock(&stream.writer).input(text_).map_err(text)
-    }
-
     fn terminal_draft(&self, terminal_id: &str, draft: bool) -> Result<(), String> {
         streams::set(self, terminal_id, draft)
-    }
-
-    fn stream_resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String> {
-        let stream = self.stream(id)?;
-        lock(&stream.writer).resize(cols, rows).map_err(text)
-    }
-
-    /// Detaches; the terminal keeps running.
-    fn close_stream(&self, id: u32) {
-        if let Some(stream) = lock(&self.streams).remove(&id) {
-            lock(&stream.writer).close();
-        }
-    }
-
-    fn close_streams(&self) {
-        for (_, stream) in lock(&self.streams).drain() {
-            lock(&stream.writer).close();
-        }
-    }
-
-    fn watch(&self, emit: &dyn Fn(&BackendEvent)) {
-        let synthetic = |kind: &str, data: Value| BackendEvent {
-            kind: kind.into(),
-            data,
-        };
-        let mut connected = None;
-        loop {
-            match self
-                .client
-                .subscribe_with(poimen_client::protocol::EventsSubscribe {
-                    client: Some(poimen_client::protocol::ClientInfo {
-                        kind: poimen_client::protocol::ClientKind::App,
-                        pid: std::process::id(),
-                    }),
-                    confirms: true,
-                    ..Default::default()
-                }) {
-                Ok(events) => {
-                    if connected != Some(true) {
-                        emit(&synthetic("poimen.connected", Value::Null));
-                    }
-                    connected = Some(true);
-                    // Something may have changed before the subscription was in place.
-                    emit(&synthetic("poimen.resync", Value::Null));
-                    for event in events {
-                        match event {
-                            Ok(event) => emit(&backend_event(&event)),
-                            Err(err) => {
-                                emit(&synthetic(
-                                    "poimen.resync",
-                                    json!({"reason": err.to_string()}),
-                                ));
-                                break;
-                            }
-                        }
-                    }
-                }
-                Err(err) => {
-                    if connected != Some(false) {
-                        emit(&synthetic(
-                            "poimen.disconnected",
-                            json!({"reason": err.to_string()}),
-                        ));
-                    }
-                    connected = Some(false);
-                }
-            }
-            std::thread::sleep(Duration::from_secs(2));
-        }
     }
 }
 
@@ -801,6 +627,7 @@ pub fn backend_event(event: &Event) -> BackendEvent {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::backend::{AgentBackend, StreamBackend};
     use crate::test_dir::TestDir;
     use poimen_client::protocol::{Space, Tab};
     use std::io::{BufRead, BufReader, Write};

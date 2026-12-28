@@ -7,7 +7,7 @@ use poimen_core::typed_line::Shell;
 
 /// Opens a tab named `name` in a space, in `cwd`, and types `command` into it.
 pub fn start_tab(
-    backend: &dyn crate::backend::Backend,
+    backend: &dyn crate::backend::TerminalBackend,
     space_id: &str,
     cwd: &str,
     name: &str,
@@ -42,7 +42,7 @@ pub async fn repo_prefix(dir: String) -> String {
 /// `dir`. The entry is detected again at `root`, so the frontend never supplies a command; there
 /// is no hash trust, a call is an explicit pick. Returns `false` when the file no longer lists it.
 pub fn run_detected(
-    backend: &dyn crate::backend::Backend,
+    backend: &dyn crate::backend::TerminalBackend,
     root: &str,
     space_id: &str,
     dir: &str,
@@ -62,7 +62,7 @@ pub fn run_detected(
 
 /// Runs a palette entry of the project file in `sources` through `trust::gate`. A `terminal`
 /// command opens a tab named after it in `dir` and types the command; a preset opens a tab built
-/// by the backend (`Backend::apply_layout`, which then gates and stores the trust itself); an
+/// by the backend (`SpaceBackend::apply_layout`, which then gates and stores the trust itself); an
 /// `agent` command is handed back. `persist(hash)` stores a fresh trust.
 #[allow(clippy::too_many_arguments)]
 pub fn run_entry(

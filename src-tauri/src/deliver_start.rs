@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use poimen_client::agent::{ShellKind, command_line};
 use serde::{Deserialize, Serialize};
 
-use crate::backend::Backend;
+use crate::backend::TerminalBackend;
 use crate::settings::runs_setting::{Runner, TargetKind};
 use crate::trust::{self, Decision, Gate, Sources, TrustRequest};
 
@@ -223,7 +223,7 @@ pub enum Outcome {
 #[allow(clippy::too_many_arguments)]
 pub fn start(
     enabled: Option<bool>,
-    backend: &dyn Backend,
+    backend: &dyn TerminalBackend,
     sources: &Sources,
     trusted: &BTreeMap<String, String>,
     decision: Option<&Decision>,

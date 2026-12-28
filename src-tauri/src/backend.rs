@@ -3,7 +3,7 @@
 //! poimen never owns pane state and stops the server only on a confirmed restart or quit: `ensure_running` only starts a missing
 //! server, detached from poimen, and waits until it answers. A server that already answers (also
 //! one started by another client) is left alone. `PoimenBackend` is the only implementation; the
-//! trait is the seam the tests use (`backend_fake.rs`).
+//! traits of this module are the seam the tests use (`backend_fake.rs`).
 
 use std::fmt;
 
@@ -22,7 +22,7 @@ pub enum Outcome {
     /// poimen started the server and it answers.
     Started,
     /// A server answers but is older than the one poimen bundles. Left running: stopping it ends
-    /// every terminal, so it needs the user's consent (`Backend::restart_server`).
+    /// every terminal, so it needs the user's consent (`ServerBackend::restart_server`).
     Outdated { running: String, bundled: String },
     /// A server answers with another protocol version. No second server is started on its socket.
     Incompatible { running: String, protocol: u32 },
@@ -72,8 +72,8 @@ pub struct BackendInfo {
     pub supported: u32,
 }
 
-/// Spaces, tabs and terminals in one read, in the backend-neutral shape (#586) every backend maps
-/// its own model onto; the wire shape of the `snapshot` command.
+/// Spaces, tabs and terminals in one read, in the backend-neutral shape (#586); the wire shape of
+/// the `snapshot` command.
 pub use poimen_core::snapshot::Snapshot;
 
 /// A space whose layout the backend resolves and builds itself (poimen-server's `space.create`).
@@ -109,7 +109,7 @@ pub struct ApplyRequest<'a> {
     pub decision: Option<&'a crate::trust::Decision>,
 }
 
-/// What [`Backend::create_space_with_layout`] and [`Backend::apply_layout`] did.
+/// What [`SpaceBackend::create_space_with_layout`] and [`SpaceBackend::apply_layout`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaidOut {
     /// The space exists with its layout (and the setup tab, when `setup_started`); for
@@ -132,8 +132,8 @@ pub struct BackendEvent {
 }
 
 /// The kind of the event that carries an agent status change of one terminal to the frontend,
-/// with `{terminal_id, agent_status, agent_message?, agent_message_at?}`, the same for every
-/// backend (poimen-server's `agent.status_changed` is mapped onto it).
+/// with `{terminal_id, agent_status, agent_message?, agent_message_at?}` (poimen-server's
+/// `agent.status_changed` is mapped onto it).
 pub const AGENT_STATUS_CHANGED: &str = "terminal.agent_status_changed";
 
 /// Why a stream ended, when the reason is more than text.
@@ -150,7 +150,7 @@ pub enum CloseCode {
     Lost,
 }
 
-/// One record of a terminal stream, the same for every backend. `bytes` is base64.
+/// One record of a terminal stream. `bytes` is base64.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StreamRecord {
@@ -190,87 +190,105 @@ pub struct OpenedStream {
 /// Receives the records of a stream, from a reader thread, with the stream id.
 pub type OnRecord = Box<dyn Fn(u32, StreamRecord) + Send + 'static>;
 
-/// A terminal backend: what the commands of poimen need from the server. `PoimenBackend` is the
-/// only implementation; the trait is the seam of the tests (`backend_fake.rs`). Errors are text
-/// for the user.
-pub trait Backend: Send + Sync {
+/// The server behind a backend: its start and stop, its version and its client.
+pub trait ServerBackend: Send + Sync {
     /// `agents.claude.classicRenderer`: while on, terminals created afterwards get
-    /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. Running terminals keep their environment. Only
-    /// the poimen backend supports it; the default ignores it.
-    fn set_claude_classic_renderer(&self, _on: bool) {}
+    /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. Running terminals keep their environment.
+    fn set_claude_classic_renderer(&self, on: bool);
+
     /// Makes sure the backend answers: returns at once when it does, otherwise starts it (when
     /// `auto_start` allows) and waits. Never stops or restarts a running backend.
     fn ensure_running(&self, auto_start: bool) -> Result<Outcome, StartError>;
+
     /// Stops the running server and starts the bundled one. Ends every terminal: only after the
-    /// user confirmed. Not supported by every backend.
-    fn restart_server(&self) -> Result<Outcome, StartError> {
-        Err(StartError::Other("this backend cannot be restarted".into()))
-    }
+    /// user confirmed.
+    fn restart_server(&self) -> Result<Outcome, StartError>;
+
     /// Restarts an outdated local server without a confirmation when the restart loses nothing
     /// (#1293, `poimen_server::auto_restart`); otherwise stops nothing and says why. `Err` is a
-    /// restart that ran and failed. Not supported by every backend.
-    fn auto_restart_server(&self) -> Result<crate::poimen_server::auto_restart::Auto, StartError> {
-        Err(StartError::Other("this backend cannot be restarted".into()))
-    }
+    /// restart that ran and failed.
+    fn auto_restart_server(&self) -> Result<crate::poimen_server::auto_restart::Auto, StartError>;
+
     /// Stops the running server (the confirmed "Quit poimen and stop server"). Ends every terminal.
-    fn stop_server(&self) -> Result<(), StartError> {
-        Err(StartError::Other("this backend cannot be stopped".into()))
-    }
+    fn stop_server(&self) -> Result<(), StartError>;
+
     /// Version and protocol; `None` when unreachable or too old to say.
     fn info(&self) -> Option<BackendInfo>;
+
+    /// The client of the poimen-server behind this backend; `None` without one (the fake of the
+    /// tests). The requests without a method of their own go through it.
+    fn agent_client(&self) -> Option<&poimen_client::Client>;
+}
+
+/// Spaces, their layouts and their tabs.
+pub trait SpaceBackend: Send + Sync {
     /// Lists spaces, tabs and terminals.
     fn snapshot(&self) -> Result<Snapshot, String>;
+
     /// Creates a space with the layout the backend resolves and builds itself, asking for trust
     /// in the project file first; `None` when the backend does not build layouts (the fake of the
-    /// tests).
+    /// tests without an answer set).
     fn create_space_with_layout(
         &self,
-        _request: LayoutRequest<'_>,
-    ) -> Option<Result<LaidOut, String>> {
-        None
-    }
+        request: LayoutRequest<'_>,
+    ) -> Option<Result<LaidOut, String>>;
+
     /// Builds a layout into an existing space as new tabs, asking for trust in the project file
-    /// first; `None` when the backend does not build layouts (the fake of the
-    /// tests).
-    fn apply_layout(&self, _request: ApplyRequest<'_>) -> Option<Result<LaidOut, String>> {
-        None
-    }
+    /// first; `None` when the backend does not build layouts (the fake of the tests without an
+    /// answer set).
+    fn apply_layout(&self, request: ApplyRequest<'_>) -> Option<Result<LaidOut, String>>;
+
     fn focus_space(&self, space_id: &str) -> Result<(), String>;
+
     fn close_space(&self, space_id: &str) -> Result<(), String>;
+
     /// Renames a space; the label must not be blank.
     fn rename_space(&self, space_id: &str, label: &str) -> Result<(), String>;
+
     /// `space.set_status` (ADR 0028): the board lane and rank of a space, before the space
     /// `before` of the same server (the end of the lane without it). A server that does not know
     /// the request answers `unknown_method`.
     fn set_space_status(
         &self,
-        _space_id: &str,
-        _status: &str,
-        _before: Option<&str>,
-    ) -> Result<(), String> {
-        Err("this backend has no space status".into())
-    }
+        space_id: &str,
+        status: &str,
+        before: Option<&str>,
+    ) -> Result<(), String>;
+
+    /// Closes a tab with all its terminals.
+    fn close_tab(&self, tab_id: &str) -> Result<(), String>;
+
+    /// Renames a tab; the name must not be blank.
+    fn rename_tab(&self, tab_id: &str, name: &str) -> Result<(), String>;
+
+    /// Sets the ratio (share of the first child) of a split of a tab.
+    fn resize_split(&self, tab_id: &str, split_id: &str, ratio: f64) -> Result<(), String>;
+
+    /// Focuses a terminal of a tab for every client.
+    fn focus_tab(&self, tab_id: &str, terminal_id: &str) -> Result<(), String>;
+}
+
+/// Terminals: create, split, close, name, type into and read.
+pub trait TerminalBackend: Send + Sync {
     /// `terminal.processes` (#1608): the processes of a terminal's tree, read now. A server that
     /// does not know the request answers `unknown_method`.
     fn terminal_processes(
         &self,
-        _terminal_id: &str,
-    ) -> Result<Vec<poimen_client::protocol::TerminalProcess>, String> {
-        Err("this backend has no process list".into())
-    }
+        terminal_id: &str,
+    ) -> Result<Vec<poimen_client::protocol::TerminalProcess>, String>;
+
     /// `terminal.resources` (#1609): the short history and last peaks of a terminal's memory and
     /// CPU load. A server that does not know the request answers `unknown_method`.
     fn terminal_resources(
         &self,
-        _terminal_id: &str,
-    ) -> Result<poimen_client::protocol::TerminalResourcesResult, String> {
-        Err("this backend has no resource history".into())
-    }
+        terminal_id: &str,
+    ) -> Result<poimen_client::protocol::TerminalResourcesResult, String>;
+
     /// A new terminal in a space (a new tab); returns its id.
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String>;
+
     /// A new terminal in a space that runs `argv` (a program and its arguments, never through a
     /// shell) in `cwd`, named `name`, for the terminal panel (ADR 0010, ADR 0019); returns its id.
-    /// Only a backend with a poimen-server client can.
     fn create_program_terminal(
         &self,
         space_id: &str,
@@ -280,6 +298,7 @@ pub trait Backend: Send + Sync {
     ) -> Result<Option<String>, String> {
         self.create_program_terminal_env(space_id, cwd, name, argv, Default::default())
     }
+
     /// Like [`create_program_terminal`](Self::create_program_terminal) with extra environment.
     fn create_program_terminal_env(
         &self,
@@ -288,23 +307,8 @@ pub trait Backend: Send + Sync {
         name: &str,
         argv: &[String],
         env: std::collections::BTreeMap<String, String>,
-    ) -> Result<Option<String>, String> {
-        let client = self
-            .agent_client()
-            .ok_or("this backend cannot run a program in a terminal")?;
-        let created = client
-            .create_terminal(&poimen_client::protocol::TerminalCreate {
-                space_id: space_id.into(),
-                cwd: Some(cwd.to_owned()),
-                name: Some(name.to_owned()),
-                command: Some(argv.to_vec()),
-                placement: Some(poimen_client::protocol::Placement::Panel),
-                env,
-                ..Default::default()
-            })
-            .map_err(|e| e.to_string())?;
-        Ok(Some(created.id))
-    }
+    ) -> Result<Option<String>, String>;
+
     /// A split is a new terminal next to `target`; `ratio` is the share the target keeps.
     fn split(
         &self,
@@ -313,51 +317,33 @@ pub trait Backend: Send + Sync {
         cwd: Option<&str>,
         ratio: Option<f64>,
     ) -> Result<Option<String>, String>;
+
     fn close_terminal(&self, terminal_id: &str) -> Result<(), String>;
+
     /// Replaces a terminal by a new one with the same directory, program and place in its tab
     /// (a terminal on an older PTY host runs on the bundled one afterwards); the old process
-    /// ends. Returns the new terminal's id. Not supported by every backend.
-    fn restart_terminal(&self, _terminal_id: &str) -> Result<Option<String>, String> {
-        Err("this backend cannot restart a terminal".into())
-    }
+    /// ends. Returns the new terminal's id.
+    fn restart_terminal(&self, terminal_id: &str) -> Result<Option<String>, String>;
+
     /// A blank label clears the name.
     fn rename_terminal(&self, terminal_id: &str, label: Option<&str>) -> Result<(), String>;
-    /// Acknowledges the status of the agent in a terminal (the agent board's "seen", #1369).
-    /// Not supported by a backend without a server client.
-    fn mark_seen(&self, terminal_id: &str) -> Result<(), String> {
-        let client = self
-            .agent_client()
-            .ok_or("this backend cannot mark a terminal as seen")?;
-        client.mark_seen(terminal_id).map_err(|e| e.to_string())
-    }
-    /// Closes a tab with all its terminals. Not supported by every backend.
-    fn close_tab(&self, _tab_id: &str) -> Result<(), String> {
-        Err("this backend cannot close a tab".into())
-    }
-    /// Renames a tab; the name must not be blank. Not supported by every backend.
-    fn rename_tab(&self, _tab_id: &str, _name: &str) -> Result<(), String> {
-        Err("this backend cannot rename a tab".into())
-    }
-    /// Sets the ratio (share of the first child) of a split of a tab. Not supported by every
-    /// backend.
-    fn resize_split(&self, _tab_id: &str, _split_id: &str, _ratio: f64) -> Result<(), String> {
-        Err("this backend cannot resize a split".into())
-    }
-    /// Focuses a terminal of a tab for every client. Not supported by every backend.
-    fn focus_tab(&self, _tab_id: &str, _terminal_id: &str) -> Result<(), String> {
-        Err("this backend cannot focus a pane of a tab".into())
-    }
+
     /// Types `text` into the terminal and presses Enter.
     fn send_input(&self, terminal_id: &str, text: &str) -> Result<(), String>;
-    /// Types `text` into the terminal as is, without Enter. Not supported by every backend.
-    fn send_text(&self, _terminal_id: &str, _text: &str) -> Result<(), String> {
-        Err("this backend cannot type into a terminal".into())
-    }
+
+    /// Types `text` into the terminal as is, without Enter.
+    fn send_text(&self, terminal_id: &str, text: &str) -> Result<(), String>;
+
     /// Whether the prompt bar of the terminal holds unsent text; the server keeps its agent awake
-    /// meanwhile (#1163). Not supported by every backend.
-    fn terminal_draft(&self, _terminal_id: &str, _draft: bool) -> Result<(), String> {
-        Err("this backend does not hold prompt drafts".into())
-    }
+    /// meanwhile (#1163).
+    fn terminal_draft(&self, terminal_id: &str, draft: bool) -> Result<(), String>;
+}
+
+/// The agents in the terminals, their sessions and their grants.
+pub trait AgentBackend: Send + Sync {
+    /// Acknowledges the status of the agent in a terminal (the agent board's "seen", #1369).
+    fn mark_seen(&self, terminal_id: &str) -> Result<(), String>;
+
     /// Starts the agent `kind` in the terminal; with `account` the harness's account directory
     /// is set for the agent (ADR 0031, #1351). `under` is the `sandbox-run` line in front of the
     /// command, empty without a sandbox (ADR 0044).
@@ -370,8 +356,11 @@ pub trait Backend: Send + Sync {
         account: Option<&AccountChoice>,
         under: &str,
     ) -> Result<(), String>;
+
     fn agent_rename(&self, target: &str, name: Option<&str>) -> Result<(), String>;
+
     fn agent_prompt(&self, target: &str, text: &str) -> PromptOutcome;
+
     /// Selects `choice` of the open question `question_id` of an agent (`agent.answer`). The
     /// error of a server that predates the request is `space_status::UNKNOWN_METHOD` alone.
     fn agent_answer(
@@ -379,82 +368,72 @@ pub trait Backend: Send + Sync {
         target: &str,
         question_id: &str,
         choice: &str,
-    ) -> Result<poimen_client::protocol::AgentAnswerResult, String> {
-        let client = self
-            .agent_client()
-            .ok_or("this backend cannot answer an agent")?;
-        client
-            .answer_agent(target, question_id, choice)
-            .map_err(crate::space_status::error_text)
-    }
-    /// The client of the poimen-server behind this backend; only the poimen backend has one.
-    /// The confirmations and grants of agents (ADR 0012, ADR 0018) go through it.
-    fn agent_client(&self) -> Option<&poimen_client::Client> {
-        None
-    }
+    ) -> Result<poimen_client::protocol::AgentAnswerResult, String>;
+
     /// The user's answer to an agent's request to write into another space
-    /// (`agent.confirm_requested`, #615). Only the poimen backend has such requests.
-    fn agent_confirm_answer(&self, id: &str, approve: bool) -> Result<(), String> {
-        let client = self
-            .agent_client()
-            .ok_or("this backend has no confirmations")?;
-        client
-            .answer_agent_confirm(id, approve)
-            .map_err(|e| e.to_string())
-    }
+    /// (`agent.confirm_requested`, #615).
+    fn agent_confirm_answer(&self, id: &str, approve: bool) -> Result<(), String>;
+
     /// The user's answer to a lead agent's request for a scoped write grant
     /// (`agent.grant_requested`, ADR 0018, #1211): no, or yes with fewer spaces or a lower limit.
     fn agent_grant_answer(
         &self,
         answer: &poimen_client::protocol::AgentGrantAnswer,
-    ) -> Result<(), String> {
-        let client = self.agent_client().ok_or("this backend has no grants")?;
-        client.answer_agent_grant(answer).map_err(|e| e.to_string())
-    }
+    ) -> Result<(), String>;
+
     /// Revokes the grant `id`; running agents are left alone (ADR 0018).
-    fn agent_grant_revoke(&self, id: &str) -> Result<(), String> {
-        let client = self.agent_client().ok_or("this backend has no grants")?;
-        let revoke = poimen_client::protocol::AgentGrantRevoke {
-            id: Some(id.to_owned()),
-            caller_terminal_id: None,
-        };
-        client
-            .revoke_agent_grant(&revoke)
-            .map(drop)
-            .map_err(|e| e.to_string())
-    }
-    /// The active grants (`agent.grants`); none for a backend without.
-    fn agent_grants(&self) -> Result<poimen_client::protocol::AgentGrants, String> {
-        match self.agent_client() {
-            Some(client) => client.agent_grants().map_err(|e| e.to_string()),
-            None => Ok(Default::default()),
-        }
-    }
+    fn agent_grant_revoke(&self, id: &str) -> Result<(), String>;
+
+    /// The active grants (`agent.grants`).
+    fn agent_grants(&self) -> Result<poimen_client::protocol::AgentGrants, String>;
+
     /// The agent session of a terminal whose transcript poimen can read.
     fn agent_session(&self, terminal_id: &str) -> Result<Option<AgentSession>, String>;
+
     /// The updates the agent transcript of a terminal gained since the follower's last call,
-    /// read where the transcript lives (`agent.transcript`, #698). Only the poimen backend can:
-    /// the others read the local files themselves.
+    /// read where the transcript lives (`agent.transcript`, #698).
     fn agent_transcript(
         &self,
-        _request: &poimen_client::protocol::AgentTranscript,
-    ) -> Result<poimen_client::protocol::AgentTranscriptResult, String> {
-        Err("this backend cannot read agent transcripts".into())
-    }
+        request: &poimen_client::protocol::AgentTranscript,
+    ) -> Result<poimen_client::protocol::AgentTranscriptResult, String>;
+}
+
+/// Live terminal streams and the events of the backend.
+pub trait StreamBackend: Send + Sync {
     /// Opens a terminal stream; `on_record` gets its records and, last, a `Closed`.
     fn open_stream(
         &self,
         request: StreamRequest<'_>,
         on_record: OnRecord,
     ) -> Result<OpenedStream, String>;
+
     fn stream_input(&self, id: u32, text: &str) -> Result<(), String>;
+
     fn stream_resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String>;
+
     /// Ends one stream (releases a held controller); the terminal keeps running.
     fn close_stream(&self, id: u32);
+
     fn close_streams(&self);
+
     /// Subscribes to events and calls `emit` for each one, reconnecting when the connection is
     /// lost. Runs forever on the calling thread.
     fn watch(&self, emit: &dyn Fn(&BackendEvent));
+}
+
+/// A terminal backend: what the commands of poimen need from the server, one trait per topic.
+/// `PoimenBackend` is the only implementation; the traits are the seam of the tests
+/// (`backend_fake.rs`). A method without a default is one every implementation has to write; a
+/// default only builds on other methods. A function that needs one topic takes that trait, and a
+/// `dyn Backend` coerces to it. Errors are text for the user.
+pub trait Backend:
+    ServerBackend + SpaceBackend + TerminalBackend + AgentBackend + StreamBackend
+{
+}
+
+impl<T> Backend for T where
+    T: ServerBackend + SpaceBackend + TerminalBackend + AgentBackend + StreamBackend + ?Sized
+{
 }
 
 /// The result sent to the frontend (command `ensure_backend`).
