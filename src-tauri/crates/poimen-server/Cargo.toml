@@ -45,6 +45,8 @@ toml_edit = "0.25"
 # The format and the listing of agent scripts (ADR 0019), read for `schedule.list` (#1096) and
 # `scripts.list` (#1097); the same tag as the app's.
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.2.0" }
+# Edits the opencode config, JSON or JSONC, keeping its comments (#2702).
+jsonc-parser = { version = "0.35.0", features = ["cst", "serde_json"] }
 
 # `script-run` cancels its harness on a signal, as the `agent-scripts` runner does; the versions
 # the runner already resolves.
