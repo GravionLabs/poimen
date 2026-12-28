@@ -489,6 +489,71 @@ fn integration_of_codex_writes_reads_and_cleans_its_config_below_the_home() {
     assert_eq!(std::fs::read_to_string(&config).unwrap(), users);
 }
 
+#[cfg(unix)]
+#[test]
+fn integration_of_opencode_writes_reads_and_cleans_its_config_below_the_home() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    // The server the hooks call, unless one lies beside the console binary.
+    let bin = home.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let server = bin.join("poimen-server");
+    std::fs::write(&server, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&server, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = home.path().join(".config/opencode");
+    std::fs::create_dir_all(&dir).unwrap();
+    // Kept elsewhere, as dotfiles are: the link stays.
+    let target = home.path().join("dotfiles.jsonc");
+    let users = "{\n  // mine\n  \"model\": \"a/b\",\n}\n";
+    std::fs::write(&target, users).unwrap();
+    let config = dir.join("opencode.jsonc");
+    std::os::unix::fs::symlink(&target, &config).unwrap();
+    let console = std::path::Path::new(env!("CARGO_BIN_EXE_poimen"));
+    let path = std::env::join_paths([bin.as_path(), console.parent().unwrap()]).unwrap();
+    let integration = |action: &str| {
+        crate::test_env::command(console, home.path())
+            .args(["integration", action, "opencode"])
+            .env("PATH", &path)
+            .output()
+            .unwrap()
+    };
+    let succeeds = |action: &str| {
+        let o = integration(action);
+        assert!(o.status.success(), "{o:?}");
+        String::from_utf8(o.stdout).unwrap()
+    };
+
+    assert!(succeeds("install").contains("; mcp in "));
+    let text = std::fs::read_to_string(&target).unwrap();
+    assert!(
+        text.contains("// mine") && text.contains("\"servers\""),
+        "{text}"
+    );
+    assert!(config.is_symlink());
+    assert!(!dir.join("opencode.json").exists());
+    assert!(succeeds("status").contains("mcp: installed"));
+    succeeds("uninstall");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), users);
+
+    // With both files neither is written, and the state of the plugin still shows.
+    std::fs::write(dir.join("opencode.json"), "{}").unwrap();
+    let o = integration("install");
+    let error = String::from_utf8_lossy(&o.stderr);
+    assert!(!o.status.success(), "{o:?}");
+    assert!(
+        error.contains("opencode.json") && error.contains("opencode.jsonc"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), users);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("opencode.json")).unwrap(),
+        "{}"
+    );
+    let status = succeeds("status");
+    assert!(status.starts_with("installed\n"), "{status}");
+    assert!(status.contains("mcp: not installed"), "{status}");
+}
+
 #[test]
 fn machines_reads_a_commented_config_file() {
     let home = tempfile::TempDir::new().unwrap();

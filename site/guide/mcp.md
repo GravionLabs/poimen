@@ -8,18 +8,19 @@ It is part of the [console binary](/guide/console) and talks to the same `poimen
 
 ### Registered with the hooks
 
-When poimen installs an agent's hooks (the offer on the first start, **Settings > Backend > Server**, or `poimen integration install claude|copilot|gemini`), it also registers the MCP server:
+When poimen installs an agent's hooks (the offer on the first start, **Settings > Backend > Server**, or `poimen integration install claude|copilot|gemini|codex|opencode`), it also registers the MCP server:
 
 - **Claude Code**: `mcpServers.poimen` in `~/.claude.json` (user scope).
 - **Copilot CLI**: `mcpServers.poimen` in `~/.copilot/mcp-config.json`, with all tools allowed.
 - **Gemini CLI**: `mcpServers.poimen` in `~/.gemini/settings.json`, the file of its hooks. `trust` is not set, so Gemini CLI still confirms the tools. A file poimen cannot parse as JSON (for example one with comments) is not rewritten, and the command says so.
 - **Codex CLI**: the table `[mcp_servers.poimen]` in `~/.codex/config.toml`, the file of its hooks. Its `env_vars` names `POIMEN_SOCKET`, `POIMEN_TERMINAL_ID` and `POIMEN_STATE_DIR`, which Codex CLI would otherwise not pass to the server, so it knows its terminal. Comments and everything else in the file stay, and no tool is approved for you. A file poimen cannot parse as TOML is not rewritten, and the command says so.
+- **opencode**: `mcp.servers.poimen` in `~/.config/opencode/opencode.json` or `opencode.jsonc`, whichever exists (with neither, `opencode.json` is created). Comments, trailing commas and everything else stay, and a change that would lose a comment is not written. Nothing is written when both files exist, when the file cannot be parsed, or when it holds servers directly under `mcp` (the older shape of opencode); the command says which, and `status` shows `mcp: not installed`. The plugin with the hooks is installed all the same.
 
 An agent reads its MCP config when it starts, so restart one that was already running. `poimen doctor` shows per agent whether the entry is there.
 
 poimen only touches its own entry: an entry named `poimen` with another command or arguments is yours and stays as it is. The RC channel uses `poimen-rc`, so a pre-release runs next to the stable one without touching its entries.
 
-The entry needs the `poimen` binary next to `poimen-server` or on the `PATH`; without it only the hooks are installed and the status says `mcp: unavailable`. **Settings > Backend > Server** shows the state per agent. `poimen integration uninstall claude|copilot|gemini|codex` removes the entry together with the hooks; any other MCP server in the file stays untouched.
+The entry needs the `poimen` binary next to `poimen-server` or on the `PATH`; without it only the hooks are installed and the status says `mcp: unavailable`. **Settings > Backend > Server** shows the state per agent. `poimen integration uninstall claude|copilot|gemini|codex|opencode` removes the entry together with the hooks; any other MCP server in the file stays untouched.
 
 ### By hand
 
