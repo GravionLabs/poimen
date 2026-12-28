@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentStatus, BranchPull, Terminal, PaneRow, SpaceNode } from "../core/snapshot";
+import { DEFAULT_SIDEBAR_ROWS } from "../core/sidebar-rows";
 import {
   aggregateStatus,
   paneDetail,
@@ -9,7 +10,6 @@ import {
   recordRows,
   recordsSummary,
   renderRow,
-  DEFAULT_SIDEBAR_ROWS,
   spaceContext,
   spaceMeta,
   stateLabel,

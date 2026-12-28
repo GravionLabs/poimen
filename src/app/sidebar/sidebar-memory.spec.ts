@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSpaces, type Snapshot } from "../core/snapshot";
-import {
-  cpuText,
-  DEFAULT_SIDEBAR_ROWS,
-  memoryText,
-  memoryTip,
-  renderRow,
-  rowType,
-  spaceContext,
-} from "./spaces";
+import { DEFAULT_SIDEBAR_ROWS } from "../core/sidebar-rows";
+import { cpuText, memoryText, memoryTip, renderRow, rowType, spaceContext } from "./spaces";
 
 const MB = 1024 * 1024;
 

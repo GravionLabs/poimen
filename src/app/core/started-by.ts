@@ -1,4 +1,6 @@
-import { qualifyId, rowName, type SpaceNode, type Snapshot, type Terminal } from "./snapshot";
+import { rowName } from "./pane-name";
+import { qualifyId } from "./qualified-id";
+import type { SpaceNode, Snapshot, Terminal } from "./snapshot";
 
 /**
  * The terminal whose agent started `pane` through `start_agent` (#982), looked up in

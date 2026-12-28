@@ -4,7 +4,7 @@ import {
   type RowLines,
   type RowType,
   type SidebarRows,
-} from "../sidebar/spaces";
+} from "./sidebar-rows";
 
 /** A valid list of lines of tokens, or `null`. */
 function parseRowLines(raw: unknown): RowLines | null {

@@ -10,7 +10,7 @@
 
 import { qualifyId } from "../core/snapshot";
 import { eventRows, withLeftOpen, type RunEventRow } from "./run-wire";
-import { parseAccepts, parseCommands, type CommandOutcome } from "./run-commands";
+import { parseAccepts, parseCommands, type CommandOutcome } from "./command-outcomes";
 
 export type { RunEventRow };
 
