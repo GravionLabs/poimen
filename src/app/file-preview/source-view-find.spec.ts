@@ -46,6 +46,17 @@ function open(editable: boolean) {
 
 const panel = (root: HTMLElement) => root.querySelector<HTMLElement>(".cm-panel.cm-search");
 
+describe("name of the source", () => {
+  it("names the text after its file, read-only or editable, also after a switch", () => {
+    const { f, root } = open(false);
+    const label = () => root.querySelector(".cm-content")!.getAttribute("aria-label");
+    expect(label()).toBe("Source of a.txt");
+    f.componentRef.setInput("editable", true);
+    f.detectChanges();
+    expect(label()).toBe("Source of a.txt");
+  });
+});
+
 describe("find, replace and go to line in the source", () => {
   it("opens the find panel on Ctrl+F with a replace field only while editing", () => {
     const editing = open(true);

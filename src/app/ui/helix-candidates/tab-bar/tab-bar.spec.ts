@@ -359,6 +359,19 @@ describe("TabBar overflow", () => {
     expect(fixture.componentInstance.picked).toEqual([]);
   });
 
+  it("closes a tab by a click on its mark and by Delete on the tab", () => {
+    const { fixture, root } = mount();
+    const closed: string[] = [];
+    const bar = fixture.debugElement.children[0].componentInstance as TabBar;
+    bar.closed.subscribe((id) => closed.push(id));
+    root.querySelectorAll<HTMLElement>(".close")[1].click();
+    root
+      .querySelectorAll<HTMLElement>('[role="tab"]')[2]
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    expect(closed).toEqual(["b", "c"]);
+    expect(fixture.componentInstance.picked).toEqual([]);
+  });
+
   it("sizes the tabs from the strip width", () => {
     const { fixture, strip } = mount();
     overflow(strip, 900, 600);

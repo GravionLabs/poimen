@@ -96,7 +96,7 @@
 }
 
 .close {
-  all: unset;
+  flex: none;
   display: grid;
   place-items: center;
   width: 18px;

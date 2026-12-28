@@ -20,8 +20,8 @@ const tabs = [
   { id: "c", label: "solo" },
 ];
 
-describe("TabBar close button name", () => {
-  it("includes the group so equal labels in two workspaces differ", () => {
+describe("TabBar roles", () => {
+  it("keeps a tab the only control: the close mark is hidden and Delete is announced", () => {
     @Component({
       selector: "app-host",
       imports: [TabBar],
@@ -40,9 +40,14 @@ describe("TabBar close button name", () => {
     });
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
-    const names = [...(fixture.nativeElement as HTMLElement).querySelectorAll(".close")].map((b) =>
-      b.getAttribute("aria-label"),
+    const found = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[role="tab"]')].map(
+      (tab) => ({
+        controls: tab.querySelectorAll("button, a, input, [tabindex], [role=button]").length,
+        closeHidden: tab.querySelector(".close")!.getAttribute("aria-hidden"),
+        keys: tab.getAttribute("aria-keyshortcuts"),
+      }),
     );
-    expect(names).toEqual(["Close alpha / terminal", "Close beta / terminal", "Close solo"]);
+    const only = { controls: 0, closeHidden: "true", keys: "Delete" };
+    expect(found).toEqual([only, only, only]);
   });
 });

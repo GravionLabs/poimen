@@ -53,13 +53,13 @@ test("edits a file, marks it unsaved, saves it and asks before closing", async (
   await expect(source).toHaveText("first line");
   await expect(mark).toBeVisible();
 
-  await page.getByRole("button", { name: "Close notes.txt" }).click();
+  await page.getByRole("tab", { name: "notes.txt" }).locator(".close").click();
   const dialog = page.getByRole("alertdialog", { name: "Save changes?" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(preview).toBeVisible();
-  await page.getByRole("button", { name: "Close notes.txt" }).click();
+  await page.getByRole("tab", { name: "notes.txt" }).locator(".close").click();
   await dialog.getByRole("button", { name: "Discard" }).click();
   await expect(preview).toBeHidden();
 
