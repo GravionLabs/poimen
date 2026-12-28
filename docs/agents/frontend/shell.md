@@ -27,3 +27,5 @@ Read before you touch the app shell, the split tab, the tab strip or the order o
   Dragging is off while a filter is active.
   A pinned worktree head brings its members along.
   Remote spaces cannot be pinned.
+- What runs at the start lives in services that `App` starts, so it is tested without the app.
+  `App` starts them in its constructor, which makes their effects run in the order of the calls, before the first read of the store.

@@ -12,41 +12,23 @@ import {
   type TemplateRef,
 } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
-import { Title } from "@angular/platform-browser";
-import { applyUiFont } from "./core/ui-font";
 import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-app/workbench";
-import {
-  flowSession,
-  paneDir,
-  paneTitle,
-  splitId,
-  treeTerminals,
-  withMachine,
-  type Tab,
-  type Terminal,
-} from "./core/snapshot";
-import { windowTitle, type Mode } from "./core/backend";
-import { paneKindIcon } from "./core/pane-kind";
+import { paneDir, splitId, treeTerminals, type Tab, type Terminal } from "./core/snapshot";
+import type { Mode } from "./core/backend";
 import { fixedSchemeName } from "./core/color-scheme";
 import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
-import { Attention, canMarkUnread, paneMarks } from "./core/attention";
-import { Presence } from "./core/presence";
-import { injectGithubTab } from "./github/github-tab";
+import { Attention, canMarkUnread } from "./core/attention";
+import { Look } from "./core/look";
+import { PaneStatusWatch } from "./core/pane-status-watch";
+import { PaneTabs } from "./core/pane-tabs";
 import { AgentRuns } from "./github/agent-runs";
-import { DockBadge } from "./core/dock-badge";
-import { NotificationCenter } from "./core/notification-center";
 import { Schedules } from "./core/schedules";
 import { seedSpaceDefaults } from "./core/seed-defaults";
-import { tabMarks } from "./core/agent-priority";
-import { TokenTotalsService } from "./core/token-totals";
-import { StatusAlerts } from "./core/status-alerts";
 import { Notifications } from "./notifications/notifications";
 import { SpacesStore } from "./core/spaces-store";
 import { closedTabsNotice, followVanishedPanes } from "./core/vanished-panes";
-import { openAtFor } from "./core/tab-place";
 import { SettingsStore, type ThemeSetting } from "./core/settings";
-import { TerminalColorSync } from "./core/terminal-colors";
 import { UserSchemes } from "./core/user-schemes";
 import { TauriBridge } from "./core/tauri";
 import { Updater } from "./core/updater";
@@ -55,7 +37,6 @@ import { activeActivityId, isTabView } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
 import { UiState } from "./core/ui-state";
 import { ShellWidth } from "./core/shell-fit";
-import { followAppearance } from "./core/appearance-sync";
 import { runTabAction, runViewAction } from "./core/view-actions";
 import { PanelViews } from "./space-panel/panel-views";
 import { RailIcon } from "./space-panel/rail-icon";
@@ -78,20 +59,17 @@ import {
   spaceTab,
   tabKind,
   type TabKind,
-  withKindIcons,
-  tabPaneId,
   type EditorGroup,
 } from "./core/editor-tabs";
 import { SettingsView } from "./settings-view/settings-view";
 import { GithubView } from "./github/github-view";
 import { ClaudeLimits } from "./core/claude-limits";
-import { FlowFollow } from "./core/flow-follow";
 import { Deliver } from "./deliver/deliver";
 import { DeliverView } from "./deliver/deliver-view";
+import { SpaceFollow } from "./deliver/space-follow";
 import { ScriptsView } from "./scripts/scripts-view";
 import { AgentBoard } from "./agent-board/agent-board";
 import { SpaceBoard } from "./space-board/space-board";
-import { AgentSeen } from "./core/agent-seen";
 import { boardLanes, laneCounts } from "./core/agent-board";
 import { Keymap } from "./core/keymap";
 import { TerminalSearch } from "./terminal-view/search";
@@ -101,7 +79,7 @@ import { BottomPanel } from "./bottom-panel/bottom-panel";
 import { ChangesRepos } from "./changes/changes-repos";
 import { OrganizationView } from "./organization/organization-view";
 import { FilePreview } from "./file-preview/file-preview";
-import { hostNote, paneHeader, paneViewItem, specialTabItem } from "./tab-bar-special";
+import { injectTabItems } from "./tab-items";
 import { PaneEditor } from "./pane-editor/pane-editor";
 import { PaneEditorOpener } from "./core/pane-editor";
 import { SpaceOverview } from "./space-overview/space-overview";
@@ -159,7 +137,7 @@ import { StartPage } from "./start-page/start-page";
 import { Icon } from "./ui/icon/icon";
 import { SplitLayout } from "./ui/split-layout/split-layout";
 import { TabBar } from "./ui/helix-candidates/tab-bar/tab-bar";
-import type { TabBarItem, TabBarMenuItem } from "./ui/helix-candidates/tab-bar/tab-bar";
+import type { TabBarMenuItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 
 /** The window: the activity bar, the sidebar and the editor group (tab bar over the live terminal). */
 @Component({
@@ -230,7 +208,6 @@ export class App {
   private readonly bridge = inject(TauriBridge);
   private readonly userSchemes = inject(UserSchemes);
   private readonly machines = inject(Machines);
-  private readonly terminalColors = inject(TerminalColorSync);
   private readonly prefs = inject(SettingsStore);
   private readonly keymap = inject(Keymap);
   private readonly terminalSearch = inject(TerminalSearch);
@@ -254,7 +231,6 @@ export class App {
   private readonly projectEntries = inject(ProjectEntries);
   protected readonly agentActions = inject(AgentActions);
   protected readonly pulls = inject(GithubPulls);
-  private readonly github = injectGithubTab();
   protected readonly deliver = inject(Deliver);
   protected readonly deliverLauncher = inject(DeliverLauncher);
   protected readonly claudeLimits = inject(ClaudeLimits);
@@ -308,50 +284,8 @@ export class App {
   private readonly attention = inject(Attention);
   private readonly remoteSpaces = inject(RemoteSpaces);
   private readonly agentRuns = inject(AgentRuns);
-  private readonly agentSeen = inject(AgentSeen);
-  private readonly center = inject(NotificationCenter);
   protected readonly schedules = inject(Schedules);
-  private readonly tokenTotals = inject(TokenTotalsService);
-  private readonly alerts = inject(StatusAlerts);
-  /** Last known state of each open pane, kept when herdr drops the pane. */
-  private readonly known = new Map<string, Terminal>();
-  /** The clock of the silent marks on tabs; ticks once a minute. */
-  private readonly clock = signal(Date.now());
-  private readonly baseItems = computed(() => {
-    const snap = this.store.all();
-    this.store.panes();
-    const roots = this.prefs.settings().sourceRoots;
-    const ringing = this.attention.attention();
-    const unread = this.attention.unread();
-    return new Map(
-      this.editor.groups().map((group) => [
-        group.id,
-        group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots, this.github);
-          if (special) return { ...special, preview: !tab.pinned };
-          const paneId = tabPaneId(tab.paneId) ?? tab.paneId;
-          const pane = this.pane(paneId);
-          const header = paneHeader(snap, pane, paneId);
-          const view = paneViewItem(tab.paneId, header, this.editor);
-          if (view) return view;
-          const base = `${withMachine(header.title, pane?.machine)}${tab.pinned ? "" : " (preview)"}`;
-          return {
-            id: tab.paneId,
-            label: header.label,
-            group: header.group,
-            preview: !tab.pinned,
-            attention: ringing.has(tab.paneId),
-            unread: unread.has(tab.paneId),
-            note: hostNote(pane),
-            title: tabMarks(base, pane, this.clock(), this.claudeLimits),
-          };
-        }),
-      ]),
-    );
-  });
-  protected readonly groupItems = computed(() =>
-    withKindIcons(this.baseItems(), (id) => paneKindIcon(this.pane(id))),
-  );
+  protected readonly groupItems = injectTabItems();
   /** The leaf the user focused last per split tab; the server's focus is the fallback. */
   private readonly leafFocus = signal<ReadonlyMap<string, string>>(new Map());
   /** Size of each terminal that reported one; the status bar shows the focused group's. */
@@ -361,12 +295,7 @@ export class App {
     return id ? this.sizes().get(id) : undefined;
   });
 
-  private readonly presence = inject(Presence);
-  private readonly flowFollow = inject(FlowFollow);
-  /** Active tab of each editor group, while the user is present (#1030). */
-  private readonly viewedPanes = computed(() =>
-    this.presence.whenPresent(this.editor.groups().flatMap((g) => g.activeId ?? [])),
-  );
+  private readonly paneTabs = inject(PaneTabs);
 
   constructor() {
     effect(() => this.projectEntries.setDir(this.activeDir()));
@@ -381,87 +310,24 @@ export class App {
           this.ui.touchSpace(spaceId, Date.now());
       });
     });
-    // Every view shows the hook status combined with the runs a pane started (#540).
-    effect(() => this.store.setStatusOf(this.deliver.paneStatus()));
-    // Token totals of every agent pane with a transcript (#895).
-    effect(() => {
-      const panes = new Map<string, string>();
-      for (const pane of this.store.panes().values()) {
-        const session = flowSession(pane);
-        // A machine that is not connected is not followed: its watch ends and restarts with it.
-        if (session && !this.machines.blockedReason(pane.terminal_id)) {
-          panes.set(pane.terminal_id, session);
-        }
-      }
-      void this.tokenTotals.follow(panes);
-    });
-    // For their effects: the dock badge follows `Attention.count`, the Project panel (`PanelViews`, field below) the active tab.
-    inject(DockBadge);
-    const title = inject(Title);
-    // Marks follow herdr's statuses; the active tab of each group counts as viewed.
-    effect(() => {
-      const panes = this.store.panes();
-      const viewed = this.viewedPanes();
-      const statuses = new Map([...panes].map(([id, pane]) => [id, pane.agent_status] as const));
-      untracked(() => {
-        const observed = this.attention.observe(statuses, viewed, Date.now(), ...paneMarks(panes));
-        this.agentRuns.observe(statuses);
-        // A done agent the user looks at is acknowledged on the server (#1369).
-        this.agentSeen.observe(panes, viewed);
-        this.center.record(observed, (id) => this.tabTitle(id), Date.now());
-        this.center.observeSilent(
-          new Map([...panes].map(([id, pane]) => [id, pane.agent_silent_since] as const)),
-          (id) => this.tabTitle(id),
-          Date.now(),
-        );
-        this.alerts.report(observed, viewed, (id) => this.openPaneById(id));
-      });
-    });
-    effect(() => {
-      title.setTitle(windowTitle(this.store.appChannel(), this.store.waiting()));
-    });
-
     const destroyRef = inject(DestroyRef);
-    const clockTimer = setInterval(() => this.clock.set(Date.now()), 60_000);
-    destroyRef.onDestroy(() => clearInterval(clockTimer));
+    destroyRef.onDestroy(inject(SpaceFollow).start());
+    destroyRef.onDestroy(
+      inject(PaneStatusWatch).start({
+        observeRuns: (statuses) => this.agentRuns.observe(statuses),
+        title: (id) => this.paneTabs.title(id),
+        open: (id) => this.openPaneById(id),
+      }),
+    );
+    destroyRef.onDestroy(inject(Look).start());
     const menu = this.bridge.listen<string>("menu", (id) => this.run(id));
     destroyRef.onDestroy(() => void menu.then((stop) => stop()));
-    // The deliver loops of the repositories of the open spaces (status files, watched, no polling).
-    destroyRef.onDestroy(this.deliver.start());
     // The limit state of the servers (#1512): read now and on every `limits.changed`.
     destroyRef.onDestroy(this.claudeLimits.start());
     // Spaces back from a server restart without terminals get their layout again.
     destroyRef.onDestroy(this.spaceRebuild.start());
     // Questions of agents that want to write into another space (#615).
     destroyRef.onDestroy(this.agentConfirm.start());
-    effect(() => {
-      const dirs = this.store
-        .snapshot()
-        .terminals.map(paneDir)
-        .filter((d): d is string => !!d);
-      untracked(() => void this.deliver.watch(dirs));
-    });
-    followAppearance();
-    // poimen-server answers color queries while no app is attached, with the colors shown here.
-    // The tokens land on <html> after the effect above, so they are read when they change.
-    const tokens = new MutationObserver(() =>
-      this.terminalColors.update(this.prefs.settings().colors),
-    );
-    tokens.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "data-theme", "style"],
-    });
-    destroyRef.onDestroy(() => tokens.disconnect());
-    effect(() => this.terminalColors.update(this.prefs.settings().colors));
-    effect(() => {
-      const { uiFontFamily, uiFontSize } = this.prefs.settings();
-      applyUiFont(document.documentElement, uiFontFamily, uiFontSize);
-    });
-    // The output panel follows the active tab's agent (Claude Code, Copilot, Codex); nothing is watched while it is hidden.
-    effect(() => {
-      const target = this.subagentTarget();
-      untracked(() => void this.subagents.follow(target?.paneId ?? null, target?.session ?? null));
-    });
     void this.prefs.start();
     void this.userSchemes.start();
     void this.machines.start();
@@ -471,16 +337,6 @@ export class App {
     void this.remoteSpaces.start();
     void seedSpaceDefaults(this.bridge, this.ui);
   }
-
-  /** What the open output panel follows (`FlowFollow`); `null` when hidden or without an agent. */
-  private readonly subagentTarget = computed(
-    () => {
-      const pane = this.ui.panelOpen() ? this.flowFollow.pane() : undefined;
-      const session = flowSession(pane);
-      return pane && session ? { paneId: pane.terminal_id, session } : null;
-    },
-    { equal: (a, b) => a?.paneId === b?.paneId && a?.session === b?.session },
-  );
 
   /** After the first snapshot, closes restored tabs whose pane is gone, and says so. */
   private dropMissing(): void {
@@ -492,8 +348,9 @@ export class App {
     if (gone.length > 0) this.spaceActions.notify(closedTabsNotice(gone.length));
   }
 
-  /** Shortcut of the output panel toggle, for the status bar button. */
+  /** Injected also for its effects: the Project panel follows the active tab. */
   protected readonly panelViews = inject(PanelViews);
+  /** Shortcut of the output panel toggle, for the status bar button. */
   protected readonly panelShortcut = computed(() => this.keymap.label("toggleOutput"));
   protected readonly shortcutsShortcut = computed(() => this.keymap.label("showShortcuts"));
 
@@ -838,37 +695,13 @@ export class App {
     if (state.collapsed !== this.ui.sidebarCollapsed()) this.ui.toggleSidebar();
   }
 
-  /** Single click previews, a double click pins; an open pane is only activated. */
-  /** Opens the tab of a pane by id; a pane herdr no longer has is ignored. */
+  /** Opens the tab of a pane by id; a pane the server no longer has is ignored. */
   protected openPaneById(paneId: string): void {
-    const pane = this.pane(paneId);
-    if (pane) this.open(pane);
+    this.paneTabs.openById(paneId);
   }
 
   protected open(pane: Terminal, pin = false): void {
-    this.openIn(pane, pin, new Set());
-  }
-
-  /**
-   * Opens `pane` in the editor group its layout tab names (#657). The pane the placement is
-   * relative to is opened first, so "claude left, Terminal right" works from any tab.
-   */
-  private openIn(pane: Terminal, pin: boolean, seen: Set<string>): void {
-    this.known.set(pane.terminal_id, pane);
-    seen.add(pane.terminal_id);
-    const snapshot = this.store.all();
-    const tab = snapshot.tabs.find((t) => t.tab_id === pane.tab_id);
-    const at = openAtFor(snapshot, tab);
-    if (!at || this.editor.groupOf(pane.terminal_id)) {
-      this.editor.open(pane.terminal_id, pin);
-      return;
-    }
-    const anchor = at.place?.ofPaneId ?? at.besidePaneId;
-    const anchorPane = anchor ? this.pane(anchor) : undefined;
-    if (anchor && anchorPane && !this.editor.groupOf(anchor) && !seen.has(anchor)) {
-      this.openIn(anchorPane, true, seen);
-    }
-    this.editor.openAt(pane.terminal_id, at, pin);
+    this.paneTabs.open(pane, pin);
   }
 
   /** The active tab's pane id; `null` for no tab or the settings tab. */
@@ -928,13 +761,7 @@ export class App {
     if (next) this.open(next);
   }
 
-  /** Space and name of a pane, as its tab shows them. */
-  private tabTitle(id: string): string {
-    const pane = this.pane(id);
-    return pane ? paneTitle(this.store.all(), pane) : id;
-  }
-
   protected pane(id: string): Terminal | undefined {
-    return this.store.panes().get(id) ?? this.known.get(id);
+    return this.paneTabs.pane(id);
   }
 }
