@@ -1,6 +1,7 @@
 //! Registers `poimen mcp` (the MCP server of the console binary, ADR 0012) in the MCP config of an
 //! agent, next to its hooks (#614): `integration install|uninstall|status` of Claude Code
-//! (`~/.claude.json`, user scope) and Copilot CLI (`~/.copilot/mcp-config.json`) do both.
+//! (`~/.claude.json`, user scope), Copilot CLI (`~/.copilot/mcp-config.json`) and Gemini CLI
+//! (`~/.gemini/settings.json`, the file of its hooks) do both.
 //!
 //! The entry is `mcpServers.<poimen|poimen-rc>` with `args: ["mcp"]` and the console binary as
 //! command. That name, the arguments and the binary's name together identify an entry as ours:
@@ -31,6 +32,13 @@ pub const CLAUDE: McpKind = McpKind {
 pub const COPILOT: McpKind = McpKind {
     default_path: |home| home.join(".copilot").join("mcp-config.json"),
     entry: |exe| json!({"type": "local", "command": exe.display().to_string(), "args": ["mcp"], "tools": ["*"]}),
+};
+
+/// Gemini CLI: `~/.gemini/settings.json`, shared with its hooks. No `trust`: it would skip every
+/// confirmation of the server's tools.
+pub const GEMINI: McpKind = McpKind {
+    default_path: crate::gemini::default_settings_path,
+    entry: |exe| json!({"command": exe.display().to_string(), "args": ["mcp"]}),
 };
 
 /// What `status` found.
@@ -203,6 +211,67 @@ mod tests {
         let v = read(&path);
         assert_eq!(v["mcpServers"]["poimen"]["type"], "local");
         assert_eq!(v["mcpServers"]["poimen"]["tools"], json!(["*"]));
+    }
+
+    #[test]
+    fn gemini_registers_a_stdio_server_without_trust_in_a_missing_or_empty_file() {
+        let dir = Dir::new("gemini-new");
+        let exe = console(&dir, Channel::Stable);
+        let expected = json!({"mcpServers": {"poimen": {
+            "command": exe.display().to_string(), "args": ["mcp"]
+        }}});
+        for (name, text) in [("missing.json", None), ("empty.json", Some(""))] {
+            let path = dir.file(name);
+            if let Some(text) = text {
+                std::fs::write(&path, text).unwrap();
+            }
+            install(&path, GEMINI, &exe, Channel::Stable).unwrap();
+            assert_eq!(read(&path), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn gemini_entry_and_hooks_share_a_file_and_leave_the_rest_alone() {
+        let dir = Dir::new("gemini-shared");
+        let exe = console(&dir, Channel::Stable);
+        let path = dir.file("settings.json");
+        let users = json!({
+            "theme": "dark",
+            "hooks": {"AfterTool": [{"hooks": [{"type": "command", "command": "mine"}]}]},
+            "mcpServers": {"other": {"command": "x", "args": ["y"]}}
+        });
+        std::fs::write(&path, users.to_string()).unwrap();
+        let both = || {
+            crate::gemini::install(&path, &exe, Channel::Stable, None).unwrap();
+            install(&path, GEMINI, &exe, Channel::Stable).unwrap();
+        };
+        both();
+        let first = std::fs::read_to_string(&path).unwrap();
+        let v = read(&path);
+        assert_eq!(v["theme"], "dark");
+        assert_eq!(v["mcpServers"]["other"], users["mcpServers"]["other"]);
+        assert_eq!(v["mcpServers"]["poimen"]["args"], json!(["mcp"]));
+        assert_eq!(v["hooks"]["AfterTool"][0], users["hooks"]["AfterTool"][0]);
+        assert_eq!(v["hooks"]["AfterTool"].as_array().unwrap().len(), 2);
+        both();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), first);
+        assert!(crate::gemini::uninstall(&path, Channel::Stable).unwrap());
+        assert!(uninstall(&path, Channel::Stable).unwrap());
+        assert_eq!(read(&path), users);
+    }
+
+    #[test]
+    fn a_gemini_settings_file_with_comments_is_not_rewritten() {
+        let dir = Dir::new("gemini-comments");
+        let exe = console(&dir, Channel::Stable);
+        let path = dir.file("settings.json");
+        let text = "{\n  // mine\n  \"theme\": \"dark\"\n}\n";
+        std::fs::write(&path, text).unwrap();
+        let error = install(&path, GEMINI, &exe, Channel::Stable).unwrap_err();
+        assert!(error.contains("left untouched"), "{error}");
+        assert!(crate::gemini::install(&path, &exe, Channel::Stable, None).is_err());
+        assert!(uninstall(&path, Channel::Stable).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
     }
 
     #[test]
