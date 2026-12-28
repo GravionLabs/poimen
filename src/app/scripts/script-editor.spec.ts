@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { choose, optionLabels, shown } from "../../testing/select";
 import { EditorTabs, SCRIPTS_TAB } from "../core/editor-tabs";
@@ -11,21 +11,15 @@ import { Machines } from "../core/machines";
 import type { FieldError, ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import { UnsavedChanges } from "../core/unsaved-changes";
 import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
 import { ScriptEditor } from "./script-editor";
 import { ScriptsView } from "./scripts-view";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -115,6 +109,7 @@ async function render(spaces: Space[] = [space]) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: TauriBridge, useValue: tauri },
       {
         provide: UI_STORAGE,
         useValue: { getItem: () => null, setItem: () => {} },

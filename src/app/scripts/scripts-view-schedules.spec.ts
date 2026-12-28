@@ -4,24 +4,18 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EditorTabs } from "../core/editor-tabs";
 import { Machines } from "../core/machines";
 import type { ScriptList, ScriptRow } from "../core/scripts";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import { ScriptEditor } from "./script-editor";
 import { ScriptsView } from "./scripts-view";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -65,6 +59,7 @@ const list: ScriptList = {
 async function render(extra: object[] = []) {
   TestBed.configureTestingModule({
     providers: [
+      { provide: TauriBridge, useValue: tauri },
       { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } },
       {
         provide: SpacesStore,
