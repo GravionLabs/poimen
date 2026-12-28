@@ -54,12 +54,8 @@ fn the_readings_of_every_account_are_answered_and_a_change_is_announced() {
     )
     .unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
     let server = Server::bind(config.clone()).unwrap();
     let stub = Arc::new(Stub {
@@ -164,12 +160,8 @@ fn paused_server(source: Arc<Window5h>) -> Paused {
     std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
     std::fs::write(&config_path, r#"{"limits":{"pause":{"enabled":true}}}"#).unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
     let server = Server::bind(config.clone()).unwrap();
     server.set_limit_source(source);
@@ -328,12 +320,8 @@ fn the_default_logins_of_claude_and_copilot_are_read_apart() {
     let home = dir.join("home");
     std::fs::create_dir_all(home.join(".copilot")).unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
     let server = Server::bind(config.clone()).unwrap();
     let source = Arc::new(PerHarness(Mutex::new(Ok(vec![Window {
@@ -390,12 +378,8 @@ fn a_report_updates_an_account_until_the_endpoint_is_read_again() {
     )
     .unwrap();
     let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home.clone()),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..dir.config()
     };
     let server = Server::bind(config.clone()).unwrap();
     server.set_limit_source(Arc::new(Window5h {

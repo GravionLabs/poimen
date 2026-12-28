@@ -17,7 +17,7 @@ use poimen_client::protocol::{
     ErrorCode, Event, EventsSubscribe, RunCommand, RunCommandKind, TerminalCreate,
 };
 use poimen_client::{Client, ClientError};
-use poimen_server::{Config, Server};
+use poimen_server::Server;
 use serde_json::Value;
 
 struct Env {
@@ -42,17 +42,7 @@ impl Env {
         );
         let shared = dir.join("events");
         std::fs::create_dir_all(&shared).unwrap();
-        let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir
-                .join("state")
-                .join("server.json")
-                .with_file_name("history"),
-            scrollback: 1000,
-            home: None,
-            pty_host: crate::server_dir::pty_host(&dir),
-        };
+        let config = dir.config();
         let server = Server::bind(config.clone()).unwrap();
         server.set_events_dir(Some(shared.clone()));
         dir.serve(server);

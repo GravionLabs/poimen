@@ -8,6 +8,7 @@ import {
   agentsMdSize,
   answeredCommands,
   countClassAssertions,
+  countHandWrittenConfigs,
   countServerStarts,
   countTestPatterns,
   denyExceptionProblems,
@@ -442,6 +443,27 @@ test("an exception passes; one without a reason or without its file fails", () =
   ]);
 });
 
+test("a test file with a hand-written server config counts, one with a base or a return type does not", () => {
+  const written = `
+    fn config(dir: &Path) -> Config {
+        Config {
+            socket: dir.join("run}").join(".."),
+            state_file: dir.join("state"), // ..not a base
+            scrollback: (0..5).len(),
+        }
+    }
+    fn other() { let c = ServerConfig { state_file, home: None }; }
+  `;
+  assert.equal(countHandWrittenConfigs(written), 2);
+  const built = `
+    fn config(dir: &ServerDir) -> Config {
+        Config { state_file: dir.join("s"), ..dir.config() }
+    }
+    fn host() { let c = Config { token: None }; let m = MachineConfig { state_file }; }
+  `;
+  assert.equal(countHandWrittenConfigs(built), 0);
+});
+
 const RUNNER = import.meta.dirname;
 
 /** One new violation per check: the files that make each ratchet of an otherwise clean repository fail. */
@@ -469,6 +491,10 @@ const VIOLATIONS = {
   },
   "test-server-start": {
     "src-tauri/crates/poimen-server/tests/s.rs": "fn t() { spawn_server(); }\n",
+  },
+  "test-server-config": {
+    "src-tauri/crates/poimen-server/tests/it/config.rs":
+      "fn t() { Config { socket, state_file }; }\n",
   },
   "css-class-assertions": { "e2e/a.spec.ts": "expect(el.classList).toContain('a');\n" },
   "sentence-lines": { "README.md": "One thing. Another thing.\n" },

@@ -47,15 +47,8 @@ impl Env {
             std::fs::write(&config_path, text).unwrap();
         }
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir
-                .join("state")
-                .join("server.json")
-                .with_file_name("history"),
-            scrollback: 1000,
             home: Some(home),
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_events_dir(Some(dir.join("events")));

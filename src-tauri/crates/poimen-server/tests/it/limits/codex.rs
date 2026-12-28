@@ -50,12 +50,8 @@ impl Env {
         let file = day.join(format!("rollout-2026-12-24T09-15-02-{SESSION}.jsonl"));
         std::fs::write(&file, FIXTURE).unwrap();
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir.join("state").join("history"),
-            scrollback: 1000,
             home: Some(home.clone()),
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
         let server = Server::bind(config.clone()).unwrap();
         let asked = Arc::new(Asked::default());

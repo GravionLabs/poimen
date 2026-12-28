@@ -39,14 +39,11 @@ impl Env {
     }
 
     fn config(&self, n: u32, pty_host: PtyHost) -> Config {
-        let state = self.dir.join("state").join("server.json");
         Config {
             socket: self.dir.join(format!("run{n}")).join("server.sock"),
-            history_dir: state.with_file_name("history"),
-            state_file: state,
             scrollback: 100,
-            home: None,
             pty_host,
+            ..self.dir.config()
         }
     }
 

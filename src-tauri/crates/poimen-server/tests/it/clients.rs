@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::protocol::{ClientInfo, ClientKind, Event};
 use poimen_client::{Client, EventStream};
-use poimen_server::{Config, Server};
+use poimen_server::Server;
 
 fn start(name: &str) -> (Client, ServerDir) {
     start_with_queue(name, None)
@@ -15,17 +15,7 @@ fn start(name: &str) -> (Client, ServerDir) {
 
 fn start_with_queue(name: &str, queue: Option<usize>) -> (Client, ServerDir) {
     let dir = ServerDir::new(&format!("poimen-clients-{name}-"));
-    let config = Config {
-        socket: dir.join("run").join("server.sock"),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir
-            .join("state")
-            .join("server.json")
-            .with_file_name("history"),
-        scrollback: 1000,
-        home: None,
-        pty_host: crate::server_dir::pty_host(&dir),
-    };
+    let config = dir.config();
     let server = Server::bind(config.clone()).unwrap();
     if let Some(events) = queue {
         server.set_subscriber_queue(events);
