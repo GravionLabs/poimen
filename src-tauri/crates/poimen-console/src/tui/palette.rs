@@ -760,15 +760,8 @@ mod tests {
         press(&mut p, KeyCode::Down);
         type_text(&mut p, "dl");
         let lines = p.lines();
-        assert_eq!(
-            lines.rows,
-            [
-                "Project: dlq",
-                "Project: deliver-log",
-                "Project: idle",
-                "Project: model",
-            ]
-        );
+        // `idle` and `model` have the letters only by chance.
+        assert_eq!(lines.rows, ["Project: dlq", "Project: deliver-log"]);
         assert_eq!(lines.selected, 0);
         // The word starts of `deliver-log`, not the `l` of `deliver`.
         assert_eq!(lines.matched[1], [9, 17]);
@@ -787,9 +780,10 @@ mod tests {
         let mut p = open(&ctx).with_recent(vec!["project:aa-y".into()]);
         type_text(&mut p, "aax");
         assert_eq!(labels(&p), ["Project: aa-x"]);
-        let mut p = open(&commands(&["model", "dlq"])).with_recent(vec!["project:model".into()]);
+        let mut p = open(&commands(&["deliver-log", "dlq"]))
+            .with_recent(vec!["project:deliver-log".into()]);
         type_text(&mut p, "dl");
-        assert_eq!(labels(&p), ["Project: dlq", "Project: model"]);
+        assert_eq!(labels(&p), ["Project: dlq", "Project: deliver-log"]);
     }
 
     #[test]

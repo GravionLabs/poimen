@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { Attention } from "./attention";
-import { fuzzyMatch, fuzzyRank } from "./fuzzy";
+import { fuzzyRankPositions } from "./fuzzy-positions";
 import { Machines } from "./machines";
 import {
   agentKind,
@@ -90,26 +90,32 @@ export function matchContext(
     ["pull request", pr !== null ? `#${pr}` : null],
   ];
   const number = /^#(\d+)$/.exec(query)?.[1];
+  if (number === undefined) {
+    const present = fields.flatMap(([field, text]) => (text === null ? [] : [{ field, text }]));
+    // Ranked as one list, so that a chance match of one field does not hide a better one.
+    const found = fuzzyRankPositions(present, query, (f) => f.text);
+    for (const f of present) {
+      const match = found.find((r) => r.item === f);
+      if (match) return { ...f, positions: match.positions };
+    }
+    return null;
+  }
   for (const [field, text] of fields) {
     if (text === null) continue;
-    if (number !== undefined) {
-      // A number matches as a whole number in the branch, or the pull request itself.
-      const at =
-        field === "branch"
-          ? new RegExp(`(?<![0-9])${number}(?![0-9])`).exec(text)?.index
-          : field === "pull request" && text === query
-            ? 0
-            : undefined;
-      if (at === undefined) continue;
-      const length = field === "pull request" ? text.length : number.length;
-      return {
-        field,
-        text,
-        positions: Array.from({ length }, (_, i) => at + i),
-      };
-    }
-    const m = fuzzyMatch(query, text);
-    if (m) return { field, text, positions: m.positions };
+    // A number matches as a whole number in the branch, or the pull request itself.
+    const at =
+      field === "branch"
+        ? new RegExp(`(?<![0-9])${number}(?![0-9])`).exec(text)?.index
+        : field === "pull request" && text === query
+          ? 0
+          : undefined;
+    if (at === undefined) continue;
+    const length = field === "pull request" ? text.length : number.length;
+    return {
+      field,
+      text,
+      positions: Array.from({ length }, (_, i) => at + i),
+    };
   }
   return null;
 }
@@ -273,7 +279,7 @@ export class JumpPalette {
       }
       return rows;
     }
-    for (const { item, positions } of fuzzyRank(
+    for (const { item, positions } of fuzzyRankPositions(
       this.everything(),
       query,
       (e) => `${e.title} ${e.detail}`,

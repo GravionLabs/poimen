@@ -1,99 +1,171 @@
-//! The ranking of the palette, a port of `fuzzyMatch` of the app (`src/app/core/fuzzy.ts`). Both
-//! pass the cases of `tests/fixtures/fuzzy-cases.json`; change them together.
+//! The matching of the palette, a port of `hxFuzzyMatch` of `@gravionlabs/helix-ui`, which the app
+//! uses; `super::palette::rank` is the port of `hxFuzzyRank`. Both pass the cases of
+//! `tests/fixtures/fuzzy-cases.json`; a change of the matching in Helix is ported here.
+
+use std::collections::HashSet;
+
+/// How the matched characters lie in the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Every run of matched characters starts a word.
+    Words,
+    /// At least one run starts inside a word: mostly chance, so a list shows such a match only
+    /// when nothing matches better.
+    Scattered,
+}
 
 /// A match: the score (higher is better) and the matched characters (indices in `char`s).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Match {
     pub score: f64,
+    pub kind: Kind,
     pub positions: Vec<usize>,
 }
 
-/// More than characters and positions can add up to, so that the kind of match ranks first.
-const TIER: f64 = 1000.0;
+const WORDS_TIER: f64 = 1e6;
+const ORDER_TIER: f64 = 1e5;
+/// A longer gap between two runs costs as much as this one.
+const MAX_GAP: usize = 10;
 
-/// Every character of `query` (whitespace aside) occurs in `text` in order, ignoring case.
-/// A prefix of the text or of a word ranks above runs that all start a word, and those above
-/// scattered characters. Within one kind, consecutive characters, characters at the start of a
-/// word and earlier matches score higher.
+/// The words of `query` occur in `text` character by character, ignoring case: in the order typed,
+/// or each one anywhere when that starts words and the typed order does not. Runs that all start a
+/// word rank above scattered characters, and the typed order above any other.
 pub fn fuzzy_match(query: &str, text: &str) -> Option<Match> {
-    let lower = |c: char| c.to_lowercase().next().unwrap_or(c);
-    let query: Vec<char> = query
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .map(lower)
+    let query = fold(query);
+    let text = fold(text);
+    let words: Vec<Vec<char>> = query
+        .iter()
+        .collect::<String>()
+        .split_whitespace()
+        .map(|w| w.chars().collect())
         .collect();
-    let text: Vec<char> = text.chars().map(lower).collect();
-    if query.is_empty() {
+    if words.is_empty() {
         return Some(Match {
             score: 0.0,
+            kind: Kind::Words,
             positions: Vec::new(),
         });
     }
-    let tier = |m: Match, tier: f64| Match {
-        score: m.score + tier * TIER,
-        ..m
-    };
-    if let Some(m) = word_prefix(&query, &text) {
-        return Some(tier(m, 2.0));
+    let joined: Vec<char> = words.concat();
+    let mut found = find(&joined, &text, &HashSet::new());
+    let mut in_order = found.is_some();
+    if words.len() > 1
+        && found.as_ref().is_none_or(|m| m.kind != Kind::Words)
+        && let Some(other) = find_in_any_order(&words, &text)
+        && (found.is_none() || other.kind == Kind::Words)
+    {
+        found = Some(other);
+        in_order = false;
     }
-    match align(&query, &text, true) {
-        Some(m) => Some(tier(m, 1.0)),
-        None => align(&query, &text, false),
+    let mut found = found?;
+    // Helix counts the length in UTF-16 units.
+    let length: usize = text.iter().map(|c| c.len_utf16()).sum();
+    found.score -= length as f64 * 0.01;
+    if found.kind == Kind::Words {
+        found.score += WORDS_TIER;
+    }
+    if in_order {
+        found.score += ORDER_TIER;
+        let phrase = words.join(&' ');
+        if text == joined || text == phrase {
+            found.score += 50.0;
+        } else if text.starts_with(&joined) || text.starts_with(&phrase) {
+            found.score += 20.0;
+        }
+    }
+    Some(found)
+}
+
+/// The characters of `value` in lower case, or as they are when lowering would add characters:
+/// the positions of a match are those of the text shown.
+fn fold(value: &str) -> Vec<char> {
+    let lower: Vec<char> = value.to_lowercase().chars().collect();
+    if lower.len() == value.chars().count() {
+        lower
+    } else {
+        value.chars().collect()
     }
 }
 
 fn word_start(text: &[char], at: usize) -> bool {
-    at == 0 || !text[at - 1].is_ascii_alphanumeric()
+    at == 0 || !text[at - 1].is_alphanumeric()
 }
 
-/// What one matched character adds to the score, aside from following the previous one.
-fn worth(text: &[char], at: usize) -> f64 {
-    let word = if word_start(text, at) { 3.0 } else { 0.0 };
-    1.0 + word - at.min(20) as f64 / 20.0
+/// The best alignment of one `query` without the `used` characters of `text`.
+fn find(query: &[char], text: &[char], used: &HashSet<usize>) -> Option<Match> {
+    align(query, text, used, true).or_else(|| align(query, text, used, false))
 }
 
-/// The whole query in one piece at the first word that starts with it.
-fn word_prefix(query: &[char], text: &[char]) -> Option<Match> {
-    let at = (0..text.len()).find(|&i| word_start(text, i) && text[i..].starts_with(query))?;
-    let positions: Vec<usize> = (at..at + query.len()).collect();
-    let score =
-        positions.iter().map(|&p| worth(text, p)).sum::<f64>() + 5.0 * (query.len() - 1) as f64;
-    Some(Match { score, positions })
+/// Every word on characters of its own, the longest one first.
+fn find_in_any_order(words: &[Vec<char>], text: &[char]) -> Option<Match> {
+    let mut longest_first: Vec<&Vec<char>> = words.iter().collect();
+    longest_first.sort_by_key(|w| std::cmp::Reverse(w.len()));
+    let mut used = HashSet::new();
+    let mut score = 0.0;
+    let mut kind = Kind::Words;
+    for word in longest_first {
+        let found = find(word, text, &used)?;
+        score += found.score;
+        if found.kind == Kind::Scattered {
+            kind = Kind::Scattered;
+        }
+        used.extend(found.positions);
+    }
+    let mut positions: Vec<usize> = used.into_iter().collect();
+    positions.sort_unstable();
+    Some(Match {
+        score,
+        kind,
+        positions,
+    })
 }
 
 /// The best scoring alignment; with `words_only`, every run of characters starts a word.
-fn align(query: &[char], text: &[char], words_only: bool) -> Option<Match> {
+fn align(query: &[char], text: &[char], used: &HashSet<usize>, words_only: bool) -> Option<Match> {
     // `rows[i][at]`: the best score with `query[i]` at `at`, and where `query[i - 1]` is then.
     let mut rows: Vec<Vec<Option<(f64, usize)>>> = Vec::with_capacity(query.len());
     for &c in query {
         let previous = rows.last();
         let mut row = vec![None; text.len()];
-        // The best of the previous row that leaves a gap before `at`.
-        let mut gap: Option<(f64, usize)> = None;
+        // The best of the previous row that is more than `MAX_GAP` before `at`.
+        let mut far: Option<(f64, usize)> = None;
         for at in 0..text.len() {
-            if let (Some(previous), Some(k)) = (previous, at.checked_sub(2))
+            if let (Some(previous), Some(k)) = (previous, at.checked_sub(MAX_GAP + 2))
                 && let Some((score, _)) = previous[k]
-                && gap.is_none_or(|(best, _)| score > best)
+                && far.is_none_or(|(best, _)| score > best)
             {
-                gap = Some((score, k));
+                far = Some((score, k));
             }
-            if text[at] != c {
+            if text[at] != c || used.contains(&at) {
                 continue;
             }
-            let may_start = !words_only || word_start(text, at);
-            let from = match previous {
+            let starts = word_start(text, at);
+            let may_start = !words_only || starts;
+            let best = match previous {
                 None => may_start.then_some((0.0, 0)),
                 Some(previous) => {
-                    let next = at
-                        .checked_sub(1)
-                        .and_then(|k| previous[k].map(|(score, _)| (score + 5.0, k)));
-                    match (next, gap.filter(|_| may_start)) {
-                        (Some(n), Some(g)) if g.0 > n.0 => Some(g),
-                        (n, g) => n.or(g),
+                    let cell = |gap: usize| {
+                        let k = at.checked_sub(gap + 1)?;
+                        previous[k].map(|(score, _)| (score, k))
+                    };
+                    let mut best = cell(0).map(|(score, k)| (score + 5.0, k));
+                    if may_start {
+                        let far = far.map(|(score, k)| (score - MAX_GAP as f64 / 2.0, k));
+                        let near = (1..=MAX_GAP).filter_map(|gap| {
+                            cell(gap).map(|(score, k)| (score - gap as f64 / 2.0, k))
+                        });
+                        for other in far.into_iter().chain(near) {
+                            if best.is_none_or(|(score, _)| other.0 > score) {
+                                best = Some(other);
+                            }
+                        }
                     }
+                    best
                 }
             };
-            row[at] = from.map(|(score, k)| (score + worth(text, at), k));
+            let first = if at == 0 { 10.0 } else { 0.0 };
+            let word = if starts { 8.0 } else { 0.0 };
+            row[at] = best.map(|(score, k)| (score + 1.0 + first + word, k));
         }
         rows.push(row);
     }
@@ -111,50 +183,54 @@ fn align(query: &[char], text: &[char], words_only: bool) -> Option<Match> {
         positions[i] = at;
         at = row[at]?.1;
     }
-    Some(Match { score, positions })
+    Some(Match {
+        score,
+        kind: if words_only {
+            Kind::Words
+        } else {
+            Kind::Scattered
+        },
+        positions,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn matches_in_order_ignoring_case_and_spaces() {
-        assert_eq!(
-            fuzzy_match("NTm", "New Terminal").map(|m| m.positions),
-            Some(vec![0, 4, 7])
-        );
-        assert!(fuzzy_match("new t", "new terminal").is_some());
-        assert_eq!(fuzzy_match("mt", "Terminal"), None);
-        assert_eq!(
-            fuzzy_match("  ", "x"),
-            Some(Match {
-                score: 0.0,
-                positions: vec![]
-            })
-        );
+    fn matched(query: &str, text: &str) -> Option<(Kind, Vec<usize>)> {
+        fuzzy_match(query, text).map(|m| (m.kind, m.positions))
     }
 
     #[test]
-    fn ranks_the_shared_cases_like_the_app() {
-        let cases: serde_json::Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/fuzzy-cases.json")).unwrap();
-        for case in cases.as_array().unwrap() {
-            let query = case["query"].as_str().unwrap();
-            let strings = |key: &str| -> Vec<&str> {
-                let list = case[key].as_array().unwrap();
-                list.iter().map(|v| v.as_str().unwrap()).collect()
-            };
-            let expected = strings("ranked");
-            let mut found: Vec<(f64, &str)> = expected
-                .iter()
-                .rev()
-                .chain(&strings("rejected"))
-                .filter_map(|l| fuzzy_match(query, l).map(|m| (m.score, *l)))
-                .collect();
-            found.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let found: Vec<&str> = found.into_iter().map(|(_, l)| l).collect();
-            assert_eq!(found, expected, "query {query}");
-        }
+    fn matches_ignoring_case_and_tells_the_kind() {
+        assert_eq!(
+            matched("NTer", "New Terminal"),
+            Some((Kind::Words, vec![0, 4, 5, 6]))
+        );
+        assert_eq!(
+            matched("atal", "catalog"),
+            Some((Kind::Scattered, vec![1, 2, 3, 4]))
+        );
+        assert_eq!(matched("mt", "Terminal"), None);
+        assert_eq!(matched("  ", "x"), Some((Kind::Words, vec![])));
+    }
+
+    #[test]
+    fn finds_words_in_any_order_on_characters_of_their_own() {
+        assert_eq!(
+            matched("tab close", "Close Tab"),
+            Some((Kind::Words, vec![0, 1, 2, 3, 4, 6, 7, 8]))
+        );
+        assert_eq!(matched("tab tab", "Close Tab"), None);
+    }
+
+    #[test]
+    fn keeps_the_case_when_lowering_would_move_the_positions() {
+        assert_eq!(matched("x", "İx"), Some((Kind::Scattered, vec![1])));
+        assert_eq!(
+            matched("öf", "Über Öffnen"),
+            Some((Kind::Words, vec![5, 6]))
+        );
     }
 }

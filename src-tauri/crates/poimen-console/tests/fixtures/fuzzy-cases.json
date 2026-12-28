@@ -1,27 +1,67 @@
 [
   {
     "query": "dl",
-    "ranked": ["Project: dlq", "Project: deliver-log", "Preset: dial", "Project: model"],
-    "rejected": ["Space: New"]
+    "ranked": ["Project: dlq", "Project: deliver-log"],
+    "rejected": ["Preset: dial", "Project: model", "Space: New"]
   },
   {
     "query": "log",
-    "ranked": ["Project: log", "Project: catalog"],
-    "rejected": ["Project: glo"]
+    "ranked": ["Project: log"],
+    "rejected": ["Project: catalog", "Project: glo"]
+  },
+  {
+    "query": "atal",
+    "ranked": ["Project: catalog"],
+    "rejected": ["Project: log"]
   },
   {
     "query": "preview",
-    "ranked": ["Project: preview", "Project: build-and-serve-preview", "Preset: review"],
+    "ranked": ["Preset: review", "Project: preview", "Project: build-and-serve-preview"],
     "rejected": ["Project: pre"]
   },
   {
     "query": "prep",
-    "ranked": ["Project: prepare", "Preset: up"],
-    "rejected": ["Project: ram"]
+    "ranked": ["Project: prepare"],
+    "rejected": ["Preset: up", "Project: ram"]
   },
   {
     "query": "SP cl",
     "ranked": ["Space: Close"],
     "rejected": ["Space: New", "Terminal: Close"]
+  },
+  {
+    "query": "tab close",
+    "ranked": ["Close Tab"],
+    "rejected": ["Close All", "Next Tab"]
+  },
+  {
+    "query": "close tab",
+    "ranked": ["Close Tab", "Tab: Close"],
+    "rejected": ["Close All"]
+  },
+  {
+    "query": "of",
+    "ranked": ["Open File", "List of files", "Index of files"],
+    "rejected": ["Profile"]
+  },
+  {
+    "query": "ntm",
+    "ranked": ["New Terminal"],
+    "rejected": ["Terminal: New"]
+  },
+  {
+    "query": "trml",
+    "ranked": ["Terminal", "Toggle Remote Panel"],
+    "rejected": ["Refresh"]
+  },
+  {
+    "query": "ber",
+    "ranked": ["Project: ber"],
+    "rejected": ["Project: Über"]
+  },
+  {
+    "query": "üb öf",
+    "ranked": ["Space: Über Öffnen"],
+    "rejected": ["Space: Uber Offnen"]
   }
 ]

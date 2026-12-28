@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import { HxField, HxInput, HxList, HxListRow, HxMessage } from "@gravionlabs/helix-ui";
 import { titleParts } from "../command-palette/title-parts";
-import { fuzzyMatch } from "../core/fuzzy";
+import { fuzzyPositions } from "../core/fuzzy-positions";
 import { joinPath } from "../core/path";
 import { TauriBridge } from "../core/tauri";
 
@@ -26,9 +26,9 @@ export const QUICK_OPEN_LIMIT = 50;
 export function pathPositions(query: string, path: string): number[] {
   const wanted = query.replace(/\\/g, "/");
   const start = path.lastIndexOf("/") + 1;
-  const name = fuzzyMatch(wanted, path.slice(start));
-  if (name) return name.positions.map((p) => p + start);
-  return fuzzyMatch(wanted, path)?.positions ?? [];
+  const name = fuzzyPositions(wanted, path.slice(start));
+  if (name) return name.map((p) => p + start);
+  return fuzzyPositions(wanted, path) ?? [];
 }
 
 interface Found {

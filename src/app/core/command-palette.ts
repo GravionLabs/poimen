@@ -5,7 +5,7 @@ import { AgentActions } from "../github/agent-actions";
 import { IssueTasks } from "../github/issue-task";
 import { GithubPulls, PR_ACTION_LABELS, type PrAction } from "../github/pulls";
 import { EditorTabs, tabKind } from "./editor-tabs";
-import { fuzzyRank } from "./fuzzy";
+import { fuzzyRankPositions } from "./fuzzy-positions";
 import { Keymap } from "./keymap";
 import { PaletteVisibility } from "./palette-visibility";
 import { isHidden, sourceShown } from "./palette-settings";
@@ -461,7 +461,7 @@ export class CommandPalette {
   private readonly ranked = computed(() => {
     const tab = PALETTE_TABS.find((t) => t.id === this.tab());
     const items = tab ? this.all().filter((i) => inTab(tab, i.source)) : this.all();
-    return fuzzyRank(items, this._query(), (i) => i.title);
+    return fuzzyRankPositions(items, this._query(), (i) => i.title);
   });
 
   /** The lines of the list. With an empty query: Recent, then Poimen. */
