@@ -34,6 +34,20 @@ Every change ships with tests, and every test earns its place with three rules.
 
 An exception is not a loophole: a constant that is a wire value or a user-visible contract (a protocol version, a shortcut default) is tested as a contract, with the literal written out, and the test says why it is frozen.
 
+## Tauri in a spec
+
+A spec provides the fake bridge and does not mock a module of `@tauri-apps` (ratchet `tauri-module-mocks`).
+
+```ts
+const tauri = new FakeTauriBridge(); // src/testing/fake-tauri-bridge.ts
+beforeEach(() => tauri.reset());
+TestBed.configureTestingModule({ providers: [{ provide: TauriBridge, useValue: tauri }] });
+
+tauri.answer("scripts_list", () => list); // a thrown error rejects the call
+tauri.emit("scripts", { dir: "/work/app" });
+expect(tauri.calls("scripts_list")).toEqual([{ dir: "/work/app" }]);
+```
+
 ## Accessibility scan
 
 The screens the UI tests scan are `SCREENS` in `e2e/a11y.ts`; `frontend/ui-e2e.md` has the rule for a new one.

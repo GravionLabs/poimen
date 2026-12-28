@@ -3,23 +3,19 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Attention } from "../core/attention";
 import { EditorTabs, previewTab } from "../core/editor-tabs";
 import type { Space, SpaceNode } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import { FileTree } from "../file-tree/file-tree";
 import { ActiveSpace } from "./active-space";
 import { FilesSection } from "./files-section";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -47,6 +43,7 @@ describe("space panel: files", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: TauriBridge, useValue: tauri },
         { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => undefined } },
         { provide: ActiveSpace, useValue: { space: signal(space) } },
         {

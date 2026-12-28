@@ -27,6 +27,7 @@ import {
   vendorDifferences,
   scriptTests,
   testsRunBy,
+  tauriModuleMocks,
 } from "./checks.mjs";
 
 const map = (o) => new Map(Object.entries(o));
@@ -442,6 +443,36 @@ test("an exception passes; one without a reason or without its file fails", () =
   ]);
 });
 
+test("a spec that mocks a module of @tauri-apps counts, the spec of TauriBridge does not", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-tauri-"));
+  const files = {
+    "src/app/a.spec.ts":
+      'vi.mock("@tauri-apps/api/core", () => ({}));\nvi.mock("@tauri-apps/api/event");\n',
+    "src/app/b.spec.ts": "vi.doMock(\n  '@tauri-apps/plugin-dialog',\n);\n",
+    "mobile/src/c.spec.ts": 'vi.mock(import("@tauri-apps/plugin-opener"), () => ({}));\n',
+    "src/app/fake.spec.ts":
+      'vi.mock("./tauri");\nimport type { Channel } from "@tauri-apps/api/core";\n',
+    "src/app/core/tauri.spec.ts": 'vi.mock("@tauri-apps/api/core");\n',
+    "src/app/core/tauri.mock.ts": 'vi.mock("@tauri-apps/api/core");\n',
+  };
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    assert.deepEqual(
+      [...tauriModuleMocks(dir, Object.keys(files))],
+      [
+        ["src/app/a.spec.ts", 1],
+        ["src/app/b.spec.ts", 1],
+        ["mobile/src/c.spec.ts", 1],
+      ],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const RUNNER = import.meta.dirname;
 
 /** One new violation per check: the files that make each ratchet of an otherwise clean repository fail. */
@@ -475,6 +506,9 @@ const VIOLATIONS = {
   "raw-button": { "src/app/c.ts": 'document.createElement("button");\n' },
   "native-select": { "src/app/d.ts": "const t = `<select>`;\n" },
   "title-attributes": { "src/app/e.html": '<span title="x"></span>\n' },
+  "tauri-module-mocks": {
+    "src/app/g.spec.ts": 'vi.mock("@tauri-apps/api/core", () => ({}));\n',
+  },
   "hand-built-rows": { "src/app/sidebar/f.html": '<div role="treeitem"></div>\n' },
   "script-tests": { "scripts/new.test.sh": "true\n" },
 };
