@@ -187,3 +187,7 @@ impl Server {
         move || shared.file_sweep()
     }
 }
+
+#[cfg(test)]
+#[path = "file_write_tests.rs"]
+mod tests;
