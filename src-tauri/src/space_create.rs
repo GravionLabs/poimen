@@ -2,7 +2,7 @@
 
 use tauri::State;
 
-use crate::backend::{self, Backend};
+use crate::backend::{self, SpaceBackend};
 use crate::{Shared, SharedMachines, home_dir, on_backend, spaces, trust};
 
 /// The lane id a started task's space begins in (#1605): the `start` lane of the user's board
@@ -80,7 +80,7 @@ pub(crate) async fn machine_create_space(
 /// layout's root pane in a new space (a task's command); an existing space runs nothing.
 /// poimen-server resolves and builds the layout itself and answers the trust question.
 pub(crate) fn create_space_with(
-    backend: &dyn Backend,
+    backend: &dyn SpaceBackend,
     home: Option<&std::path::Path>,
     cwd: &str,
     label: Option<&str>,
@@ -144,7 +144,7 @@ pub(crate) fn create_space_with(
 /// else the server builds the layout. A project file that needs trust is an error (the dialog
 /// shows the local file only).
 pub(crate) fn remote_create_space(
-    backend: &dyn Backend,
+    backend: &dyn SpaceBackend,
     cwd: &str,
     label: &str,
     command: Option<&str>,

@@ -1,20 +1,24 @@
 //! A fake `Backend` for tests of the command layer: it records every call as a line of text and
-//! answers from what the test set up. It never starts a process or touches a socket.
+//! answers from what the test set up; a method it has no answer for panics with its name. It never
+//! starts a process or touches a socket.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use poimen_client::protocol::{
-    AgentAnswerResult, AgentTranscript, AgentTranscriptResult, TranscriptState,
+    AgentAnswerResult, AgentGrantAnswer, AgentGrants, AgentTranscript, AgentTranscriptResult,
+    TerminalProcess, TerminalResourcesResult, TranscriptState,
 };
 
 use serde_json::json;
 
 use crate::agent_session::{AgentSession, PromptOutcome};
 use crate::backend::{
-    ApplyRequest, Backend, BackendEvent, BackendInfo, LaidOut, LayoutRequest, OnRecord,
-    OpenedStream, Outcome, Snapshot, SplitDirection, StartError, StreamRecord, StreamRequest,
+    AgentBackend, ApplyRequest, BackendEvent, BackendInfo, LaidOut, LayoutRequest, OnRecord,
+    OpenedStream, Outcome, ServerBackend, Snapshot, SpaceBackend, SplitDirection, StartError,
+    StreamBackend, StreamRecord, StreamRequest, TerminalBackend,
 };
+use crate::poimen_server::auto_restart::Auto;
 
 pub struct FakeBackend {
     calls: Mutex<Vec<String>>,
@@ -86,17 +90,45 @@ fn dir(direction: SplitDirection) -> &'static str {
     }
 }
 
-impl Backend for FakeBackend {
+/// A method the fake has no answer for: the test fails and names it.
+fn unexpected(method: &str) -> ! {
+    panic!("FakeBackend did not expect {method}")
+}
+
+impl ServerBackend for FakeBackend {
+    fn set_claude_classic_renderer(&self, on: bool) {
+        unexpected(&format!("set_claude_classic_renderer {on}"))
+    }
+
     fn ensure_running(&self, auto_start: bool) -> Result<Outcome, StartError> {
         self.record(format!("ensure_running {auto_start}"))
             .map_err(StartError::Other)?;
         Ok(Outcome::AlreadyRunning)
     }
 
+    fn restart_server(&self) -> Result<Outcome, StartError> {
+        unexpected("restart_server")
+    }
+
+    fn auto_restart_server(&self) -> Result<Auto, StartError> {
+        unexpected("auto_restart_server")
+    }
+
+    fn stop_server(&self) -> Result<(), StartError> {
+        unexpected("stop_server")
+    }
+
     fn info(&self) -> Option<BackendInfo> {
         None
     }
 
+    /// The fake has no server: what goes through the client fails in its caller.
+    fn agent_client(&self) -> Option<&poimen_client::Client> {
+        None
+    }
+}
+
+impl SpaceBackend for FakeBackend {
     fn snapshot(&self) -> Result<Snapshot, String> {
         self.record("snapshot".into())?;
         Ok(self.snapshot.lock().unwrap().clone())
@@ -153,6 +185,34 @@ impl Backend for FakeBackend {
             before.unwrap_or("-")
         ))
         .map(drop)
+    }
+
+    fn close_tab(&self, tab_id: &str) -> Result<(), String> {
+        self.record(format!("close_tab {tab_id}")).map(drop)
+    }
+
+    fn rename_tab(&self, tab_id: &str, name: &str) -> Result<(), String> {
+        self.record(format!("rename_tab {tab_id} {name}")).map(drop)
+    }
+
+    fn resize_split(&self, tab_id: &str, split_id: &str, ratio: f64) -> Result<(), String> {
+        self.record(format!("resize_split {tab_id} {split_id} {ratio}"))
+            .map(drop)
+    }
+
+    fn focus_tab(&self, tab_id: &str, terminal_id: &str) -> Result<(), String> {
+        self.record(format!("focus_tab {tab_id} {terminal_id}"))
+            .map(drop)
+    }
+}
+
+impl TerminalBackend for FakeBackend {
+    fn terminal_processes(&self, _: &str) -> Result<Vec<TerminalProcess>, String> {
+        unexpected("terminal_processes")
+    }
+
+    fn terminal_resources(&self, _: &str) -> Result<TerminalResourcesResult, String> {
+        unexpected("terminal_resources")
     }
 
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String> {
@@ -212,26 +272,12 @@ impl Backend for FakeBackend {
             .map(drop)
     }
 
+    fn restart_terminal(&self, _: &str) -> Result<Option<String>, String> {
+        unexpected("restart_terminal")
+    }
+
     fn rename_terminal(&self, terminal_id: &str, label: Option<&str>) -> Result<(), String> {
         self.record(format!("rename {terminal_id} {}", label.unwrap_or("-")))
-            .map(drop)
-    }
-
-    fn close_tab(&self, tab_id: &str) -> Result<(), String> {
-        self.record(format!("close_tab {tab_id}")).map(drop)
-    }
-
-    fn rename_tab(&self, tab_id: &str, name: &str) -> Result<(), String> {
-        self.record(format!("rename_tab {tab_id} {name}")).map(drop)
-    }
-
-    fn resize_split(&self, tab_id: &str, split_id: &str, ratio: f64) -> Result<(), String> {
-        self.record(format!("resize_split {tab_id} {split_id} {ratio}"))
-            .map(drop)
-    }
-
-    fn focus_tab(&self, tab_id: &str, terminal_id: &str) -> Result<(), String> {
-        self.record(format!("focus_tab {tab_id} {terminal_id}"))
             .map(drop)
     }
 
@@ -246,6 +292,12 @@ impl Backend for FakeBackend {
     fn terminal_draft(&self, terminal_id: &str, draft: bool) -> Result<(), String> {
         self.record(format!("draft {terminal_id} {draft}"))
             .map(drop)
+    }
+}
+
+impl AgentBackend for FakeBackend {
+    fn mark_seen(&self, terminal_id: &str) -> Result<(), String> {
+        self.record(format!("mark_seen {terminal_id}")).map(drop)
     }
 
     fn agent_start(
@@ -266,10 +318,6 @@ impl Backend for FakeBackend {
                 .unwrap_or_default()
         ))
         .map(drop)
-    }
-
-    fn mark_seen(&self, terminal_id: &str) -> Result<(), String> {
-        self.record(format!("mark_seen {terminal_id}")).map(drop)
     }
 
     fn agent_rename(&self, target: &str, name: Option<&str>) -> Result<(), String> {
@@ -299,6 +347,22 @@ impl Backend for FakeBackend {
         })
     }
 
+    fn agent_confirm_answer(&self, _: &str, _: bool) -> Result<(), String> {
+        unexpected("agent_confirm_answer")
+    }
+
+    fn agent_grant_answer(&self, _: &AgentGrantAnswer) -> Result<(), String> {
+        unexpected("agent_grant_answer")
+    }
+
+    fn agent_grant_revoke(&self, _: &str) -> Result<(), String> {
+        unexpected("agent_grant_revoke")
+    }
+
+    fn agent_grants(&self) -> Result<AgentGrants, String> {
+        unexpected("agent_grants")
+    }
+
     fn agent_session(&self, terminal_id: &str) -> Result<Option<AgentSession>, String> {
         self.record(format!("agent_session {terminal_id}"))?;
         Ok(None)
@@ -325,7 +389,9 @@ impl Backend for FakeBackend {
             })
         })
     }
+}
 
+impl StreamBackend for FakeBackend {
     fn open_stream(
         &self,
         request: StreamRequest<'_>,
@@ -363,5 +429,16 @@ impl Backend for FakeBackend {
             kind: "poimen.connected".into(),
             data: json!(null),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "FakeBackend did not expect restart_terminal")]
+    fn a_method_without_an_answer_fails_the_test_and_is_named() {
+        let _ = FakeBackend::default().restart_terminal("t1");
     }
 }

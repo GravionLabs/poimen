@@ -15,7 +15,7 @@ use poimen_core::github::{self, Client, GhError, Repo, Runner, is_github_com};
 use serde::Serialize;
 use tauri::State;
 
-use crate::backend::Backend;
+use crate::backend::TerminalBackend;
 use crate::{GithubClient, Shared};
 
 /// What the confirmation dialog names.
@@ -145,7 +145,7 @@ pub struct Trial<'a> {
 
 pub fn trial<R: Runner>(
     client: &Client<R>,
-    backend: &dyn Backend,
+    backend: &dyn TerminalBackend,
     repo: &Repo,
     trial: &Trial,
 ) -> Result<Outcome, String> {

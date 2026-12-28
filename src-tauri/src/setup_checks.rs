@@ -33,7 +33,7 @@ pub(crate) async fn local_check(backend: State<'_, Shared>) -> Result<MachineChe
         .map_err(|e| e.to_string())?
 }
 
-fn check_of(backend: &dyn crate::backend::Backend) -> Result<MachineCheckResult, String> {
+fn check_of(backend: &dyn crate::backend::ServerBackend) -> Result<MachineCheckResult, String> {
     backend
         .agent_client()
         .ok_or("this backend cannot check the computer")?

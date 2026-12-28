@@ -6,7 +6,7 @@ use poimen_client::protocol::verify::{TerminalVerify, VerifyStarted};
 use serde_json::{Value, json};
 use tauri::State;
 
-use crate::backend::Backend;
+use crate::backend::ServerBackend;
 use crate::space_create::qualify_like;
 use crate::space_status::UNKNOWN_METHOD;
 use crate::{Shared, SharedMachines, on_routed};
@@ -53,12 +53,15 @@ pub async fn pane_verify(
     machines: State<'_, SharedMachines>,
     terminal_id: String,
 ) -> Result<VerifyStarted, String> {
-    let mut answer = on_routed(backend.inner(), machines.inner(), &terminal_id, verify).await?;
+    let mut answer = on_routed(backend.inner(), machines.inner(), &terminal_id, |b, id| {
+        verify(b, id)
+    })
+    .await?;
     answer.terminal = answer.terminal.map(|id| qualify_like(&terminal_id, id));
     Ok(answer)
 }
 
-fn verify(backend: &dyn Backend, terminal_id: &str) -> Result<VerifyStarted, String> {
+fn verify(backend: &dyn ServerBackend, terminal_id: &str) -> Result<VerifyStarted, String> {
     let client = backend
         .agent_client()
         .ok_or("this backend cannot run a verify")?;

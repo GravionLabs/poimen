@@ -5,7 +5,7 @@
 //! no path at all.
 
 use crate::SharedMachines;
-use crate::backend::Backend;
+use crate::backend::ServerBackend;
 use crate::paste::MAX_BYTES;
 use poimen_client::ClientError;
 use poimen_client::protocol::ErrorCode;

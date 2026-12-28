@@ -1,6 +1,6 @@
 //! The commands that make a worktree for new work: for an issue, a branch name and a pull request.
 
-use crate::backend::Backend;
+use crate::backend::SpaceBackend;
 use crate::commands::settings::get_settings;
 use crate::{azure_pulls, git, tasks, trust, worktree};
 use poimen_core::azure_devops;
@@ -231,7 +231,7 @@ fn merged_pulls<G: poimen_core::github::Runner, A: azure_devops::Runner>(
 
 /// What `task_cleanup` does, on its blocking thread.
 fn clean_up_merged<A: azure_devops::Runner>(
-    backend: &dyn Backend,
+    backend: &dyn SpaceBackend,
     az: &azure_devops::Client<A>,
     dir: &str,
     focused_space: Option<&str>,
