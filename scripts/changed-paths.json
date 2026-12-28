@@ -1,5 +1,5 @@
 {
-  "comment": "The path rules of the `changes` job in .github/workflows/ci.yml and of `pnpm check:changed` (scripts/check-changed.mjs). Regular expressions over repo-relative paths. `rustAll` are the rust paths that affect every crate; `compat` are the paths that run the previous-release job (CI only). `testsAll` are the paths after which `pnpm check:changed` runs the whole frontend suite, not only the related specs.",
+  "comment": "The path rules of the `changes` job in .github/workflows/ci.yml and of `pnpm check:changed` (scripts/check-changed.mjs). Regular expressions over repo-relative paths. `rustAll` are the rust paths that affect every crate; `compat` are the paths that run the previous-release job (CI only). `releaseScripts` are the paths that run the release-scripts job, the tests of the release scripts (CI only). `testsAll` are the paths after which `pnpm check:changed` runs the whole frontend suite, not only the related specs.",
   "frontend": [
     "^(package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|\\.nvmrc|angular\\.json|tsconfig[^/]*\\.json|eslint\\.config\\.mjs|stylelint\\.config\\.mjs|\\.oxlintrc\\.json|\\.oxfmtrc\\.json|scripts/lint/.*|vitest\\.[^/]*|playwright\\.config\\.ts|e2e/.*|scripts/browser/.*|scripts/screenshots/.*|scripts/videos/.*|scripts/videos\\.mjs|scripts/srt/.*|scripts/build-srt\\.mts|scripts/srt\\.test\\.mts|src/.*|mobile/src/.*|mobile/[^/]+|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json)$"
   ],
@@ -10,6 +10,7 @@
   "compat": [
     "^(src-tauri/(Cargo\\.(toml|lock)|crates/(poimen-protocol|poimen-pty-host|poimen-server|poimen-client|poimen-link)/.*)|rust-toolchain\\.toml|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json)$"
   ],
+  "releaseScripts": ["^(scripts/.*|\\.github/workflows/.*|packaging/nfpm-poimen-cli\\.yaml)$"],
   "rustAll": [
     "^(rust-toolchain\\.toml|package\\.json|src/app/deliver/fixtures/.*|scripts/srt/.*|scripts/server-load(\\.test)?\\.mjs|scripts/videos/(console-env(\\.test)?|demo-agent)\\.sh|\\.github/workflows/ci\\.yml|scripts/changed-paths\\.json|src-tauri/(Cargo\\.toml|Cargo\\.lock|rust-toolchain\\.toml|clippy\\.toml))$"
   ]
