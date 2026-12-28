@@ -228,11 +228,9 @@ impl Env {
     fn start(&self) -> Client {
         let config = Config {
             socket: self.guard.join("run").join("server.sock"),
-            state_file: self.dir.join("state").join("server.json"),
-            history_dir: self.dir.join("state").join("history"),
-            scrollback: 1000,
             home: Some(self.dir.join("home")),
             pty_host: crate::server_dir::pty_host(&self.guard),
+            ..crate::server_dir::config_in(&self.dir)
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_gh(self.gh.clone());

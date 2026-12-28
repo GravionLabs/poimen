@@ -124,11 +124,8 @@ fn an_ended_scheduled_run_keeps_its_output_and_exit_code_in_the_pane() {
     let socket = dir.join("run").join("server.sock");
     let server = Server::bind(ServerConfig {
         socket: socket.clone(),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
         home: Some(home),
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..crate::server_dir::config_in(&dir)
     })
     .unwrap();
     let clock = Arc::new(AtomicU64::new(BEFORE));
@@ -181,11 +178,7 @@ fn a_resumed_terminal_in_an_observed_pane_shows_its_new_shell() {
     let state_file = dir.join("state").join("server.json");
     let config = |run: &str| ServerConfig {
         socket: dir.join(run).join("server.sock"),
-        history_dir: dir.join("state").join("history"),
-        state_file: state_file.clone(),
-        scrollback: 1000,
-        home: None,
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..crate::server_dir::config_in(&dir)
     };
     let cat = || {
         ["sh", "-c", "echo earlier-work; exec cat"]
@@ -267,11 +260,7 @@ fn a_tui_whose_subscription_is_removed_subscribes_again() {
     let socket = dir.join("run").join("server.sock");
     let server = Server::bind(ServerConfig {
         socket: socket.clone(),
-        state_file: dir.join("state").join("server.json"),
-        history_dir: dir.join("state").join("history"),
-        scrollback: 1000,
-        home: None,
-        pty_host: crate::server_dir::pty_host(&dir),
+        ..crate::server_dir::config_in(&dir)
     })
     .unwrap();
     // Room for no event: every change removes the subscription.

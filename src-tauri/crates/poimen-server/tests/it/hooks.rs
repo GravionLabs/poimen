@@ -39,15 +39,7 @@ impl Env {
     fn config(&self, run: &str) -> Config {
         Config {
             socket: self.dir.join(run).join("server.sock"),
-            state_file: self.dir.join("state").join("server.json"),
-            history_dir: self
-                .dir
-                .join("state")
-                .join("server.json")
-                .with_file_name("history"),
-            scrollback: 1000,
-            home: None,
-            pty_host: crate::server_dir::pty_host(&self.dir),
+            ..self.dir.config()
         }
     }
 

@@ -73,12 +73,8 @@ impl Env {
             std::fs::write(project.join(format!("{session}.jsonl")), "").unwrap();
         }
         let config = Config {
-            socket: dir.join("run").join("server.sock"),
-            state_file: dir.join("state").join("server.json"),
-            history_dir: dir.join("state").join("history"),
-            scrollback: 1000,
             home: Some(home.clone()),
-            pty_host: crate::server_dir::pty_host(&dir),
+            ..dir.config()
         };
         let start = Instant::now();
         let server = Server::bind(config.clone()).unwrap();
