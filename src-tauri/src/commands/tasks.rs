@@ -2,7 +2,7 @@
 
 use poimen_core::{git, tasks, trust, typed_line::Shell};
 
-use crate::commands::settings::get_settings;
+use crate::user_settings;
 use crate::{task_start, worktree};
 
 /// The shell a task is typed into. Windows is no remote machine (ADR 0035).
@@ -23,7 +23,7 @@ pub(crate) async fn task_plan(
     machine: Option<String>,
 ) -> Result<task_start::Plan, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let settings = get_settings();
+        let settings = user_settings();
         let root = git::toplevel(&repo_dir).unwrap_or_else(|| repo_dir.clone());
         let sources = trust::Sources::read(&root);
         let resolved = tasks::for_project(&settings.tasks, &sources, &settings.trusted_projects);
@@ -53,7 +53,7 @@ pub(crate) async fn task_plan(
 #[tauri::command]
 pub(crate) async fn get_task_modes(dir: Option<String>) -> tasks::Resolved {
     tauri::async_runtime::spawn_blocking(move || {
-        let settings = get_settings();
+        let settings = user_settings();
         let Some(dir) = dir else {
             return tasks::Resolved {
                 modes: settings.tasks,

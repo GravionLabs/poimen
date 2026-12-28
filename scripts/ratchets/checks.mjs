@@ -834,3 +834,18 @@ export function coreImports(root, files = tracked(root)) {
   }
   return map;
 }
+
+// The home directory is read once at the start and passed on: a function that asks the system for it
+// itself can only be tested with the real home directory of the user.
+const HOME_DIR_CALL = /(?<!\bfn\s+)\bhome_dir\(\)/g;
+
+export function homeDirCalls(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!/^src-tauri\/src\/.*\.rs$/.test(file)) continue;
+    const code = read(root, file).replace(/^\s*\/\/.*$/gm, "");
+    const n = [...code.matchAll(HOME_DIR_CALL)].length;
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
