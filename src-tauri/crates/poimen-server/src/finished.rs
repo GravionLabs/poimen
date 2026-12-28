@@ -3,18 +3,17 @@
 //! work is over. Nothing is forced; a worktree that stays says why in the `worktree_kept` token
 //! of its terminals. The git checks are `poimen_core::finished_worktree`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use poimen_core::finished_worktree::{self as git, Check, Removable};
 use poimen_core::{remote_git, sandbox_roots};
 use poimen_protocol::{AgentStatus, Event, TerminalStatus, WorkerWorktree};
 
-use crate::{
-    Inner, Server, Shared, TerminalEntry, TokenEntry, close_entry, lock, now_millis, tokens_changed,
-};
+use crate::{Inner, Server, Shared, TerminalEntry, close_entry, lock, now_millis, tokens_changed};
 
 #[path = "finished_records.rs"]
 mod records;
@@ -150,20 +149,13 @@ fn say(shared: &Shared, inner: &mut Inner, record: &Record, reason: Option<&str>
         if !theirs || entry.info.tokens.get(KEPT).map(String::as_str) == reason {
             continue;
         }
-        entry.tokens.retain(|t| t.name != KEPT);
-        match reason {
-            Some(reason) => {
-                entry.info.tokens.insert(KEPT.to_owned(), reason.to_owned());
-                entry.tokens.push(TokenEntry {
-                    name: KEPT.to_owned(),
-                    source: KEPT_SOURCE.to_owned(),
-                    expires: None,
-                });
-            }
-            None => {
-                entry.info.tokens.remove(KEPT);
-            }
-        }
+        let value = reason.map(str::to_owned);
+        entry.report_tokens(
+            Instant::now(),
+            KEPT_SOURCE,
+            BTreeMap::from([(KEPT.to_owned(), value)]),
+            None,
+        );
         tokens_changed(shared, entry);
         changed = true;
     }

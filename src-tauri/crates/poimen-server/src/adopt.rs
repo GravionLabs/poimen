@@ -230,7 +230,7 @@ fn ended(
         osc: None,
         hook_agent: None,
         records: records::Records::default(),
-        tokens: Vec::new(),
+        tokens: Default::default(),
         sandboxed: t.sandboxed,
         access: None,
         boxed_by: t.boxed_by.clone(),
@@ -314,8 +314,7 @@ fn running(t: store::StoredTerminal, stream: Arc<TermStream>) -> TerminalEntry {
     let (now, now_ms) = (Instant::now(), now_millis());
     let records = records::Records::from(t.records.clone());
     let view = records.view(t.agent.as_ref());
-    let mut visible = std::collections::BTreeMap::new();
-    let mut tokens = Vec::new();
+    let mut tokens = Tokens::default();
     for token in t.tokens {
         let expires = match token.expires_at_ms {
             None => None,
@@ -323,9 +322,9 @@ fn running(t: store::StoredTerminal, stream: Arc<TermStream>) -> TerminalEntry {
             // Its time ran out while no server was there.
             Some(_) => continue,
         };
-        visible.insert(token.name.clone(), token.value);
         tokens.push(TokenEntry {
             name: token.name,
+            value: token.value,
             source: token.source,
             expires,
         });
@@ -344,7 +343,7 @@ fn running(t: store::StoredTerminal, stream: Arc<TermStream>) -> TerminalEntry {
             args: t.args,
             from_command: t.from_command,
             agent: t.agent.clone(),
-            tokens: visible,
+            tokens: tokens.visible(),
             survives_restart: true,
             host_version: None,
             host_bundled_version: None,

@@ -81,7 +81,7 @@ use terminal_start::{start_terminal, terminal_create};
 mod tokens;
 use records::records_event;
 use tab_ops::{close_entry, publish_all};
-use tokens::{TokenEntry, terminal_clear_tokens, terminal_report_tokens, tokens_changed};
+use tokens::{TokenEntry, Tokens, terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
 mod transcript;
 use transcript::{Followed, agent_transcript};
@@ -157,8 +157,8 @@ struct TerminalEntry {
     hook_agent: Option<AgentInfo>,
     /// The child records of OSC 7501 reports with an `id` (#684); `info.records` is their view.
     records: records::Records,
-    /// Who set which token and until when; `info.tokens` is the visible name-to-value view.
-    tokens: Vec<TokenEntry>,
+    /// Who set which token and until when; `info.tokens` is their visible name-to-value view.
+    tokens: Tokens,
     /// The process runs in a sandbox ([`store::StoredTerminal::sandboxed`]).
     sandboxed: bool,
     access: Option<sandbox::Access>,
@@ -191,18 +191,17 @@ impl TerminalEntry {
         };
         let tokens = self
             .tokens
+            .owned()
             .iter()
-            .filter_map(|t| {
-                Some(store::StoredToken {
-                    name: t.name.clone(),
-                    value: self.info.tokens.get(&t.name)?.clone(),
-                    source: t.source.clone(),
-                    expires_at_ms: t.expires.map(|at| {
-                        let left = u64::try_from(at.saturating_duration_since(now).as_millis())
-                            .unwrap_or(u64::MAX);
-                        now_ms.saturating_add(left)
-                    }),
-                })
+            .map(|t| store::StoredToken {
+                name: t.name.clone(),
+                value: t.value.clone(),
+                source: t.source.clone(),
+                expires_at_ms: t.expires.map(|at| {
+                    let left = u64::try_from(at.saturating_duration_since(now).as_millis())
+                        .unwrap_or(u64::MAX);
+                    now_ms.saturating_add(left)
+                }),
             })
             .collect();
         Some(store::StoredTerminal {
@@ -333,20 +332,6 @@ impl TerminalEntry {
         if self.osc.take().is_some() {
             self.info.agent = self.hook_agent.take();
         }
-    }
-
-    /// Drops the tokens whose time is up; true when any went.
-    fn expire_tokens(&mut self, now: Instant) -> bool {
-        let before = self.tokens.len();
-        let info = &mut self.info;
-        self.tokens.retain(|t| {
-            let alive = t.expires.is_none_or(|at| at > now);
-            if !alive {
-                info.tokens.remove(&t.name);
-            }
-            alive
-        });
-        self.tokens.len() != before
     }
 }
 
