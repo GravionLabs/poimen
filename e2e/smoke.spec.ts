@@ -4,7 +4,7 @@ import { expectAccessible } from "./a11y";
 import { button, expectNoFailures, openDemo, openPane, ready } from "./support";
 
 test.describe("demo backend", () => {
-  test("the app starts and shows the sidebar", async ({ page }) => {
+  test("the app starts and shows the sidebar", { tag: "@theme" }, async ({ page }) => {
     const errors = await openDemo(page);
     await ready(page);
     await expect(page.getByText("billing-api").first()).toBeVisible();
@@ -13,7 +13,7 @@ test.describe("demo backend", () => {
     expect(errors()).toEqual([]);
   });
 
-  test("the Runs view opens", async ({ page }) => {
+  test("the Runs view opens", { tag: "@theme" }, async ({ page }) => {
     const errors = await openDemo(page);
     await ready(page);
     await button(page, "Runs").click();
@@ -23,7 +23,7 @@ test.describe("demo backend", () => {
     expect(errors()).toEqual([]);
   });
 
-  test("the Scripts view opens for the focused space", async ({ page }) => {
+  test("the Scripts view opens for the focused space", { tag: "@theme" }, async ({ page }) => {
     const errors = await openDemo(page);
     await ready(page);
     await openPane(page, "shell");
@@ -93,7 +93,7 @@ test.describe("demo backend", () => {
     expect(errors()).toEqual([]);
   });
 
-  test("the command palette opens and closes", async ({ page }) => {
+  test("the command palette opens and closes", { tag: "@theme" }, async ({ page }) => {
     const errors = await openDemo(page);
     await ready(page);
     await page.keyboard.press("ControlOrMeta+Shift+P");
@@ -105,7 +105,7 @@ test.describe("demo backend", () => {
     expect(errors()).toEqual([]);
   });
 
-  test("the settings open", async ({ page }) => {
+  test("the settings open", { tag: "@theme" }, async ({ page }) => {
     const errors = await openDemo(page);
     await ready(page);
     await button(page, "Settings").click();

@@ -1,6 +1,6 @@
 // The accessibility scan itself (#1920), on a fixture page with one violation: a button without a name.
 import { expect, test } from "@playwright/test";
-import { compare, SCREENS, violations, type Baseline } from "./a11y";
+import { compare, expectAccessible, SCREENS, violations, type Baseline } from "./a11y";
 import baseline from "./a11y-baseline.json" with { type: "json" };
 
 const PAGE = `<!doctype html><html lang="en"><head><title>Fixture</title></head>
@@ -28,6 +28,10 @@ test("finds a control without an accessible name and compares it with the baseli
   expect(compare("fixture", "light", [], { [KEY]: { light: 1 } })).toEqual([
     expect.stringContaining(`stale: ${KEY} (light): 0 elements, baseline 1`),
   ]);
+});
+
+test("refuses to scan in a test without the tag of the dark theme", async ({ page }) => {
+  await expect(expectAccessible(page, "sidebar")).rejects.toThrow("carries the tag @theme");
 });
 
 test("every baseline entry belongs to a scanned screen", () => {

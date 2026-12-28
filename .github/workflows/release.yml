@@ -2,7 +2,7 @@
 #
 # Build first, tag and publish last: a failed build leaves a draft release that is not public, no commit and no tag.
 # push to main (the merge commit of the release PR release/next -> main):
-#   ci.yml (frontend and Rust checks) -> determine-version (GitVersion.yml) -> draft-release: a draft of v<version>
+#   ci.yml (frontend and Rust checks, every browser test in both themes) -> determine-version (GitVersion.yml) -> draft-release: a draft of v<version>
 #   without a tag. The installers (Linux x64, macOS arm64, Windows x64), the server, the CLI and the srt packages are
 #   built from the commit of the run (each writes the version into its own checkout, scripts/release-stamp.mjs) and
 #   uploaded into the draft; `sbom` adds the SBOM and `checksums` SHA256SUMS. Then, after all of them are green, the
@@ -66,6 +66,8 @@ jobs:
       contents: read
       actions: read # the `ci` job of ci.yml asks for it; a call that grants less does not start
     uses: ./.github/workflows/ci.yml
+    with:
+      all-themes: true # before anything is published, every browser test runs in both themes (#2767)
 
   # Stable only: the version and its draft release. Nothing is committed or tagged here.
   release:

@@ -16,26 +16,32 @@ async function openBoard(page: Page): Promise<() => string[]> {
 const answers = async (page: Page) =>
   (await calls(page)).filter((c) => c.command === "agent_answer").map((c) => c.args);
 
-test("a click on Allow once answers the agent and does not open its card", async ({ page }) => {
-  const errors = await openBoard(page);
-  const board = page.locator("app-agent-board");
-  await expect(board.locator(".lane-needs")).toContainText(QUESTION);
-  // The question and its buttons add no violation. The muted age of every card is one of its own.
-  const inCards = (await violations(page)).flatMap((v) =>
-    v.targets.filter((t) => /card-/.test(t) && !t.includes("foot-age")).map((t) => `${v.id}: ${t}`),
-  );
-  expect(inCards).toEqual([]);
+test(
+  "a click on Allow once answers the agent and does not open its card",
+  { tag: "@theme" },
+  async ({ page }) => {
+    const errors = await openBoard(page);
+    const board = page.locator("app-agent-board");
+    await expect(board.locator(".lane-needs")).toContainText(QUESTION);
+    // The question and its buttons add no violation. The muted age of every card is one of its own.
+    const inCards = (await violations(page)).flatMap((v) =>
+      v.targets
+        .filter((t) => /card-/.test(t) && !t.includes("foot-age"))
+        .map((t) => `${v.id}: ${t}`),
+    );
+    expect(inCards).toEqual([]);
 
-  await board.getByRole("button", { name: "Allow once" }).click();
-  await expect(board.locator(".lane-needs")).toContainText("No agent waits for you.");
-  await expect(board.locator(".lane-working")).toContainText("billing-api");
-  expect(await answers(page)).toEqual([
-    { target: "t4", questionId: "q-demo-1", choice: "allow once" },
-  ]);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expectNoFailures(page);
-  expect(errors()).toEqual([]);
-});
+    await board.getByRole("button", { name: "Allow once" }).click();
+    await expect(board.locator(".lane-needs")).toContainText("No agent waits for you.");
+    await expect(board.locator(".lane-working")).toContainText("billing-api");
+    expect(await answers(page)).toEqual([
+      { target: "t4", questionId: "q-demo-1", choice: "allow once" },
+    ]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  },
+);
 
 test("the keyboard reaches Deny from the card", async ({ page }) => {
   const errors = await openBoard(page);

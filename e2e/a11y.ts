@@ -79,8 +79,13 @@ export function compare(screen: string, theme: Theme, found: Found[], known: Bas
   return problems;
 }
 
-/** Fails when the screen the page shows differs from the baseline. */
+/**
+ * Fails when the screen the page shows differs from the baseline, and in a test without the tag
+ * `@theme`: the dark theme would skip that test and its scan.
+ */
 export async function expectAccessible(page: Page, screen: Screen): Promise<void> {
-  const theme = test.info().project.name as Theme;
+  const { tags, project } = test.info();
+  expect(tags, "a test that scans for accessibility carries the tag @theme").toContain("@theme");
+  const theme = project.name as Theme;
   expect(compare(screen, theme, await violations(page), baseline as Baseline)).toEqual([]);
 }

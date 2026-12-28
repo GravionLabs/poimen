@@ -1,10 +1,14 @@
 // UI end-to-end tests (#1156): the Angular app in headless Chromium against the demo build (`ng run
-// poimen:serve:demo`, #1109), in the light and the dark theme, with a fixed clock (`e2e/support.ts`) and reduced motion.
+// poimen:serve:demo`, #1109), with a fixed clock (`e2e/support.ts`) and reduced motion: all in the light theme, and in
+// the dark theme those tagged `@theme`, or all with `POIMEN_E2E_ALL_THEMES` set, as before a release (#2767).
 // `pnpm e2e` runs them; the variants of the backend are explained in `docs/agents/frontend/ui-e2e.md`.
 import { defineConfig } from "@playwright/test";
 
 // `POIMEN_DEMO_PORT` moves it when another app's demo server holds 1422 (as `pnpm screenshots`).
 const PORT = Number(process.env["POIMEN_DEMO_PORT"] ?? 1422);
+
+// Set (to anything but the empty string), the dark theme runs every test, not only the tagged ones.
+const ALL_THEMES = !!process.env["POIMEN_E2E_ALL_THEMES"];
 
 const use = {
   baseURL: `http://localhost:${PORT}`,
@@ -32,6 +36,10 @@ export default defineConfig({
   },
   projects: [
     { name: "light", use: { ...use, colorScheme: "light" } },
-    { name: "dark", use: { ...use, colorScheme: "dark" } },
+    {
+      name: "dark",
+      use: { ...use, colorScheme: "dark" },
+      ...(ALL_THEMES ? {} : { grep: /@theme/ }),
+    },
   ],
 });
