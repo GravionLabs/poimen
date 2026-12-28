@@ -16,7 +16,7 @@
   <hx-message severity="error" class="error">{{ message }}</hx-message>
   }
   <div class="actions">
-    <button hx-button type="button" variant="text" severity="secondary" (click)="closed.emit()">
+    <button hx-button type="button" variant="text" severity="secondary" (click)="cancel()">
       Cancel
     </button>
     <button
@@ -36,15 +36,41 @@
     <hx-progress-spinner />
     <p>Connecting to the machine…</p>
   </div>
+  <div class="actions">
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      class="cancel"
+      (click)="cancel()"
+    >
+      Cancel
+    </button>
+  </div>
   } @case ("waiting") { @if (waiting(); as started) {
   <p>Check code</p>
   <p class="code" aria-label="Check code">{{ started.checkCode }}</p>
   <p class="hint">
-    Compare it with the code on the machine and confirm there if both are the same.
+    Compare it with the code on the machine and confirm there if both are the same. If you cancel
+    here, refuse the request there too.
   </p>
   <div class="busy" role="status">
     <hx-progress-spinner />
     <p>Waiting for the confirmation on the machine…</p>
+  </div>
+  <p class="hint left" role="timer">The pairing code ends in {{ timeLeft() }}</p>
+  <div class="actions">
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      class="cancel"
+      (click)="cancel()"
+    >
+      Cancel
+    </button>
   </div>
   } } @case ("paired") {
   <hx-message severity="success" class="paired">Paired with the machine.</hx-message>
@@ -56,7 +82,7 @@
     {{ error() ?? "The machine did not confirm the pairing in time, or it was refused there." }}
   </hx-message>
   <div class="actions">
-    <button hx-button type="button" variant="text" severity="secondary" (click)="closed.emit()">
+    <button hx-button type="button" variant="text" severity="secondary" (click)="cancel()">
       Cancel
     </button>
     <button hx-button type="button" class="again" (click)="startOver()">Try again</button>

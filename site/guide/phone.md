@@ -95,6 +95,8 @@ Pairing is per machine: a phone paired with your computer does not reach a remot
 2. Scan the QR code with the poimen app on the phone. The code works once and expires after a few minutes; it holds a one-time secret, so do not share it.
 3. poimen shows the phone's name and a check code. Confirm only if the phone shows the same code; otherwise reject.
 
+The phone shows how long the code is still valid. **Cancel** on the phone ends the pairing there and keeps no machine; reject the request on the machine too. If you confirm it there after all, the machine lists a phone that does not use it: [revoke it](#revoke-a-lost-phone).
+
 **May approve permission requests** (`poimen devices approvals <name> on`) lets the phone allow an agent's permission request, such as running a command. It is off for a new phone.
 
 ## Revoke a lost phone

@@ -17,6 +17,7 @@ const STUDIO: Machine = {
   relayUrl: "wss://relay.example",
   lastSeen: null,
   status: { state: "connected", version: "0.68.3" },
+  retryAt: null,
   connection: 1,
 };
 

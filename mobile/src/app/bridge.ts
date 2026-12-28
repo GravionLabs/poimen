@@ -21,6 +21,8 @@ export interface Machine {
   /** Milliseconds since the epoch; `null` before the first session. */
   lastSeen: number | null;
   status: MachineStatus;
+  /** When the next attempt comes while the status is `waiting`, in milliseconds since the epoch. */
+  retryAt: number | null;
   /** How many connections to the machine opened in this run, `0` before the first; a new one
    * ends what the views learned on the last, also when no other status of it was seen. */
   connection: number;
@@ -31,6 +33,7 @@ export interface PairStarted {
   offerId: string;
   machineId: string;
   checkCode: string;
+  /** When the offer ends, in milliseconds since the epoch. */
   expiresAt: number;
 }
 
@@ -93,6 +96,12 @@ export class Bridge {
   /** Resolves when the user confirmed on the machine, or the offer ended. */
   pairWait(offerId: string): Promise<PairOutcome> {
     return invoke<PairOutcome>("pair_wait", { offerId });
+  }
+
+  /** Ends the pairing with the offer `uri` on the phone: its `pairStart` or `pairWait` rejects and
+   * no machine is kept. Nothing happens when none is under way. */
+  pairCancel(uri: string): Promise<void> {
+    return invoke<void>("pair_cancel", { uri });
   }
 
   /** Calls `changed` whenever the machines or their connections change; resolves to the stop. */

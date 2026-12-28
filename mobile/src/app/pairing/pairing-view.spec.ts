@@ -8,7 +8,10 @@ import { PairingView } from "./pairing-view";
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
-afterEach(() => TestBed.resetTestingModule());
+afterEach(() => {
+  TestBed.resetTestingModule();
+  vi.useRealTimers();
+});
 
 const URI = "poimen-pair:v1?relay=wss%3A%2F%2Frelay.example&id=pair-1";
 const STARTED: PairStarted = {
@@ -34,6 +37,7 @@ function setup() {
   const bridge = {
     pairStart: vi.fn((_uri: string, _name: string) => Promise.resolve(STARTED)),
     pairWait: vi.fn((_offerId: string) => wait.promise),
+    pairCancel: vi.fn((_uri: string) => Promise.resolve()),
     scanQrCode: vi.fn(() => Promise.resolve(URI)),
   };
   TestBed.configureTestingModule({ providers: [{ provide: Bridge, useValue: bridge }] });
@@ -139,6 +143,82 @@ describe("PairingView", () => {
     expect(bridge.pairWait).not.toHaveBeenCalled();
     expect(el.querySelector(".error")?.textContent).toContain("the pairing code has expired");
     expect(el.querySelector<HTMLTextAreaElement>("textarea.uri")?.value).toBe(URI);
+  });
+
+  it("leaves with Cancel while it connects and ignores the late answer of the machine", async () => {
+    const { el, bridge, closed, settle } = setup();
+    const start = deferred<PairStarted>();
+    bridge.pairStart.mockReturnValueOnce(start.promise);
+    paste(el, `${URI}\n`);
+    await settle();
+    button(el, "pair").click();
+    await settle();
+    expect(el.textContent).toContain("Connecting to the machine");
+    button(el, "cancel").click();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(bridge.pairCancel.mock.calls).toEqual([[URI]]);
+
+    start.resolve(STARTED);
+    await settle();
+    expect(bridge.pairWait).not.toHaveBeenCalled();
+    expect(el.querySelector(".code")).toBeNull();
+    // The core may have got the first cancel before the pairing.
+    expect(bridge.pairCancel.mock.calls).toEqual([[URI], [URI]]);
+  });
+
+  it("leaves with Cancel while it waits and ignores a later confirmation", async () => {
+    const { el, bridge, wait, closed, settle } = setup();
+    paste(el, URI);
+    await settle();
+    button(el, "pair").click();
+    await settle();
+    button(el, "cancel").click();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(bridge.pairCancel.mock.calls).toEqual([[URI]]);
+
+    wait.resolve("confirmed");
+    await settle();
+    expect(el.querySelector(".paired")).toBeNull();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it("does not pair with a code scanned after Cancel", async () => {
+    const { el, bridge, closed, settle } = setup();
+    const scan = deferred<string>();
+    bridge.scanQrCode.mockReturnValueOnce(scan.promise);
+    button(el, "scan").click();
+    const cancel = [...el.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Cancel",
+    )!;
+    cancel.click();
+    expect(closed).toHaveBeenCalledOnce();
+    scan.resolve(URI);
+    await settle();
+    expect(bridge.pairStart).not.toHaveBeenCalled();
+  });
+
+  it("counts down the time until the offer ends while it waits", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: 1_000_000 });
+    const { el, bridge, wait, settle } = setup();
+    bridge.pairStart.mockResolvedValueOnce({ ...STARTED, expiresAt: 1_062_000 });
+    const left = () => el.querySelector(".left")?.textContent;
+    paste(el, URI);
+    await settle();
+    // The user takes a while: the countdown starts from the time of the check code.
+    vi.setSystemTime(1_001_000);
+    button(el, "pair").click();
+    await settle();
+    expect(left()).toBe("The pairing code ends in 1:01");
+    vi.advanceTimersByTime(2000);
+    await settle();
+    expect(left()).toBe("The pairing code ends in 0:59");
+    vi.advanceTimersByTime(70_000);
+    await settle();
+    expect(left()).toBe("The pairing code ends in 0:00");
+
+    wait.resolve("refused");
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("offers Pair only with a link and a name", async () => {
