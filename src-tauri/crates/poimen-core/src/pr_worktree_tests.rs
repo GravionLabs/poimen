@@ -3,7 +3,6 @@
 
 use super::tests::{Fixture, fetch_in_between, run};
 use super::{Worktree, pr_worktree};
-use crate::sandbox_roots::NONE;
 use std::path::PathBuf;
 
 const URL: &str = "https://dev.azure.com/acme/Web/_git/site";
@@ -85,6 +84,7 @@ fn an_origin_that_hangs_is_an_error_that_names_the_command_and_the_limit() {
 #[cfg(unix)]
 #[test]
 fn every_worktree_request_gives_up_on_an_origin_that_hangs() {
+    use crate::sandbox_roots::NONE;
     let f = Fixture::new(false);
     crate::remote_git::tests::hang_origin(&f.repo);
     let repo = f.repo.to_str().unwrap();
