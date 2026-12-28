@@ -76,7 +76,7 @@ pub(crate) async fn sandbox_checks() -> Result<Vec<sandbox_checks::Check>, Strin
 pub(crate) async fn sandbox_sources(dirs: Vec<String>) -> Result<sandbox_sources::Sources, String> {
     blocking(move || {
         let home = crate::home_dir().ok_or("the home directory is not known")?;
-        let settings = crate::commands::settings::get_settings();
+        let settings = crate::user_settings();
         Ok(sandbox_sources::collect(
             &home,
             agent_scripts::dir::user_scripts_dir().as_deref(),
