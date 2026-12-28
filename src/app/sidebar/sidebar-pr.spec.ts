@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { UI_STORAGE } from "../core/ui-state";
 import { Sidebar } from "./sidebar";
-import { DEFAULT_SIDEBAR_ROWS } from "./spaces";
+import { DEFAULT_SIDEBAR_ROWS } from "../core/sidebar-rows";
 import { inlineSpaceCard } from "./space-card.mock";
 
 const pull = (over: Partial<BranchPull> = {}): BranchPull => ({

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildSpaces, type Snapshot, type Terminal } from "../core/snapshot";
 import { starterOf } from "../core/started-by";
-import { DEFAULT_SIDEBAR_ROWS, renderRow, rowType, spaceContext } from "./spaces";
+import { DEFAULT_SIDEBAR_ROWS } from "../core/sidebar-rows";
+import { renderRow, rowType, spaceContext } from "./spaces";
 import { spaceNodes } from "./space-nodes";
 
 const pane = (id: string, space: string, extra = {}) => ({

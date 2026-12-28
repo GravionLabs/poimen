@@ -39,7 +39,7 @@ import {
   MIN_UI_FONT_SIZE,
   sizeError,
 } from "./ui-font";
-import { DEFAULT_SIDEBAR_ROWS, type SidebarRows } from "../sidebar/spaces";
+import { DEFAULT_SIDEBAR_ROWS, type SidebarRows } from "./sidebar-rows";
 
 export type { SoundKind, SoundSetting, SoundSettings };
 

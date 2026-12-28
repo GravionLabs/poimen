@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Attention, warningIds } from "./attention";
 import { paneWarning } from "./snapshot";
 import { tabMarks, withWarning } from "./agent-priority";
-import { DEFAULT_SIDEBAR_ROWS, recordRows, renderRow } from "../sidebar/spaces";
+import { DEFAULT_SIDEBAR_ROWS } from "./sidebar-rows";
+import { recordRows, renderRow } from "../sidebar/spaces";
 import {
   applyStatus,
   nextWaiting,

@@ -647,3 +647,132 @@ export function scriptTests(root, files = tracked(root), exceptions = SCRIPT_TES
   }
   return map;
 }
+
+// The imports of the Angular app are read as text: the checks run without packages.
+const APP_IMPORTER = /^src\/app\/.*\.ts$/;
+const TEST_SUPPORT = /\.(spec|mock|fixtures)\.ts$/;
+const STRING_OR_COMMENT =
+  /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+const STATIC_IMPORT =
+  /^[ \t]*(?:import(?:\s*(?!\()([\w$*{}\s,]*?)\s*\bfrom)?|export\s*((?:type\s+)?(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\}))\s*from)\s*["']([^"'\n]+)["']/gm;
+const LAZY_IMPORT = /\bimport\(\s*["']([^"'\n]+)["']/g;
+
+/** Whether an import or export clause brings in types only, so that nothing of it is left at run time. */
+function isTypeOnly(clause) {
+  if (/^type\b(?!\s*(,|$))/.test(clause)) return true;
+  const named = /^\{([^}]*)\}$/.exec(clause)?.[1];
+  const names = named?.split(",").flatMap((n) => n.trim() || []);
+  return names !== undefined && names.length > 0 && names.every((n) => /^type\s+(?!as\b)/.test(n));
+}
+
+/**
+ * The imports and re-exports of a TypeScript source: `from` as written, `typeOnly` for one that is
+ * gone at run time, `lazy` for `import()`.
+ */
+export function importsOf(text) {
+  // Comments and the content of template literals are no code.
+  const code = text.replace(STRING_OR_COMMENT, (_, quoted, template) =>
+    quoted !== undefined ? quoted : template !== undefined ? "``" : " ",
+  );
+  const found = [];
+  for (const m of code.matchAll(STATIC_IMPORT))
+    found.push({ from: m[3], typeOnly: isTypeOnly((m[1] ?? m[2] ?? "").trim()), lazy: false });
+  for (const m of code.matchAll(LAZY_IMPORT))
+    found.push({ from: m[1], typeOnly: false, lazy: true });
+  return found;
+}
+
+/** The files of `src/app` with their imports of other files of `src/app`. */
+function appImports(root, files) {
+  const sources = new Set(files.filter((f) => APP_IMPORTER.test(f)));
+  const graph = new Map();
+  for (const file of sources) {
+    const imports = importsOf(read(root, file)).flatMap((i) => {
+      if (!i.from.startsWith(".")) return [];
+      const base = path.posix.join(path.posix.dirname(file), i.from);
+      const to = [`${base}.ts`, `${base}/index.ts`, base].find((f) => sources.has(f));
+      return to ? [{ ...i, to }] : [];
+    });
+    graph.set(file, imports);
+  }
+  return graph;
+}
+
+/** The strongly connected components of more than one file, and files that import themselves (Tarjan). */
+function circles(edges) {
+  const index = new Map();
+  const low = new Map();
+  const stack = [];
+  const onStack = new Set();
+  const found = [];
+  const visit = (v) => {
+    index.set(v, index.size);
+    low.set(v, index.get(v));
+    stack.push(v);
+    onStack.add(v);
+    for (const w of edges.get(v)) {
+      if (!index.has(w)) {
+        visit(w);
+        low.set(v, Math.min(low.get(v), low.get(w)));
+      } else if (onStack.has(w)) low.set(v, Math.min(low.get(v), index.get(w)));
+    }
+    if (low.get(v) !== index.get(v)) return;
+    const component = stack.splice(stack.indexOf(v));
+    for (const f of component) onStack.delete(f);
+    if (component.length > 1 || edges.get(v).includes(v)) found.push(component);
+  };
+  for (const v of edges.keys()) if (!index.has(v)) visit(v);
+  return found;
+}
+
+/** The shortest way from `start` back to itself. */
+function circleThrough(start, edges) {
+  const queue = [[start]];
+  const seen = new Set();
+  for (const way of queue) {
+    for (const next of edges.get(way.at(-1))) {
+      if (next === start) return [...way, start];
+      if (seen.has(next)) continue;
+      seen.add(next);
+      queue.push([...way, next]);
+    }
+  }
+  return [start];
+}
+
+/**
+ * Files of `src/app` that import values from each other in a circle: one entry per group of files that
+ * reach each other, with a shortest circle of it. `import type` and `import()` load nothing at once.
+ */
+export function importCircles(root, files = tracked(root)) {
+  const edges = new Map(
+    [...appImports(root, files)].map(([file, imports]) => [
+      file,
+      imports.filter((i) => !i.typeOnly && !i.lazy).map((i) => i.to),
+    ]),
+  );
+  return new Map(
+    circles(edges).map((group) => {
+      const first = [...group].sort()[0];
+      return [circleThrough(first, edges).join(" -> "), group.length];
+    }),
+  );
+}
+
+const CORE = /^src\/app\/core\//;
+// What `core` may import: itself and the two folders that hold no feature.
+const BELOW_FEATURES = /^src\/app\/(core|ui|themes)\//;
+
+/** Imports, types too, from `src/app/core` into a feature; specs, mocks and fixtures are not counted. */
+export function coreImports(root, files = tracked(root)) {
+  const map = new Map();
+  for (const [file, imports] of appImports(root, files)) {
+    if (!CORE.test(file) || TEST_SUPPORT.test(file)) continue;
+    for (const { to } of imports) {
+      if (BELOW_FEATURES.test(to)) continue;
+      const key = `${file} ${to}`;
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+  }
+  return map;
+}
