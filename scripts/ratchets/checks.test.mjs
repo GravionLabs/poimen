@@ -24,6 +24,7 @@ import {
   testServerStarts,
   testServerConfigs,
   gitCalls,
+  homeDirCalls,
   tuiJoins,
   testCommands,
   vendorDifferences,
@@ -518,6 +519,18 @@ test("a config in a unit test file with only tokio tests counts, one in producti
   );
 });
 
+test("calls of home_dir() below src-tauri/src are counted, not its definition or a comment", () => {
+  const files = {
+    "src-tauri/src/lib.rs":
+      "fn home_dir() -> Option<PathBuf> {\n    std::env::home_dir()\n}\n// see home_dir()\nfn a() { crate::home_dir(); }\n",
+    "src-tauri/src/other.rs": "fn b() { test_home_dir(); }\n",
+    "src-tauri/crates/poimen-core/src/c.rs": "fn c() { home_dir(); }\n",
+  };
+  withFiles(files, (dir) =>
+    assert.deepEqual(homeDirCalls(dir, Object.keys(files)), map({ "src-tauri/src/lib.rs": 2 })),
+  );
+});
+
 const RUNNER = import.meta.dirname;
 
 /** One new violation per check: the files that make each ratchet of an otherwise clean repository fail. */
@@ -540,6 +553,7 @@ const VIOLATIONS = {
     "src-tauri/crates/poimen-console/tests/it/tui.rs": "use TestBackend;\nfn t() { h.join(); }\n",
   },
   "git-calls": { "src-tauri/src/git.rs": 'fn a() { gui_path::command("git"); }\n' },
+  "home-dir-calls": { "src-tauri/src/h.rs": "fn a() { home_dir(); }\n" },
   "test-command": {
     "src-tauri/crates/poimen-core/tests/it/spawn.rs": 'fn t() { Command::new("git"); }\n',
   },

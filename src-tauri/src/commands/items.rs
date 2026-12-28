@@ -8,7 +8,7 @@ use poimen_core::item_link::{self, Target};
 use poimen_core::item_preview::{self, Preview};
 use poimen_core::{repos, source_roots};
 
-use crate::commands::settings::get_settings;
+use crate::user_settings;
 use crate::worktree_commands::task_modes;
 use crate::{GithubClient, home_dir};
 
@@ -34,7 +34,7 @@ pub(crate) async fn item_preview(
             &source_roots::user_roots(home.as_deref()),
             &item.repo,
         );
-        let settings = get_settings();
+        let settings = user_settings();
         // Without a clone there is no project file that could change the user's task modes.
         let clone = place.as_ref().ok().filter(|p| p.problem.is_none());
         let modes = clone.map_or(settings.tasks, |p| task_modes(&p.dir).modes);

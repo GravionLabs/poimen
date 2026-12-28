@@ -19,7 +19,7 @@
   "src-tauri/crates/poimen-server/tests/it/agent_silent.rs waits": 2,
   "src-tauri/crates/poimen-server/tests/it/agent_times.rs waits": 5,
   "src-tauri/crates/poimen-server/tests/it/attach.rs waits": 2,
-  "src-tauri/crates/poimen-server/tests/it/hibernate.rs waits": 6,
+  "src-tauri/crates/poimen-server/tests/it/hibernate.rs waits": 5,
   "src-tauri/crates/poimen-server/tests/it/hooks.rs waits": 3,
   "src-tauri/crates/poimen-server/tests/it/lifecycle.rs waits": 1,
   "src-tauri/crates/poimen-server/tests/it/locale.rs waits": 1,

@@ -14,15 +14,17 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use poimen_client::agent::{ShellKind, command_line_with_env};
-use poimen_core::settings::{config_path, hibernate_after_minutes};
+use poimen_core::settings::config_path;
 use poimen_core::typed_line::typed;
 use poimen_core::{accounts, harness, task_reach};
 use poimen_protocol::account::{AccountEnv, TerminalSetAccount};
-use poimen_protocol::{AgentStatus, Event, Hibernated, TerminalStatus};
+use poimen_protocol::{AgentStatus, Event, TerminalStatus};
 use serde_json::{Value, json};
 
 use crate::stream::TermStream;
 use crate::{ApiResult, Server, Shared, TerminalEntry, invalid, lock, terminal_mut};
+
+mod rules;
 
 /// How long the PTY keeps the nudge size before it gets its own back.
 const NUDGE_HOLD: Duration = Duration::from_millis(80);
@@ -150,102 +152,54 @@ impl TerminalEntry {
 
 /// The harnesses of the user config, read now (the defaults without a config).
 pub(crate) fn harnesses_of(shared: &Shared) -> Vec<harness::Harness> {
-    let root = config_root(shared);
-    match root.as_ref().and_then(|r| r.get("harnesses")) {
+    harnesses_in(config_root(shared).as_ref())
+}
+
+fn harnesses_in(root: Option<&Value>) -> Vec<harness::Harness> {
+    match root.and_then(|r| r.get("harnesses")) {
         Some(v) => harness::resolve(v, &mut Vec::new()),
         None => harness::default_harnesses(),
     }
 }
 
-/// The setting and the harnesses of the user config, read now; `None` while hibernation is off
-/// (no config, no key, `0`, or an invalid value).
-fn wanted(shared: &Shared) -> Option<(u64, Vec<harness::Harness>)> {
-    let root = config_root(shared)?;
-    let minutes = hibernate_after_minutes(&root).ok().flatten()?;
-    let mut warnings = Vec::new();
-    let harnesses = match root.get("harnesses") {
-        Some(v) => harness::resolve(v, &mut warnings),
-        None => harness::default_harnesses(),
-    };
-    Some((minutes, harnesses))
-}
-
 impl Shared {
-    /// One pass at `now_ms`: hibernates every terminal that meets all of the rules of the ADR.
+    /// One pass at `now_ms`: hibernates every terminal the [`rules`] decide on.
     pub(crate) fn hibernate_sweep(&self, now_ms: u64) {
-        let Some((minutes, harnesses)) = wanted(self) else {
+        let root = config_root(self);
+        let after_minutes = rules::after_minutes(root.as_ref());
+        // Off: the lock is not taken.
+        if after_minutes.is_none() {
             return;
-        };
-        let after_ms = minutes.saturating_mul(60_000);
+        }
+        let harnesses = harnesses_in(root.as_ref());
         let mut typing = Vec::new();
         {
             let mut inner = lock(&self.inner);
             for entry in &mut inner.terminals {
-                if entry.info.hibernated.is_some()
-                    || entry.osc.is_some()
-                    // Its resume would type the bare command: unsandboxed (ADR 0044).
-                    || entry.sandboxed
-                    || entry.stream.has_controller()
-                {
-                    continue;
-                }
-                let Some(agent) = entry.info.agent.as_ref() else {
+                let state = rules::TerminalState {
+                    hibernated: entry.info.hibernated.is_some(),
+                    osc: entry.osc.is_some(),
+                    sandboxed: entry.sandboxed,
+                    controller: entry.stream.has_controller(),
+                    draft: entry.stream.has_draft(),
+                    last_input_ms: entry.last_input_ms,
+                    has_host: entry.host.is_some(),
+                    agent: entry.info.agent.as_ref(),
+                    status_history: &entry.info.status_history,
+                };
+                let Some(decided) = rules::decide(state, now_ms, after_minutes, &harnesses) else {
                     continue;
                 };
-                if agent.status != AgentStatus::Done {
-                    continue;
-                }
-                let (Some(kind), Some(session), Some(since)) = (
-                    agent.agent.as_deref(),
-                    agent.session_id.as_deref(),
-                    agent.status_since,
-                ) else {
-                    continue;
-                };
-                if now_ms.saturating_sub(since) < after_ms {
-                    continue;
-                }
-                // A draft in the app's prompt bar (#1163) or input after `done`: the exit input
-                // would land in it.
-                if crate::agent_prompt::unsent_input(entry, since) {
-                    continue;
-                }
-                let Some(h) = harnesses.iter().find(|h| h.id == kind) else {
-                    continue;
-                };
-                let Some(exit) = h.exit_input.as_deref().filter(|e| !e.trim().is_empty()) else {
-                    continue;
-                };
-                if h.resume_args.is_empty() || session.is_empty() {
-                    continue;
-                }
-                // `notify` of Codex reports `done` also while its hooks are not trusted, and
-                // then nothing reports `gone` for the resume to wait for. Another status from
-                // `codex` shows that a hook reported here.
-                if kind == "codex"
-                    && !entry
-                        .info
-                        .status_history
-                        .iter()
-                        .any(|c| c.status != AgentStatus::Done && c.source.as_deref() == Some(kind))
-                {
-                    continue;
-                }
                 let Some(writer) = entry.host.as_ref().map(|h| h.writer()) else {
                     continue;
                 };
-                let hibernated = Hibernated {
-                    agent: kind.to_owned(),
-                    session_id: session.to_owned(),
-                    since: now_ms,
-                };
                 // Set before typing, so a second pass never types again.
-                entry.info.hibernated = Some(hibernated.clone());
+                entry.info.hibernated = Some(decided.hibernated.clone());
                 self.publish(Event::TerminalHibernatedChanged {
                     terminal_id: entry.info.id.clone(),
-                    hibernated: Some(hibernated),
+                    hibernated: Some(decided.hibernated),
                 });
-                typing.push((writer, format!("{exit}\r")));
+                typing.push((writer, format!("{}\r", decided.exit_input)));
             }
             if typing.is_empty() {
                 return;

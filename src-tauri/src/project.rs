@@ -145,10 +145,7 @@ pub async fn project_entries(dir: String) -> Entries {
     tauri::async_runtime::spawn_blocking(move || {
         let root = poimen_core::git::toplevel(&dir).unwrap_or(dir);
         let sources = crate::trust::Sources::read(&root);
-        entries(
-            &sources,
-            &crate::commands::settings::get_settings().trusted_projects,
-        )
+        entries(&sources, &crate::user_settings().trusted_projects)
     })
     .await
     .unwrap_or_default()
@@ -198,7 +195,7 @@ pub async fn project_run(
         let root = poimen_core::git::toplevel(&dir).unwrap_or_else(|| dir.clone());
         let sources = crate::trust::Sources::read(&root);
         let home = crate::home_dir();
-        let trusted = crate::commands::settings::get_settings().trusted_projects;
+        let trusted = crate::user_settings().trusted_projects;
         let persist = |hash: &str| -> Result<(), String> {
             let home = home.as_deref().ok_or("the home directory is not known")?;
             crate::settings::trust_project(home, &sources.root, hash)

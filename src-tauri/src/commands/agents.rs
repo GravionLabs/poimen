@@ -4,7 +4,7 @@ use tauri::State;
 
 use poimen_core::{agent_actions, git, sandbox_profile, trust};
 
-use crate::commands::settings::get_settings;
+use crate::user_settings;
 use crate::{Shared, SharedMachines, on_routed};
 
 /// Starts a supported agent in an existing pane at a shell prompt, with an account when one is
@@ -19,7 +19,7 @@ pub(crate) async fn agent_start(
     args: Vec<String>,
     account: Option<crate::backend::AccountChoice>,
 ) -> Result<(), String> {
-    let sandbox = get_settings().sandbox;
+    let sandbox = user_settings().sandbox;
     let under = sandbox_profile::line_prefix(sandbox.profile, &kind, &sandbox.hosts);
     on_routed(
         backend.inner(),
@@ -54,7 +54,7 @@ pub(crate) async fn get_agent_actions(root: Option<String>) -> agent_actions::Re
 }
 
 pub(crate) fn resolved_agent_actions(root: Option<String>) -> agent_actions::Resolved {
-    let settings = get_settings();
+    let settings = user_settings();
     let Some(dir) = root else {
         return agent_actions::Resolved {
             actions: agent_actions::resolve(&settings.agent_actions, &[]),
@@ -92,7 +92,7 @@ pub(crate) async fn agent_action_plan(
             .ok_or_else(|| format!("unknown agent action {id:?}"))?;
         agent_actions::plan(
             &action.spec,
-            &get_settings().harnesses,
+            &user_settings().harnesses,
             &repo,
             &items,
             harness.as_deref(),
@@ -111,7 +111,7 @@ pub(crate) async fn agent_prompt_plan(
     start: agent_actions::PromptStart,
 ) -> Result<Vec<agent_actions::Launch>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        agent_actions::plan_prompt(&get_settings().harnesses, &start)
+        agent_actions::plan_prompt(&user_settings().harnesses, &start)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -41,6 +41,7 @@ mod github_issues_mirror;
 mod github_milestones;
 mod github_pulls;
 mod github_pulls_merge;
+mod home;
 mod hooks;
 mod layout;
 mod layout_file;
@@ -176,6 +177,12 @@ fn home_dir() -> Option<PathBuf> {
     std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
 }
 
+/// The settings of the user for code that does not get the home directory as an argument yet;
+/// the defaults without one.
+fn user_settings() -> settings::Settings {
+    home_dir().map(|h| settings::load(&h)).unwrap_or_default()
+}
+
 /// The backend of this run: poimen-server.
 fn make_backend() -> Shared {
     std::sync::Arc::new(poimen_backend::PoimenBackend::new(
@@ -186,6 +193,7 @@ fn make_backend() -> Shared {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let backend = make_backend();
+    let home = home::Home::new(home_dir());
 
     let builder = tauri::Builder::default().manage(deep_link::restart_env());
     // The first plugin, so a second start ends before it does anything. A debug build stays out of
@@ -214,9 +222,9 @@ pub fn run() {
     builder
         .manage(backend.clone())
         .manage::<GithubClient>(std::sync::Arc::new(github::Client::system(
-            home_dir()
+            home.dir()
                 .map(|h| {
-                    poimen_core::settings::config_dir(&h)
+                    poimen_core::settings::config_dir(h)
                         .join("cache")
                         .join("github")
                 })
@@ -226,9 +234,9 @@ pub fn run() {
                 }),
         )))
         .manage::<AwDetails>(std::sync::Arc::new(poimen_core::gh_aw_runs::Details::new(
-            home_dir()
+            home.dir()
                 .map(|h| {
-                    poimen_core::settings::config_dir(&h)
+                    poimen_core::settings::config_dir(h)
                         .join("cache")
                         .join("gh-aw-runs")
                 })
@@ -240,6 +248,7 @@ pub fn run() {
         .manage::<AzureClient>(std::sync::Arc::new(
             poimen_core::azure_devops::Client::system(),
         ))
+        .manage(home.clone())
         .manage(SubagentWatch::default())
         .manage(TokenWatch::default())
         .manage(DeliverWatch::default())
@@ -263,8 +272,9 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title(&window_title(poimen_client::protocol::CHANNEL));
             }
-            let shortcuts = home_dir()
-                .map(|h| settings::load(&h).shortcuts)
+            let shortcuts = home
+                .dir()
+                .map(|h| settings::load(h).shortcuts)
                 .unwrap_or_else(settings::default_shortcuts);
             deep_link::start(&handle);
             app.set_menu(build_menu(&handle, &shortcuts)?)?;
@@ -273,7 +283,7 @@ pub fn run() {
                     let _ = app.emit("menu", event.id().0.clone());
                 }
             });
-            if let Some(home) = home_dir() {
+            if let Some(home) = home.dir().map(PathBuf::from) {
                 let handle = handle.clone();
                 std::thread::spawn(move || {
                     schemes::watch(&home, std::time::Duration::from_secs(1), |s| {
@@ -281,7 +291,7 @@ pub fn run() {
                     });
                 });
             }
-            if let Some(home) = home_dir() {
+            if let Some(home) = home.dir().map(PathBuf::from) {
                 let handle = handle.clone();
                 let machines = machines::wake::start(app.state::<SharedMachines>().inner().clone());
                 let loaded = settings::load(&home);
