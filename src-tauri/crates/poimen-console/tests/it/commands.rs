@@ -451,6 +451,44 @@ fn skills_uninstall_removes_only_unchanged_stubs() {
     assert_eq!(o.status.code(), Some(2));
 }
 
+#[cfg(unix)]
+#[test]
+fn integration_of_codex_writes_reads_and_cleans_its_config_below_the_home() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    // The server the hooks call, unless one lies beside the console binary.
+    let bin = home.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let server = bin.join("poimen-server");
+    std::fs::write(&server, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&server, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let config = home.path().join(".codex/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let users = "# mine\nmodel = \"o3\"\n";
+    std::fs::write(&config, users).unwrap();
+    let console = std::path::Path::new(env!("CARGO_BIN_EXE_poimen"));
+    let path = std::env::join_paths([bin.as_path(), console.parent().unwrap()]).unwrap();
+    let integration = |action: &str| {
+        let o = crate::test_env::command(console, home.path())
+            .args(["integration", action, "codex"])
+            .env("PATH", &path)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{o:?}");
+        String::from_utf8(o.stdout).unwrap()
+    };
+
+    assert!(integration("install").contains("; mcp in "));
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(
+        text.contains("[mcp_servers.poimen]") || text.contains("[mcp_servers.poimen-rc]"),
+        "{text}"
+    );
+    assert!(integration("status").contains("mcp: installed"));
+    integration("uninstall");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), users);
+}
+
 #[test]
 fn machines_reads_a_commented_config_file() {
     let home = tempfile::TempDir::new().unwrap();
