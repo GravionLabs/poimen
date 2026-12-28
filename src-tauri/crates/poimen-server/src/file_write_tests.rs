@@ -143,11 +143,19 @@ fn a_file_of_the_largest_size_is_accepted() {
 
 #[test]
 fn an_empty_file_is_refused() {
-    let p = chunk("a.png", 0, 0, b"");
-    assert_eq!(
-        refused_with(check_chunk(&p).map(drop)),
-        ErrorCode::InvalidParams
-    );
+    // The data is not empty, so only the size check refuses this chunk.
+    let p = chunk("a.png", 0, 0, b"x");
+    let (code, message) = check_chunk(&p).map(drop).expect_err("refused");
+    assert_eq!(code, ErrorCode::InvalidParams);
+    assert_eq!(message, "the file is empty");
+}
+
+#[test]
+fn an_empty_chunk_of_a_non_empty_file_is_refused() {
+    let p = chunk("a.png", 3, 0, b"");
+    let (code, message) = check_chunk(&p).map(drop).expect_err("refused");
+    assert_eq!(code, ErrorCode::InvalidParams);
+    assert_eq!(message, "a chunk has 1 byte to 1 MiB");
 }
 
 #[test]
@@ -211,7 +219,12 @@ fn a_chunk_with_a_bad_name_is_refused() {
 
 /// Sets the modification time of `path` (a file, or a directory on Unix).
 fn age(path: &Path, when: SystemTime) {
-    File::open(path).unwrap().set_modified(when).unwrap();
+    File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
 }
 
 #[test]
@@ -261,6 +274,17 @@ fn a_file_stamped_in_the_future_is_kept() {
 fn a_missing_directory_is_not_an_error() {
     let root = TestDir::new("sweep-missing");
     sweep(&root.join("absent"), SystemTime::now());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dangling_link_is_removed() {
+    // Following the link fails, so only a sweep that reads the link itself removes it.
+    let root = TestDir::new("sweep-dangling");
+    let link = root.join("f1-0a");
+    std::os::unix::fs::symlink(root.join("absent"), &link).unwrap();
+    sweep(&root, SystemTime::now() + MAX_AGE + Duration::from_secs(60));
+    assert!(std::fs::symlink_metadata(&link).is_err());
 }
 
 #[cfg(unix)]
