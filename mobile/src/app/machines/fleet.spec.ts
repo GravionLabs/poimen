@@ -60,6 +60,7 @@ describe("Fleet", () => {
       relayUrl: "wss://relay.example",
       lastSeen: null,
       status: { state: "waiting", error: "x", retryInMs: 1000 },
+      retryAt: null,
       connection: 1,
     });
     await fleet.start();
@@ -89,6 +90,7 @@ describe("Fleet", () => {
       relayUrl: "wss://relay.example",
       lastSeen: null,
       status: { state: "connecting" },
+      retryAt: null,
       connection: 0,
     };
     await fleet.start();

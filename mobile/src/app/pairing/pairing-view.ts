@@ -9,6 +9,7 @@ import {
 } from "@angular/core";
 import { HxButton, HxField, HxInput, HxMessage, HxProgressSpinner } from "@gravionlabs/helix-ui";
 import { Bridge, PairStarted } from "../bridge";
+import { clock, secondsLeft } from "../clock";
 
 /** Where a pairing stands. */
 type Step =
@@ -100,6 +101,14 @@ export class PairingView {
     const step = this.step();
     return step.kind === "waiting" ? step.started : null;
   });
+  private readonly now = clock(() => this.waiting() !== null);
+  /** The time until the offer of the waiting pairing ends, as `m:ss`. */
+  protected readonly timeLeft = computed(() => {
+    const left = secondsLeft(this.waiting()?.expiresAt ?? 0, this.now());
+    return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  });
+  /** The user left with Cancel: what still arrives is ignored. */
+  private cancelled = false;
 
   protected setUri(event: Event): void {
     this.uri.set((event.target as HTMLTextAreaElement).value);
@@ -119,9 +128,11 @@ export class PairingView {
     try {
       scanned = await this.bridge.scanQrCode();
     } catch (error) {
+      if (this.cancelled) return;
       this.error.set(`The code could not be scanned: ${reason(error)}`);
       return;
     }
+    if (this.cancelled) return;
     this.uri.set(scanned);
     await this.pair();
   }
@@ -130,22 +141,44 @@ export class PairingView {
     if (!this.canPair()) return;
     this.error.set(null);
     this.step.set({ kind: "connecting" });
+    const uri = this.uri().trim();
     let started: PairStarted;
     try {
-      started = await this.bridge.pairStart(this.uri().trim(), this.deviceName().trim());
+      started = await this.bridge.pairStart(uri, this.deviceName().trim());
     } catch (error) {
+      if (this.cancelled) return;
       this.error.set(reason(error));
       this.step.set({ kind: "input" });
+      return;
+    }
+    if (this.cancelled) {
+      // The cancel reached the core before the pairing it ends, or after its handshake.
+      this.endPairing(uri);
       return;
     }
     this.step.set({ kind: "waiting", started });
     try {
       const outcome = await this.bridge.pairWait(started.offerId);
+      if (this.cancelled) return;
       this.step.set({ kind: outcome === "confirmed" ? "paired" : "refused" });
     } catch (error) {
+      if (this.cancelled) return;
       this.error.set(reason(error));
       this.step.set({ kind: "refused" });
     }
+  }
+
+  /** Leaves the view at once; a pairing under way ends in the core, so that no machine is kept. */
+  protected cancel(): void {
+    this.cancelled = true;
+    const step = this.step().kind;
+    if (step === "connecting" || step === "waiting") this.endPairing(this.uri().trim());
+    this.closed.emit();
+  }
+
+  private endPairing(uri: string): void {
+    // The view is gone: nobody is left to tell of a failure.
+    this.bridge.pairCancel(uri).catch(() => undefined);
   }
 
   protected startOver(): void {

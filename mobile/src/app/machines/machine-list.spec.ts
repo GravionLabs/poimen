@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Machine } from "../bridge";
 import { MachineList, statusLabel } from "./machine-list";
 import { Snapshot } from "./machine-model";
@@ -9,7 +9,10 @@ import { Snapshot } from "./machine-model";
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
-afterEach(() => TestBed.resetTestingModule());
+afterEach(() => {
+  TestBed.resetTestingModule();
+  vi.useRealTimers();
+});
 
 const machine = (name: string, status: Machine["status"]): Machine => ({
   machineId: name,
@@ -17,6 +20,7 @@ const machine = (name: string, status: Machine["status"]): Machine => ({
   relayUrl: "wss://relay.example",
   lastSeen: null,
   status,
+  retryAt: null,
   connection: 1,
 });
 
@@ -67,6 +71,7 @@ describe("MachineList", () => {
   });
 
   it("marks an unreachable machine with when it was last seen and why", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000_000 });
     const fixture = TestBed.createComponent(MachineList);
     fixture.componentRef.setInput("machines", [
       machine("studio", { state: "connected", version: "0.68.3" }),
@@ -76,7 +81,8 @@ describe("MachineList", () => {
           error: "the relay refused: unknown machine",
           retryInMs: 4000,
         }),
-        lastSeen: Date.now() - 5 * 60_000,
+        lastSeen: 1_000_000_000 - 5 * 60_000,
+        retryAt: 1_000_004_000,
       },
       machine("old", {
         state: "waiting",
@@ -101,6 +107,42 @@ describe("MachineList", () => {
     expect(rows[2].querySelector(".seen")?.textContent).toContain("Never reached");
     // Nothing known of it: no spaces, and no endless loading.
     expect(rows[2].querySelector("app-machine-spaces")).toBeNull();
+  });
+
+  it("counts down to the next attempt each second, also when the list is read again", () => {
+    vi.useFakeTimers({
+      toFake: ["Date", "setInterval", "clearInterval"],
+      now: 1_000_000_000,
+    });
+    const fixture = TestBed.createComponent(MachineList);
+    const waiting = (): Machine => ({
+      ...machine("studio", { state: "waiting", error: "x", retryInMs: 3000 }),
+      retryAt: 1_000_003_000,
+    });
+    const show = (machines: Machine[]) => {
+      fixture.componentRef.setInput("machines", machines);
+      fixture.detectChanges();
+    };
+    const seen = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(".seen")?.textContent?.trim();
+    const second = () => {
+      vi.advanceTimersByTime(1000);
+      fixture.detectChanges();
+    };
+    show([waiting()]);
+    expect(seen()).toBe("Never reached · retry in 3 s");
+    second();
+    expect(seen()).toBe("Never reached · retry in 2 s");
+    // Another machine changed: the core lists all of them again.
+    show([waiting(), machine("laptop", { state: "connecting" })]);
+    expect(seen()).toBe("Never reached · retry in 2 s");
+    second();
+    expect(seen()).toBe("Never reached · retry in 1 s");
+    second();
+    expect(seen()).toBe("Never reached · connecting…");
+
+    show([machine("studio", { state: "connected", version: "0.68.3" })]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("marks the last known spaces as stale while the machine is redialed, not once connected", () => {

@@ -171,6 +171,7 @@ describe("AgentActions", () => {
         relayUrl: "",
         lastSeen: null,
         status: { state: "connected", version: "1" },
+        retryAt: null,
         connection,
       },
     ];
