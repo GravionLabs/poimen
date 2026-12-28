@@ -9,16 +9,12 @@ import { EditorTabs } from "../core/editor-tabs";
 import { ExternalEditor } from "../core/external-editor";
 import type { Space, SpaceNode, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
-import { tauri } from "../core/tauri.mock";
 import { ActiveSpace } from "./active-space";
 import { ChangesSection } from "./changes-section";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   try {
@@ -74,6 +70,7 @@ async function render(files: ChangedFile[] = FILES) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: TauriBridge, useValue: tauri },
       { provide: ActiveSpace, useValue: { space } },
       { provide: SpacesStore, useValue: { spaces: nodes, panes } },
       { provide: Attention, useValue: { lastChanges } },

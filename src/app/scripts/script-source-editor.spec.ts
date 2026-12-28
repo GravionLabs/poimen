@@ -3,15 +3,12 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ScriptSourceEditor } from "./script-source-editor";
+import { FakeTauriBridge } from "../../testing/fake-tauri-bridge";
+import { TauriBridge } from "../core/tauri";
 
-vi.mock("@tauri-apps/api/core", async () => ({
-  invoke: (await import("../core/tauri.mock")).tauri.invoke,
-}));
-vi.mock("@tauri-apps/api/event", async () => ({
-  listen: (await import("../core/tauri.mock")).tauri.listen,
-}));
+const tauri = new FakeTauriBridge();
 
 beforeAll(() => {
   // jsdom has no layout; CodeMirror measures text through ranges.
@@ -27,6 +24,9 @@ beforeAll(() => {
   } catch {
     // already initialized by the shared setup
   }
+});
+beforeEach(() => {
+  TestBed.configureTestingModule({ providers: [{ provide: TauriBridge, useValue: tauri }] });
 });
 afterEach(() => TestBed.resetTestingModule());
 

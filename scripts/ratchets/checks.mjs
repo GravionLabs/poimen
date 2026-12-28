@@ -565,6 +565,20 @@ export function handBuiltRows(root, files = tracked(root)) {
   );
 }
 
+// A spec that mocks a Tauri module tests `TauriBridge` again; it provides `FakeTauriBridge` instead. Only the spec of
+// the bridge itself has to mock them.
+const BRIDGE_SPEC = "src/app/core/tauri.spec.ts";
+const TAURI_MOCK = /\bvi\.(mock|doMock)\(\s*(import\(\s*)?["'`]@tauri-apps\//;
+
+export function tauriModuleMocks(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!file.endsWith(".spec.ts") || file === BRIDGE_SPEC) continue;
+    if (TAURI_MOCK.test(read(root, file))) map.set(file, 1);
+  }
+  return map;
+}
+
 const VENDORED = ["run-ratchets.mts", "baseline.mts"];
 const VENDOR_END = "// end of vendor header\n";
 
