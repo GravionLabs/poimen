@@ -69,7 +69,7 @@ pub const KINDS: [Kind; 5] = [
         install: gemini::install,
         uninstall: gemini::uninstall,
         status: gemini::status,
-        mcp: None,
+        mcp: Some(mcp_config::GEMINI),
         run_hook: |_, env| {
             gemini::run_hook(std::io::stdin(), env);
         },
@@ -272,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_and_copilot_register_poimen_mcp_in_their_own_files_gemini_and_opencode_do_not() {
+    fn claude_copilot_and_gemini_register_poimen_mcp_codex_and_opencode_do_not() {
         let home = Path::new("/h");
         let path = |n: &str| (kind(n).unwrap().mcp.unwrap().default_path)(home);
         assert_eq!(path("claude"), PathBuf::from("/h/.claude.json"));
@@ -280,7 +280,11 @@ mod tests {
             path("copilot"),
             PathBuf::from("/h/.copilot/mcp-config.json")
         );
-        assert!(kind("gemini").unwrap().mcp.is_none());
+        // Gemini CLI keeps its MCP servers in the file of its hooks.
+        assert_eq!(path("gemini"), PathBuf::from("/h/.gemini/settings.json"));
+        let gemini = kind("gemini").unwrap();
+        assert_eq!(path("gemini"), (gemini.default_path)(home, Channel::Stable));
+        assert!(kind("codex").unwrap().mcp.is_none());
         assert!(kind("opencode").unwrap().mcp.is_none());
     }
 

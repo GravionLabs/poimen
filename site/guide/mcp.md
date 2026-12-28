@@ -8,16 +8,17 @@ It is part of the [console binary](/guide/console) and talks to the same `poimen
 
 ### Registered with the hooks
 
-When poimen installs an agent's hooks (the offer on the first start, **Settings > Backend > Server**, or `poimen integration install claude|copilot`), it also registers the MCP server:
+When poimen installs an agent's hooks (the offer on the first start, **Settings > Backend > Server**, or `poimen integration install claude|copilot|gemini`), it also registers the MCP server:
 
 - **Claude Code**: `mcpServers.poimen` in `~/.claude.json` (user scope).
 - **Copilot CLI**: `mcpServers.poimen` in `~/.copilot/mcp-config.json`, with all tools allowed.
+- **Gemini CLI**: `mcpServers.poimen` in `~/.gemini/settings.json`, the file of its hooks. `trust` is not set, so Gemini CLI still confirms the tools. A file poimen cannot parse as JSON (for example one with comments) is not rewritten, and the command says so.
 
 An agent reads its MCP config when it starts, so restart one that was already running. `poimen doctor` shows per agent whether the entry is there.
 
 poimen only touches its own entry: an entry named `poimen` with another command or arguments is yours and stays as it is. The RC channel uses `poimen-rc`, so a pre-release runs next to the stable one without touching its entries.
 
-The entry needs the `poimen` binary next to `poimen-server` or on the `PATH`; without it only the hooks are installed and the status says `mcp: unavailable`. **Settings > Backend > Server** shows the state per agent. `poimen-server integration uninstall claude|copilot` removes the entry together with the hooks; any other entry under `mcpServers` stays untouched.
+The entry needs the `poimen` binary next to `poimen-server` or on the `PATH`; without it only the hooks are installed and the status says `mcp: unavailable`. **Settings > Backend > Server** shows the state per agent. `poimen integration uninstall claude|copilot|gemini` removes the entry together with the hooks; any other entry under `mcpServers` stays untouched.
 
 ### By hand
 
