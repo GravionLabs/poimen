@@ -2902,6 +2902,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonc-parser"
+version = "0.35.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6acd8814253b75f9e4bf41ce7d0900a1c44fd34407fe13db33949cfb8366480"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "jsonptr"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4114,6 +4123,7 @@ dependencies = [
  "ed25519-dalek",
  "futures-util",
  "hex",
+ "jsonc-parser",
  "poimen-client",
  "poimen-core",
  "poimen-link",

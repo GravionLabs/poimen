@@ -1,6 +1,6 @@
 # poimen mcp
 
-`poimen mcp` is a stdio MCP server. `poimen integration install claude|copilot|gemini` registers it together with the agent's hooks (Claude Code in `~/.claude.json`, Copilot CLI in `~/.copilot/mcp-config.json`, Gemini CLI in `~/.gemini/settings.json`); the other kinds get hooks without an MCP entry.
+`poimen mcp` is a stdio MCP server. `poimen integration install claude|copilot|gemini|codex|opencode` registers it together with the agent's hooks (Claude Code in `~/.claude.json`, Copilot CLI in `~/.copilot/mcp-config.json`, Gemini CLI in `~/.gemini/settings.json`, Codex CLI in `~/.codex/config.toml`, opencode in `~/.config/opencode/opencode.json` or `opencode.jsonc`).
 
 Read tools: `whoami`, `list_spaces`, `list_terminals`, `get_terminal`, `read_terminal`, `wait_agent`, `read_agent`, `wait_any`, `list_runs`, `get_events`, `limit_state`, `list_repositories`, `read_run`.
 

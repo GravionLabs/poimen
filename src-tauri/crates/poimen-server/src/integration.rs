@@ -81,7 +81,7 @@ pub const KINDS: [Kind; 5] = [
         install: codex::install,
         uninstall: codex::uninstall,
         status: codex::status,
-        mcp: None,
+        mcp: Some(mcp_config::CODEX),
         // A hook names its event last and sends the payload on stdin; `notify` appends the
         // payload as the last argument.
         run_hook: |last, env| {
@@ -95,7 +95,7 @@ pub const KINDS: [Kind; 5] = [
         install: opencode::install,
         uninstall: opencode::uninstall,
         status: opencode::status,
-        mcp: None,
+        mcp: Some(mcp_config::OPENCODE),
         run_hook: |_, env| {
             opencode::run_hook(std::io::stdin(), env);
         },
@@ -143,7 +143,7 @@ pub fn run(args: &[String], prog: &str, hook_exe: Result<PathBuf, String>) -> Ex
     let mcp = kind
         .mcp
         .filter(|_| args.get(2).is_none())
-        .and_then(|m| Some((m, (m.default_path)(&std::env::home_dir()?))));
+        .and_then(|m| Some((m, m.file(&std::env::home_dir()?))));
     let cli = kind.cli_version(&claude::SystemCli);
     // The pause hook (#1511): only Claude Code has one.
     let pause = (kind.name == "claude")
@@ -159,6 +159,7 @@ pub fn run(args: &[String], prog: &str, hook_exe: Result<PathBuf, String>) -> Ex
                 let path_var = std::env::var_os("PATH");
                 match mcp_config::console_exe(&exe, CHANNEL, path_var.as_deref()) {
                     Some(console) => {
+                        let mcp_path = mcp_path.as_ref().map_err(String::clone)?;
                         mcp_config::install(mcp_path, *m, &console, CHANNEL)?;
                         message.push_str(&format!("; mcp in {}", mcp_path.display()));
                     }
@@ -169,7 +170,10 @@ pub fn run(args: &[String], prog: &str, hook_exe: Result<PathBuf, String>) -> Ex
         }),
         "uninstall" => (kind.uninstall)(&path, CHANNEL).and_then(|removed| {
             let mcp_removed = match &mcp {
-                Some((_, mcp_path)) => mcp_config::uninstall(mcp_path, CHANNEL)?,
+                Some((m, mcp_path)) => {
+                    let mcp_path = mcp_path.as_ref().map_err(String::clone)?;
+                    mcp_config::uninstall(mcp_path, *m, CHANNEL)?
+                }
                 None => false,
             };
             Ok(if removed || mcp_removed {
@@ -184,9 +188,9 @@ pub fn run(args: &[String], prog: &str, hook_exe: Result<PathBuf, String>) -> Ex
                 None => None,
             };
             let mut out = status_text(&status, hold.as_ref().map(|(on, h)| (*on, h.as_slice())));
-            if let Some((_, mcp_path)) = &mcp {
+            if let Some((m, mcp_path)) = &mcp {
                 out.push('\n');
-                out.push_str(mcp_status_line(mcp_path)?);
+                out.push_str(mcp_status_line(mcp_path.as_deref().ok(), *m)?);
             }
             Ok(out)
         }),
@@ -234,8 +238,13 @@ fn status_text(status: &HookStatus, hold: Option<(bool, &[&str])>) -> String {
 }
 
 /// `mcp: installed|not installed|unavailable` (`unavailable`: no `poimen` binary to register).
-fn mcp_status_line(path: &std::path::Path) -> Result<&'static str, String> {
-    Ok(match mcp_config::status(path, CHANNEL)? {
+/// Without a `path` (opencode with two config files) there is no entry.
+fn mcp_status_line(path: Option<&Path>, kind: McpKind) -> Result<&'static str, String> {
+    let state = match path {
+        Some(path) => mcp_config::status(path, kind, CHANNEL)?,
+        None => mcp_config::McpState::Missing,
+    };
+    Ok(match state {
         mcp_config::McpState::Installed => "mcp: installed",
         mcp_config::McpState::Missing => {
             let found = std::env::current_exe().ok().and_then(|exe| {
@@ -272,7 +281,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_copilot_and_gemini_register_poimen_mcp_codex_and_opencode_do_not() {
+    fn every_kind_registers_poimen_mcp() {
         let home = Path::new("/h");
         let path = |n: &str| (kind(n).unwrap().mcp.unwrap().default_path)(home);
         assert_eq!(path("claude"), PathBuf::from("/h/.claude.json"));
@@ -284,8 +293,14 @@ mod tests {
         assert_eq!(path("gemini"), PathBuf::from("/h/.gemini/settings.json"));
         let gemini = kind("gemini").unwrap();
         assert_eq!(path("gemini"), (gemini.default_path)(home, Channel::Stable));
-        assert!(kind("codex").unwrap().mcp.is_none());
-        assert!(kind("opencode").unwrap().mcp.is_none());
+        // And so does Codex CLI.
+        assert_eq!(path("codex"), PathBuf::from("/h/.codex/config.toml"));
+        let codex = kind("codex").unwrap();
+        assert_eq!(path("codex"), (codex.default_path)(home, Channel::Stable));
+        assert_eq!(
+            path("opencode"),
+            PathBuf::from("/h/.config/opencode/opencode.json")
+        );
     }
 
     #[test]
