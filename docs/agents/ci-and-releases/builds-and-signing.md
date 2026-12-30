@@ -31,3 +31,25 @@ Read before you touch sidecars, the server archive, the `poimen://` scheme, the 
 
 - Tauri signs every `externalBin`, so no list is needed; bare binaries of the server archive are signed separately (`macos-signing.sh sign-binaries`).
 - A stable release without the `APPLE_*` secrets fails; rc, beta and fork builds are unsigned with a warning (docs/releasing.md).
+
+## TestFlight of the phone app
+
+The workflow is `testflight.yml`; its scripts are tested with stubs of the Apple tools.
+
+The IPA is signed twice: the export signs with Apple's cloud-managed certificate, then `export.sh` signs again with the team's own Apple Distribution certificate.
+The name of the certificate has a letter with an accent, which codesign writes into the designated requirement in another Unicode normalization than the certificate holds; App Store Connect rejects that (error 90035).
+A cloud-managed certificate cannot sign again.
+So an App Store profile made with the own certificate is a secret too.
+
+Once, at Apple: the App ID `dev.gravionlabs.poimen.mobile`, the app record in App Store Connect, an API key with the role App Manager (not the notarization key), and an App Store Connect profile "Poimen App Store" for that App ID with the own distribution certificate.
+The certificate and the profile run out after a year.
+
+| Secret | Content |
+| --- | --- |
+| `IOS_ASC_KEY_ID`, `IOS_ASC_ISSUER_ID`, `IOS_ASC_KEY_CONTENT` | the API key: its id, the issuer id, the text of the `.p8` |
+| `APPLE_TEAM_ID` | the team id |
+| `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD` | the `.p12` of the distribution certificate (legacy format), base64, and its password |
+| `IOS_PROFILE_PHONE_BASE64` | the profile "Poimen App Store", base64 |
+
+They are organization secrets of GravionLabs, shared with the app repositories.
+Unlike the secrets of the `signing` environment, every workflow of a repository they are shared with can read them on any branch.
