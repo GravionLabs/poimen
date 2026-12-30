@@ -41,7 +41,7 @@ The name of the certificate has a letter with an accent, which codesign writes i
 A cloud-managed certificate cannot sign again.
 So an App Store profile made with the own certificate is a secret too.
 
-Once, at Apple: the App ID `dev.gravionlabs.poimen.mobile`, the app record in App Store Connect, an API key with the role App Manager (not the notarization key), and an App Store Connect profile "Poimen App Store" for that App ID with the own distribution certificate.
+Once, at Apple: the App ID `dev.gravionlabs.poimen.mobile`, the app record in App Store Connect, an API key that may upload builds (the team's TestFlight key, not the notarization key), and an App Store Connect profile "Poimen App Store" for that App ID with the own distribution certificate.
 The certificate and the profile run out after a year.
 
 | Secret | Content |
@@ -51,5 +51,6 @@ The certificate and the profile run out after a year.
 | `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD` | the `.p12` of the distribution certificate (legacy format), base64, and its password |
 | `IOS_PROFILE_PHONE_BASE64` | the profile "Poimen App Store", base64 |
 
-They are organization secrets of GravionLabs, shared with the app repositories.
-Unlike the secrets of the `signing` environment, every workflow of a repository they are shared with can read them on any branch.
+They are secrets of the `signing` environment of this repository, so only a run of `main` or `release/next` reads them, after the approval:
+`gh secret set <NAME> --env signing`.
+The values are in the owner's 1Password item `Apple-App-Store-iOS (GravionLabs)`; all but the profile are the ones nixe uses, the API key among them (a key belongs to the team, not to an app).
