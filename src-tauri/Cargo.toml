@@ -36,20 +36,20 @@ name = "poimen_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-toml = "1"
-tauri-plugin-dialog = "2"
-notify = "8"
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-opener = "2.7.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+tauri-plugin-dialog = "2.9.0"
+notify = "8.2.2"
 # The ignore rules of git for the file list and search (`files.rs`).
-ignore = "0.4"
-base64 = "0.23"
-sha2 = "0.11"
+ignore = "0.4.35"
+base64 = "0.23.1"
+sha2 = "0.11.3"
 poimen-client = { path = "crates/poimen-client" }
 poimen-core = { path = "crates/poimen-core" }
 poimen-protocol = { path = "crates/poimen-protocol" }
@@ -58,9 +58,9 @@ agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v
 # The local issue mirror the GitHub view reads (`github_issues_mirror.rs`); a git dependency pinned to a tag.
 pinax = { git = "https://github.com/GravionLabs/pinax", tag = "v0.19.0" }
 # The atomic file write of the preview editor (`file_write.rs`) and the test directories.
-tempfile = "3"
+tempfile = "3.27.0"
 # The trash of the system for "Delete" in the file tree (`file_ops.rs`).
-trash = "5"
+trash = "5.4.2"
 
 [dev-dependencies]
 # The tests find no records of the developer's sandboxes.
@@ -89,11 +89,11 @@ panic = "abort"
 strip = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-updater = "2"
+tauri-plugin-updater = "2.14.1"
 # `poimen://` links of the system (`deep_link.rs`).
-tauri-plugin-deep-link = "2"
+tauri-plugin-deep-link = "2.6.3"
 # System notifications (`system_notifications.rs`); 2.7.0 brought the kept D-Bus connection on Linux.
-tauri-plugin-notification = "2.8"
+tauri-plugin-notification = "2.8.1"
 
 # The toast of Windows, which reports a click (`system_notifications_windows.rs`).
 [target.'cfg(windows)'.dependencies]
@@ -101,7 +101,7 @@ tauri-winrt-notification = "0.8"
 
 # A link there arrives as an argument of a second process, which hands it to the running app; macOS does that itself.
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
 
 # portable-pty 0.9 creates the ConPTY without PSEUDOCONSOLE_PASSTHROUGH_MODE (#455); see
 # vendor/portable-pty/POIMEN.md for the only differences.

@@ -11,10 +11,10 @@ publish = false
 [dependencies]
 # The Noise protocol of ADR 0037 (`XXpsk` for pairing, `IK` for sessions) and its x25519 keys.
 # Only the primitives of the two patterns below (`lib.rs`): x25519, ChaChaPoly, BLAKE2s.
-snow = { version = "0.10", default-features = false, features = ["std", "use-curve25519", "use-chacha20poly1305", "use-blake2", "use-getrandom"] }
-base64 = "0.23"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+snow = { version = "0.10.3", default-features = false, features = ["std", "use-curve25519", "use-chacha20poly1305", "use-blake2", "use-getrandom"] }
+base64 = "0.23.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 
 [lints.rust]
 unsafe_code = "forbid"
