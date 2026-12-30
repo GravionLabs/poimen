@@ -28,14 +28,14 @@ poimen-protocol = { path = "../poimen-protocol" }
 # WebSocket over TLS on one current-thread runtime, and the Ed25519 proof of the machine's key.
 poimen-relay = { path = "../poimen-relay" }
 tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync", "io-util"] }
-tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 # `ring` as in the relay: no cmake for a musl build.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 # The system's trust store, so a self-hosted relay may use a certificate of the user's own CA.
 rustls-native-certs = "0.8"
-ed25519-dalek = "2"
+ed25519-dalek = "3.0.0"
 hex = "0.4"
-sha2 = "0.10"
+sha2 = "0.11.3"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -44,7 +44,7 @@ serde_json = "1"
 toml_edit = "0.25"
 # The format and the listing of agent scripts (ADR 0019), read for `schedule.list` (#1096) and
 # `scripts.list` (#1097); the same tag as the app's.
-agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.2.0" }
+agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.4.0" }
 # Edits the opencode config, JSON or JSONC, keeping its comments (#2702).
 jsonc-parser = { version = "0.35.0", features = ["cst", "serde_json"] }
 
@@ -69,7 +69,7 @@ tempfile = "3"
 poimen-pty-host = { path = "../poimen-pty-host" }
 # The mocked clock of the reconnect test; the device end and the relay of `tests/it/relay_client.rs`.
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "macros", "time", "sync", "io-util", "test-util"] }
-tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
 
 [lints.rust]
 unsafe_code = "forbid"
