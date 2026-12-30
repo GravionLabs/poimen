@@ -53,4 +53,3 @@ The certificate and the profile run out after a year.
 
 They are secrets of the `signing` environment of this repository, so only a run of `main` or `release/next` reads them, after the approval:
 `gh secret set <NAME> --env signing`.
-The values are in the owner's 1Password item `Apple-App-Store-iOS (GravionLabs)`; all but the profile are the ones nixe uses, the API key among them (a key belongs to the team, not to an app).
