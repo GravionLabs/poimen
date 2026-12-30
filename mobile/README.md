@@ -48,8 +48,17 @@ From `mobile/`:
 
 `src-tauri/gen/android` is the project of `pnpm tauri android init` and is committed; run init again only to regenerate it.
 
-iOS builds on a Mac with Xcode only: `pnpm tauri ios init`, then `pnpm tauri ios build --debug --target aarch64-sim` for the simulator, unsigned.
-Its project (`src-tauri/gen/apple`) is not committed.
+iOS builds on a Mac with Xcode only: `pnpm tauri ios build --debug --target aarch64-sim` for the simulator, unsigned.
+`src-tauri/gen/apple` is committed, without a team id: a signed build takes the team from `APPLE_DEVELOPMENT_TEAM`.
+
+## TestFlight
+
+`.github/workflows/testflight.yml` is started by hand (Actions > TestFlight > Run workflow) on `main` or `release/next`; GitHub offers the start only once the file is on `main`.
+The `upload` job waits for the approval of the `signing` environment, signs, exports and uploads; a pull request or a run on another branch only archives.
+The build number is the run number, and App Store Connect takes each number once: re-run only a failed upload, else start a new run.
+Once App Store Connect has processed the build, it shows in the TestFlight app of an invited tester; install it from there.
+
+The secrets and the steps at Apple: `docs/agents/ci-and-releases/builds-and-signing.md`, "TestFlight of the phone app".
 
 ## Trying it against a local machine
 

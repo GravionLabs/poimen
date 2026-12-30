@@ -98,8 +98,5 @@ jobs:
           targets: aarch64-apple-ios-sim
           cache-save: ${{ github.event_name != 'pull_request' }}
       - run: pnpm install --frozen-lockfile
-      # The Xcode project (mobile/src-tauri/gen/apple) is not committed: init writes it and installs its tools.
-      - run: pnpm tauri ios init --ci
-        working-directory: mobile
       - run: pnpm tauri ios build --debug --target aarch64-sim --ci
         working-directory: mobile
