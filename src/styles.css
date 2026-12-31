@@ -22,7 +22,6 @@
    * state in every bundled scheme.
    */
   --h-button-outlined-secondary-color: var(--h-text-color);
-  --h-button-outlined-secondary-border-color: var(--h-content-border-color);
   --h-button-text-secondary-color: var(--h-text-color);
   /* A color scheme sets `--app-action*`; the default look (no scheme, #1905) keeps helix-ui's primary. */
   --h-button-primary-background: var(--app-action, var(--h-primary-color));

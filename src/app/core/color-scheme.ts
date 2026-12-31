@@ -39,19 +39,29 @@ export type Appearance = "light" | "dark";
 /** The scheme used when `colorSchema` is missing or unknown: poimen's own light and dark colors. */
 export const DEFAULT_SCHEME = "poimen";
 
+/*
+ * The outlined secondary border is helix-ui's surface-500 unless a scheme says otherwise: it reaches
+ * 3:1 to the surface (button-contrast.spec.ts) in all but these four, whose mid gray falls to 2.1-2.6:1.
+ * Their border takes the text color, which reaches 3:1 on each surface.
+ */
+const borderChrome = (scheme: ColorScheme): ColorScheme => ({
+  ...scheme,
+  chrome: { "--h-button-outlined-secondary-border-color": scheme.foreground },
+});
+
 const list: ColorScheme[] = [
   poimenLight,
   poimenDark,
   catppuccin,
   tokyoNight,
-  tokyoNightDay,
+  borderChrome(tokyoNightDay),
   dracula,
   gruvbox,
   gruvboxLight,
-  oneDark,
+  borderChrome(oneDark),
   oneLight,
-  solarized,
-  solarizedLight,
+  borderChrome(solarized),
+  borderChrome(solarizedLight),
   kanagawa,
   kanagawaLotus,
   rosePine,

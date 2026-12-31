@@ -57,6 +57,11 @@ describe.each([...bundled.keys()])("buttons in %s", (name) => {
     }
   }
 
+  it("draws the border of outlined secondary buttons at 3:1 to the surface", () => {
+    const border = paint("var(--h-button-outlined-secondary-border-color)", vars, ground);
+    expect(contrast(border, ground), name).toBeGreaterThanOrEqual(3);
+  });
+
   it("shows the focus ring of filled buttons against the surface", () => {
     for (const severity of SEVERITIES) {
       const ring = paint(`var(--h-button-${severity}-focus-ring-color)`, vars, ground);
