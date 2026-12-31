@@ -281,6 +281,8 @@ export class TerminalView implements OnDestroy, Searchable {
       scrollback: 0,
       cursorBlink: true,
       allowProposedApi: true,
+      // Without it nothing selects on macOS while the program uses the mouse: xterm ignores Shift.
+      macOptionClickForcesSelection: true,
       ...this.look(),
     });
     useUnicode11(term);
@@ -469,9 +471,10 @@ export class TerminalView implements OnDestroy, Searchable {
 
   /**
    * Copy and paste through the DOM events of the Edit menu / browser. Copy puts the terminal
-   * selection (Shift+drag in input mode, plain drag when read-only) on the clipboard in either
-   * mode. Paste goes through xterm's `paste`, which wraps the text in bracketed paste markers when
-   * the pane application asked for them; a read-only tab pastes nothing.
+   * selection (plain drag; while the program uses the mouse in an input tab, Option+drag on macOS
+   * and Shift+drag on Windows and Linux) on the clipboard in either mode. Paste goes through
+   * xterm's `paste`, which wraps the text in bracketed paste markers when the pane application
+   * asked for them; a read-only tab pastes nothing.
    */
   private attachClipboard(host: HTMLElement): () => void {
     const onCopy = (event: ClipboardEvent) => {
