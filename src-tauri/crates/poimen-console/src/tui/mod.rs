@@ -157,6 +157,7 @@ pub struct App {
     pub command_palette: Option<palette::Palette>,
     pending: Option<(Pending, String)>,
     issues: Option<actions::IssueSource>,
+    outer: options::Outer,
     /// Ringing and unread marks of the agent terminals.
     pub attention: Attention,
     /// The notification list, newest first.
@@ -188,6 +189,7 @@ impl App {
             command_palette: None,
             pending: None,
             issues: opts.issues.clone(),
+            outer: opts.outer.clone(),
             attention: Attention::default(),
             log: Log::default(),
             list: None,
@@ -529,10 +531,7 @@ fn open(
     let writer = attachment.writer()?;
     let snapshot = decode_bytes(&attachment.info.snapshot)
         .map_err(|e| ClientError::Protocol(format!("snapshot: {e}")))?;
-    let mut grid = Grid::new(attachment.info.cols, attachment.info.rows);
-    grid.feed(&snapshot);
-    // The snapshot replays the screen; the queries in it were answered long ago.
-    let _ = grid.take_replies(&app.palette);
+    let grid = Grid::restored(attachment.info.cols, attachment.info.rows, &snapshot);
     app.generation += 1;
     let generation = app.generation;
     let mode = attachment.info.mode;

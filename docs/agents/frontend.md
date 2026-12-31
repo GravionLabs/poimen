@@ -10,7 +10,7 @@ Features import `core` (`src/app/core`), not the other way round: what `core` ne
 The `core-imports` and `import-circles` ratchets check this and circles of value imports.
 
 - `frontend/shell.md`: before you touch the app shell, the split tab, the tab strip or the order of spaces and tabs.
-- `frontend/terminal-view.md`: before you touch search, file links or an ended terminal.
+- `frontend/terminal-view.md`: before you touch search, file links, copying by a program or an ended terminal.
 - `frontend/setup-and-start-page.md`: before you touch the first-run setup or the empty start page.
 - `frontend/status-bar.md`: before you touch the status bar or the paused-agent marks.
 - `frontend/sidebar-cards.md`: before you touch the sidebar, its space cards or their menus.

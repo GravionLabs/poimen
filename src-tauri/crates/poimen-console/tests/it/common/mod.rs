@@ -16,6 +16,7 @@ pub fn tui_options(screen: &Arc<Mutex<Buffer>>) -> Options {
         machine: false,
         mirror: Some(screen.clone()),
         issues: None,
+        outer: Arc::new(Mutex::new(std::io::sink())),
     }
 }
 

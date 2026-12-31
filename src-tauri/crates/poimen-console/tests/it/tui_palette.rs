@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 use crossterm::event::{Event as InputEvent, KeyCode, KeyEvent, KeyModifiers};
 use poimen_client::Client;
 use poimen_console::session::Error;
-use poimen_console::tui::config::Config;
 use poimen_console::tui::recent::{self, Used};
 use poimen_console::tui::sidebar::Model;
 use poimen_console::tui::{self, Options, Outcome};
@@ -132,12 +131,10 @@ fn start_on(
     let screen = Arc::new(Mutex::new(Buffer::empty(Default::default())));
     let client = Client::new(f.client.socket());
     let opts = Options {
-        config: Config::default(),
         home: Some(f.home.display().to_string()),
-        own_terminal: None,
         machine,
-        mirror: Some(screen.clone()),
         issues,
+        ..crate::common::tui_options(&screen)
     };
     let stop = Arc::new(AtomicBool::new(false));
     let handle = thread::spawn(move || {

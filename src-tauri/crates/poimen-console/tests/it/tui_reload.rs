@@ -78,10 +78,7 @@ fn start(f: &Fixture) -> Running {
     let opts = Options {
         config: tui::config::load(Some(&f.home)),
         home: Some(f.home.display().to_string()),
-        own_terminal: None,
-        machine: false,
-        mirror: Some(screen.clone()),
-        issues: None,
+        ..crate::common::tui_options(&screen)
     };
     let stop = Arc::new(AtomicBool::new(false));
     let handle = thread::spawn(move || {

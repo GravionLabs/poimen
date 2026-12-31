@@ -20,13 +20,14 @@ pub(crate) mod transcripts;
 
 use crate::{
     accounts, agent_grants, agent_scripts_bin, agent_session, agent_settings, bots,
-    changes_content, changes_files, changes_git, commit_message, deep_link, deliver_command,
-    deliver_start, devices, editor, file_ops, file_preview, file_write, files, gh_aw_cloud, hooks,
-    layout_file, limits, notify_settings, pane_commands, paste, pr_watch, project, pull_request,
-    quit, remote_files, remote_source, repo_groups, review_threads, schedules, scripts,
-    server_auto_restart, server_paths, server_recovery, settings_write, setup_checks, skill_stubs,
-    snippets, source_roots, space_create, space_status, stream_commands, system_notifications,
-    task_start, terminal_colors, terminal_resources, updater, worktree_commands,
+    changes_content, changes_files, changes_git, clipboard, commit_message, deep_link,
+    deliver_command, deliver_start, devices, editor, file_ops, file_preview, file_write, files,
+    gh_aw_cloud, hooks, layout_file, limits, notify_settings, pane_commands, paste, pr_watch,
+    project, pull_request, quit, remote_files, remote_source, repo_groups, review_threads,
+    schedules, scripts, server_auto_restart, server_paths, server_recovery, settings_write,
+    setup_checks, skill_stubs, snippets, source_roots, space_create, space_status, stream_commands,
+    system_notifications, task_start, terminal_colors, terminal_resources, updater,
+    worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -343,6 +344,7 @@ commands! {
     }
     // Panes, tabs and terminal streams (backend-and-server.md).
     terminals {
+        clipboard::clipboard_write_text,
         terminals::close_terminal,
         terminals::open_terminal,
         terminals::pane_close,

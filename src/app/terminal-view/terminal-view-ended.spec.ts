@@ -26,6 +26,7 @@ vi.mock("@xterm/xterm", () => ({
     rows = 24;
     buffer = { active: { viewportY: 0 } };
     unicode = { activeVersion: "6" };
+    parser = { registerOscHandler() {} };
     loadAddon() {}
     open() {}
     registerLinkProvider() {}
