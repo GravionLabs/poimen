@@ -17,6 +17,7 @@ vi.mock("@xterm/xterm", () => ({
     cols = 80;
     rows = 24;
     unicode = { activeVersion: "6" };
+    parser = { registerOscHandler() {} };
     constructor(public options: Record<string, unknown>) {
       fake.options = options;
     }
