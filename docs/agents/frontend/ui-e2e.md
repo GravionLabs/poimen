@@ -21,7 +21,7 @@ Read before you add or change a test in `e2e/`, or the demo or fake backend.
 - A local run reuses whatever serves port 1422, so another checkout's demo server makes every test time out waiting for the spaces; set `POIMEN_DEMO_PORT`.
 - A dialog test follows `src/app/ui/dialog-shell/dialog-contract.ts`.
 - A new screen gets a name in `SCREENS` and one `expectAccessible` call (`e2e/a11y.ts`).
-  `e2e/a11y-baseline.json` only shrinks.
+  `e2e/a11y-baseline.json` only shrinks, and each entry has a `reason`; the style guide says how the contrast of controls is checked.
   The scan covers the whole page, so a violation in the sidebar shows on every screen with the sidebar.
 - `e2e/csp.spec.ts` serves the policy of `src-tauri/tauri.conf.json` to the demo: a view that needs a new source fails there.
   It cannot see the built app, where Tauri adds nonces to the policy: `style-src` is kept from that (`dangerousDisableAssetCspModification`), because a nonce turns `'unsafe-inline'` off, and `inlineCritical` is off, because it puts inline code into `index.html`.

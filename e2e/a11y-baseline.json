@@ -1,194 +1,352 @@
 {
   "agent-board:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "agent-board:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "agent-board:color-contrast": {
     "dark": 12,
-    "light": 16
+    "light": 16,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
   },
   "changes:aria-input-field-name": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The CodeMirror diff editor has no accessible name, since the first scan (#1920)"
   },
   "changes:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "changes:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "changes:color-contrast": {
     "dark": 7,
-    "light": 9
+    "light": 9,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "changes:control-contrast": {
+    "light": 2,
+    "dark": 2,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "chat:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "chat:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "chat:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "chat:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "command-palette:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "command-palette:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "command-palette:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "command-palette:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "file-preview:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "file-preview:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "file-preview:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "file-preview:control-contrast": {
+    "light": 3,
+    "dark": 3,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
+  },
+  "first-run-setup:control-not-measured": {
+    "light": 5,
+    "dark": 5,
+    "reason": "Controls behind the open dialog or layer of this screen: no point of them can be looked at; they are measured on the screens without it"
   },
   "flow:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "flow:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "flow:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "flow:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "github-issues:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "github-issues:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "github-issues:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
   },
   "github-pulls:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "github-pulls:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "github-pulls:color-contrast": {
     "dark": 5,
-    "light": 9
+    "light": 9,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "item-dialog:control-not-measured": {
+    "light": 3,
+    "dark": 3,
+    "reason": "Controls behind the open dialog or layer of this screen: no point of them can be looked at; they are measured on the screens without it"
   },
   "pane-editor:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "pane-editor:aria-required-parent": {
     "dark": 2,
-    "light": 2
+    "light": 2,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
+  },
+  "pane-editor:control-contrast": {
+    "light": 2,
+    "dark": 2,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "runs:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "runs:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "runs:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "runs:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "scripts:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "scripts:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "scripts:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "scripts:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "settings:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "settings:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "settings:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "settings:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
+  },
+  "shortcuts-dialog:control-not-measured": {
+    "light": 2,
+    "dark": 2,
+    "reason": "Controls behind the open dialog or layer of this screen: no point of them can be looked at; they are measured on the screens without it"
   },
   "sidebar:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "sidebar:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "sidebar:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "sidebar:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "space-board:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "space-board:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "space-board:color-contrast": {
     "dark": 5,
-    "light": 8
+    "light": 8,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "space-board:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
+  },
+  "space-dialog:control-not-measured": {
+    "light": 5,
+    "dark": 5,
+    "reason": "Controls behind the open dialog or layer of this screen: no point of them can be looked at; they are measured on the screens without it"
   },
   "space-overview:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "space-overview:aria-required-parent": {
     "dark": 13,
-    "light": 13
+    "light": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
   },
   "space-overview:color-contrast": {
     "dark": 5,
-    "light": 12
+    "light": 12,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "space-overview:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "space-panel:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
   },
   "space-panel:aria-required-parent": {
     "dark": 2,
-    "light": 2
+    "light": 2,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
+  },
+  "space-panel:control-contrast": {
+    "light": 2,
+    "dark": 2,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   },
   "start-page:aria-required-children": {
     "dark": 1,
-    "light": 1
+    "light": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
+  },
+  "start-page:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
+  },
+  "tab-menu:aria-required-children": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The structure of a Helix or app list that axe reports since the first scan (#1920); lower it when the roles are fixed"
+  },
+  "tab-menu:aria-required-parent": {
+    "light": 13,
+    "dark": 13,
+    "reason": "Items of that list without the parent role axe expects, since the first scan (#1920); lower it when the roles are fixed"
+  },
+  "tab-menu:color-contrast": {
+    "light": 7,
+    "dark": 4,
+    "reason": "Text below AA since before this check (#1920): muted and status text of the sidebar, the status bar and this view; lower it when the text is fixed"
+  },
+  "tab-menu:control-contrast": {
+    "light": 1,
+    "dark": 1,
+    "reason": "The mark of the chosen or hovered item of the activity bar, which is Helix's own look, and in the file and diff views the CodeMirror editor, a text surface that fills its panel and has no boundary of its own"
   }
 }
