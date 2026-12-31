@@ -12,4 +12,3 @@
 - A view takes the focus only for the tab or pane the user activated: a background attach or exit must not move it from the pane being typed in, which would also make that pane read-only.
 - An ended terminal keeps its grid and scrollback and keeps a focus it had, so copy shortcuts reach it.
   Only then does a right click open the app's Copy menu; a running terminal keeps the webview's menu.
-  Its spec is separate because `terminal-view.spec.ts` is at its line baseline.

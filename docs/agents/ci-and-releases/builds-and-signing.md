@@ -38,15 +38,4 @@ The name of the certificate has a letter with an accent, which codesign writes i
 A cloud-managed certificate cannot sign again.
 So an App Store profile made with the own certificate is a secret too.
 
-Once, at Apple: the App ID `dev.gravionlabs.poimen.mobile`, the app record in App Store Connect, an API key that may upload builds (the team's TestFlight key, not the notarization key), and an App Store Connect profile "Poimen App Store" for that App ID with the own distribution certificate.
-The certificate and the profile run out after a year.
-
-| Secret | Content |
-| --- | --- |
-| `IOS_ASC_KEY_ID`, `IOS_ASC_ISSUER_ID`, `IOS_ASC_KEY_CONTENT` | the API key: its id, the issuer id, the text of the `.p8` |
-| `APPLE_TEAM_ID` | the team id |
-| `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD` | the `.p12` of the distribution certificate (legacy format), base64, and its password |
-| `IOS_PROFILE_PHONE_BASE64` | the profile "Poimen App Store", base64 |
-
-They are secrets of the `signing` environment of this repository, so only a run of `main` or `release/next` reads them, after the approval:
-`gh secret set <NAME> --env signing`.
+What is set up once at Apple and the secrets of the workflow: `docs/releasing.md`, "TestFlight of the phone app".

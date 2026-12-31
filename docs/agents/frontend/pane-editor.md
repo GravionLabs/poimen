@@ -2,8 +2,8 @@
 
 ## Decisions
 
-- [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): the pane editor beside the panel.
-- [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md): explicit save, writes only inside space directories.
+- [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)
+- [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md)
 
 ## Notes
 

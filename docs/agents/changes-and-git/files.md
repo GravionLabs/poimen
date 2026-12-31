@@ -13,11 +13,10 @@
 
 ## Changing
 
-- A change also has to lie inside the directory of an open space, so a pane root outside every space is read-only.
 - `.git` is never changed, a symlink that leads out is refused and nothing replaces an existing entry.
 - Delete goes to the system trash; macOS uses `NSFileManager`, so no Finder script runs.
 
 ## Decisions
 
-- [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): space panel and file trees.
-- [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md): writes only inside space directories.
+- [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)
+- [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md)

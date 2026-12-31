@@ -11,7 +11,6 @@
 ## Light and dark
 
 - There is no own `prefers-color-scheme` watcher: `HxTheme.mode` is the stored `theme`.
-- A single scheme that fixes light or dark wins over the stored theme without changing it; one side of a pair leaves it to the theme.
 - While a scheme is previewed the sync effect applies nothing, and leaving the page ends the preview.
 
 ## Sounds
@@ -21,4 +20,4 @@
 
 ## Decisions
 
-- [ADR 0002](../../adr/0002-color-schemes.md): color schemes: bundled and imported, a derived chrome, the `colorSchema` setting.
+- [ADR 0002](../../adr/0002-color-schemes.md)

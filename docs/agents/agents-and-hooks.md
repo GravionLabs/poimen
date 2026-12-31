@@ -15,4 +15,4 @@ Agent status hooks, integrations, harnesses, agent actions, workers and limits.
 
 ## Decisions
 
-- [ADR 0044](../adr/0044-sandbox-profiles-for-agent-processes.md): sandbox profiles (`none`, `worktree`, `offline`) for agent processes through `srt`.
+- [ADR 0044](../adr/0044-sandbox-profiles-for-agent-processes.md)

@@ -1,7 +1,7 @@
 # Frontend shell
 
 The Angular app (`src/`): shell, tabs, sidebar, boards and how the UI is wired and checked.
-The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI style guide](../STYLEGUIDE.md).
+The UI rules (buttons, menus, dialogs, feedback, forms) are in the [UI style guide](../STYLEGUIDE.md).
 
 - `frontend/shell.md`: before you touch the app shell, the split tab, the tab strip or the order of spaces and tabs.
 - `frontend/terminal-view.md`: before you touch search, file links, copying by a program or an ended terminal.
@@ -28,8 +28,8 @@ The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI
 
 ## Decisions
 
-- [ADR 0001](../adr/0001-frontend-stack.md): frontend stack: Angular 22 and helix-ui, and when a component goes there.
-- [ADR 0002](../adr/0002-color-schemes.md): color schemes: bundled and imported, a derived chrome, the `colorSchema` setting.
-- [ADR 0007](../adr/0007-plugin-system-with-sandboxed-worker-and-view-contexts.md): plugins in a sandboxed worker and view contexts.
-- [ADR 0010](../adr/0010-terminal-panel-for-shells-in-the-app.md): terminal panel for shells, agents in editor tabs, placement is a server-owned tab field.
-- [ADR 0032](../adr/0032-browser-pane-for-agents.md): browser pane for agents: CDP to an installed browser over a pipe.
+- [ADR 0001](../adr/0001-frontend-stack.md)
+- [ADR 0002](../adr/0002-color-schemes.md)
+- [ADR 0007](../adr/0007-plugin-system-with-sandboxed-worker-and-view-contexts.md)
+- [ADR 0010](../adr/0010-terminal-panel-for-shells-in-the-app.md)
+- [ADR 0032](../adr/0032-browser-pane-for-agents.md)

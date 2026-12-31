@@ -12,10 +12,8 @@
 - Turning Deliver off hides only what starts a loop: the Runs view, lead runs and `run.events` are not GravionLabs-specific and stay.
 - The backend validates the request again before it builds the command line.
 - The trust gate runs over the project file because a runner can run code of the project, as the `deliver-loop` shim does with a project-local copy of the skill.
-- A second start is refused while the repository has a running, not stale run, or a start by this action whose terminal exists and whose run file has not appeared yet.
-  A runner that writes no events therefore blocks the next start until its terminal is gone.
-- Hosting the loop's sessions in poimen (ADR 0040) is not built: the loop has no session seam yet.
+- A runner that writes no events blocks the next start until its terminal is gone: the second-start refusal waits for its run file.
 
 ## Decisions
 
-- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation": sessions of scripted runs, one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation".

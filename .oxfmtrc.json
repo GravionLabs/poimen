@@ -24,7 +24,6 @@
     "LICENSE-*",
     ".agents",
     ".claude",
-    "skills-lock.json",
     "src-tauri",
     "site",
     "scripts/ratchets/run-ratchets.mts",

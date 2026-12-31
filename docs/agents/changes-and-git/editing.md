@@ -18,15 +18,13 @@
 - A repeated close or Quit more than 5 s after an unanswered `close-requested` exits anyway, so a hung webview cannot trap the app.
 - "Quit" is the app's own menu item: the predefined one cannot be held back.
 - A frontend action that ends the app asks `core/quit-guard.ts` first.
-- A forced quit of the system (macOS Dock menu, logout) does not ask.
 
 ## Editing the diff
 
-- A deleted, binary or conflicted file is read-only, as is one read with "Load diff".
 - The editor follows the shared buffer in place and never rebuilds on a text change, comment or finding.
 - A view that shows a dirty file without owning it registers a hold, so closing the Changes tab asks and the buffer is kept.
 - The diff claims the writer on its first edit and releases it once the buffer is clean, so another view can edit again.
 
 ## Decisions
 
-- [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md): edit files with CodeMirror 6: explicit save, writes only inside space directories.
+- [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md)

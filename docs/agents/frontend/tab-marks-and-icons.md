@@ -10,5 +10,3 @@
 - The kind icon follows `Terminal.hook_agent`, never `agent`: a program status names itself in `agent`, but the pane stays a shell.
   A fixture of an agent pane needs `hook_agent`.
 - The model tier matches on the family name and guesses nothing: an unknown or missing model has no bars.
-- `hx-tooltip` replaces `title` on icon-only controls, and labeled controls have no `title`.
-  The `title-attributes` ratchet counts `title` per file, dialog `title` inputs included.

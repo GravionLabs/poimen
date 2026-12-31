@@ -15,5 +15,5 @@
 
 ## Decisions
 
-- [ADR 0015](../../adr/0015-terminal-history-log-on-disk.md): terminal history log on disk.
-- [ADR 0014](../../adr/0014-hibernate-idle-agents.md): a resume types the harness's resume command, as after hibernation.
+- [ADR 0015](../../adr/0015-terminal-history-log-on-disk.md)
+- [ADR 0014](../../adr/0014-hibernate-idle-agents.md)

@@ -11,15 +11,13 @@
 - An agent typed as `sandbox-run` is not started by the server: `sandbox-run` reads its denials and writes the run itself, so its `jsonl-file.pid` is that process.
 - `srt` refuses its whole settings file over one bad `allowedDomains` entry (a dotless name, `*.com`), so the user's hosts pass `valid_host` on the way in.
   The entry reads `config.json` itself for each request, so it repeats the rules, and the Hosts page repeats them to say why an entry is refused; `scripts/srt/host-entries.json` keeps all three the same.
-- On Linux without `allowAllUnixSockets`, `apply-seccomp` fails under Ubuntu's user namespace restriction.
 - `srt` has no list of hosts to terminate, only `tlsTerminate.excludeDomains`: it terminates every allowed host not excluded, also one its callback allows, which is why the entry excludes a host the callback allows for the user.
   `excludeDomains` takes no `:port`, so an allowed `host:port` is excluded for every port.
 - `tlsTerminate` needs Node or Bun 1.4 or later; on an older Bun `srt` refuses to start, so the Bun that compiles `srt` must not go below that.
 - The terminated leg to the host ignores a parent proxy and checks the host's certificate with the system roots and `NODE_EXTRA_CA_CERTS` of the `srt` process.
 - `srt` dials a loopback address only by a `.localhost` name with `127.0.0.1:<port>` allowed itself, both of which the user's hosts refuse, so the real TLS test renames its hosts in the settings after the engine wrote them.
   The client inside reaches a `.localhost` name through the proxy only with `--noproxy ''`: `srt` sets `NO_PROXY=localhost`.
-- `srt` reads a masked secret's value from its own environment and gives the command a placeholder; a masked variable it does not have is skipped, and one it has without a mask entry reaches the command as it is.
-  So `sandbox-run` sets a value only for a secret the settings mask.
+- `srt` skips a masked variable it does not have, and one it has without a mask entry reaches the command as it is, so `sandbox-run` sets a value only for a secret the settings mask.
 - `srt` refuses its settings when an `injectHosts` entry is not allowed or is covered by `excludeDomains`, so a secret is masked for the terminated hosts it covers only; a secret with none (a wider wildcard allowed, or `offline`) is not read and the terminal says so.
 - `op` runs with no input: an `op` without the app integration fails with its own message instead of waiting for a password in the agent's terminal.
 - In WSL without a Linux `op`, `op.exe` reads the secrets from `sandbox-run`, outside the sandbox, so interop stays hidden inside.
@@ -31,10 +29,9 @@
 - An agent start is typed into a shell, so the wrapping is a `sandbox-run` line in front of it (`poimen_core::sandbox_profile`), not a server method:
   it works for a typed command, a space's start command and a program terminal alike, and a shell or server that cannot run it starts nothing.
   The client resolves the profile (its own settings, also for a remote machine).
-- A sandboxed terminal is neither hibernated nor revived: the resume types the bare harness command.
+- The resume types the bare harness command, which is why a sandboxed terminal is neither hibernated nor revived.
 - A gh-aw workflow's frontmatter `sandbox:` is gh-aw's own key; only an agent script's is read as a profile.
 - In WSL, Windows programs start through the interop handler of `binfmt_misc`, which the sandbox cannot block; hiding what the handler needs keeps interop on for the user's own shells.
   Windows drives are read from `/proc/self/mounts`, since `[automount] root` or an `fstab` entry puts them outside `/mnt`.
   `WSL_INTEROP` is unset by `env -u` inside the sandbox: the engine's variables are only set on top, and an empty value is not unset.
-  No write path may lie under a hidden drive: `srt` binds write paths back over its `denyRead` tmpfs.
   Hiding `/mnt` also hides `/mnt/wslg`, so GUI programs (X11, Wayland, Pulse) do not work in the sandbox.

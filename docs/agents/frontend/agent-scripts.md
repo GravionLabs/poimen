@@ -2,7 +2,7 @@
 
 ## Decisions
 
-- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" and "GitHub Agentic Workflows": format, listed tools only, trust per file; gh-aw workflows run locally as agent scripts.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" and "GitHub Agentic Workflows".
 
 ## Notes
 

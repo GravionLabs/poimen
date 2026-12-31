@@ -1,8 +1,6 @@
 # AGENTS.md
 
-Rules every task needs, for humans and coding agents.
 Generated text (docs, issues, commits, code) is written in US English.
-An agent does not edit this file to add a rule: it writes the rule under "Suggested AGENTS.md additions" in the pull request, and a person decides.
 
 ## Read before
 

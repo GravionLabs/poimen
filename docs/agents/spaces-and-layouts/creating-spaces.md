@@ -20,11 +20,11 @@
 
 ## Start lane
 
-- A space made for a started task begins in the start lane; no lane flagged `start` means no `status` is sent.
+- No lane flagged `start` means no `status` is sent for a space made for a started task.
 - The app reads the lanes from its own user config, also for a space on a machine.
 - A space made any other way has no status, finishing a task never moves it, and an older server ignores `status`.
 
 ## Decisions
 
-- [ADR 0028](../../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
-- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Starts in another space": without asking, behind a setting.
+- [ADR 0028](../../adr/0028-user-defined-status-of-a-space-and-a-space-board.md)
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Starts in another space".

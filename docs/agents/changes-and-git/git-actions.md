@@ -3,10 +3,9 @@
 ## Stage, discard, commit, push
 
 - Git runs with argv only, paths after `--` and never outside the repository, with `GIT_TERMINAL_PROMPT=0` and a timeout; URL credentials are redacted.
-- Push is never forced and is refused on `main`, `release/*`, a detached HEAD and during an operation.
-  Commit is allowed on any branch.
+- Commit is allowed on any branch.
 - Discard cannot be undone (untracked files are deleted), so it asks first.
-  During an operation it is refused for tracked files: `HEAD` is one side of it, so a restore drops the other side and Continue then loses the commit.
+  A restore of a tracked file during an operation drops one side of it, and Continue then loses the commit.
 
 ## Operations and conflicts
 
@@ -19,9 +18,7 @@
 
 ## Commit message
 
-- A large staged diff is shortened to the file list plus the largest hunks.
-- The harness runs headless without a shell, the prompt as one argv element.
-- Generate only fills the box and never commits; an error or cancel leaves the box as it was.
+- An error or cancel of Generate leaves the commit box as it was.
 
 ## Fetch and pull
 

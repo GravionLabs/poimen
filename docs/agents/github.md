@@ -11,4 +11,4 @@ The `gh` client, the GitHub tab (pull requests, issues, milestones), the task pi
 
 ## Decisions
 
-- [ADR 0040](../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Bots" and "GitHub Agentic Workflows": bots and polled `gh` events; gh-aw files as agent scripts.
+- [ADR 0040](../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Bots" and "GitHub Agentic Workflows".

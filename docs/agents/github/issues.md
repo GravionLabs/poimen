@@ -7,8 +7,7 @@
 - A bulk selection is limited to one repository; a failed issue does not stop the rest, and one notification lists done and failed numbers.
 - The sub-issue API takes the REST id of the child, not its number.
   Creation and linking are two calls, so a failed link names the issue that was created.
-- Leading labels decide only the badge, the level filters and the label suggested for a sub-issue, never the nesting: the tree comes from native sub-issues alone.
-  The project file's list applies without trust, because it only changes how labels are shown.
+- The project file's list of leading labels applies without trust, because it only changes how labels are shown.
 - Icon names are checked in the app, not in `poimen-core`: the closed icon set is the app's, so Rust carries them as text and the settings view reports the unknown ones.
   Default icons are by label name, not part of the default list, so a repository's own list keeps them.
 - The issue list reads the pinax store in the shared pinax state directory (owner decision), so the pinax CLI, the skills and poimen keep one copy; only tests use a store of their own.

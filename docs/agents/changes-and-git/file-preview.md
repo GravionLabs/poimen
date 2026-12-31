@@ -23,10 +23,9 @@
 
 - An image shows from a `blob:` URL in an `<img>`, so SVG scripts never run and no markup enters the page: never inline it.
 - The content has to fit the extension, else the text and binary rules apply.
-- `tauri.conf.json` sets no CSP; a policy added later needs `blob:` in `img-src` (a Rust test checks it).
+- The CSP of `tauri.conf.json` has `blob:` in `img-src` for it (a Rust test checks it).
 
 ## Editor keys
 
-- Replace is `CmdOrCtrl+Alt+F`, not Cmd+H, which is Hide in the macOS menu.
-- The global `find` is another action, `CmdOrCtrl+Shift+F`.
+- Replace is not on Cmd+H, which is Hide in the macOS menu.
 - Escape closes the find panel and passes on only without one.

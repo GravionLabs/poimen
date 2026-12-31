@@ -2,8 +2,7 @@
 
 `poimen-console`: the one `poimen` binary with the CLI, the TUI, `poimen attach` and the MCP server `poimen mcp`, all clients of `poimen-server`.
 
-- `console/cli.md`: before you touch a CLI command, `poimen attach`, the server start, `integration`, `doctor`, `limits` or `--machine`.
-- `console/session-run.md`: before you touch `poimen session run` or the session operation in `poimen-client`.
+- `console/cli.md`: before you touch a CLI command, `poimen attach`, `poimen session run` or the session operation in `poimen-client`, the server start, `integration`, `doctor`, `limits` or `--machine`.
 - `console/tui.md`: before you touch the TUI: keys, mouse, sidebar, palette, attention or config reload.
 - `console/skills.md`: before you touch the agent guides, `poimen skills` or the skills served over MCP.
 - `console/mcp-protocol.md`: before you touch the MCP revisions, tasks or events.

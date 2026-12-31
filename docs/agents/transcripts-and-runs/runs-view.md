@@ -3,7 +3,6 @@
 ## Views
 
 - The Events tab lists the runs of the same `Deliver` cards as the Runs view, with no second watcher, and only those of the active pane's machine.
-- A remote card stays with its last state while its machine is configured but not connected.
 - Colors come from `tone` only, through the `--h-*` tokens, never from `outcome`.
 - The first read of a repository only sets the baseline of the run notifications.
 - The milestone overview works without GitHub: it falls back to the subjects of the runs.
@@ -11,9 +10,7 @@
 ## Pane status
 
 - A run is linked to a pane only through `host["poimen.terminal"]`, not the `paneOf` fallback.
-- A running run keeps its pane `working` after Stop.
-  An attention of the run blocks the pane only when no task is left open: a gate for the human does not block the session while the run still works.
-- The rule is applied to the snapshot, so every status display agrees.
+- The pane status rule of a run (`pane-status.ts`) is applied to the snapshot, so every status display agrees.
   `map_hook` stays unchanged (harness independent), and remote terminals and the TUI do not get the rule.
 
 ## Lead runs and task terminals
@@ -35,5 +32,5 @@
 
 ## Decisions
 
-- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation" (records) and "Cloud runs" (read with `gh`, polled while the app runs, finished runs cached).
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation" and "Cloud runs".
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Lead runs".

@@ -2,7 +2,7 @@
 
 ## Decisions
 
-- [ADR 0022](../../adr/0022-first-run-setup-without-network-calls.md): first-run setup: skippable local steps, no network call of its own; it says what each step may write.
+- [ADR 0022](../../adr/0022-first-run-setup-without-network-calls.md)
 
 ## Notes
 

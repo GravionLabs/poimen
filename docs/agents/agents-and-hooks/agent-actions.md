@@ -1,6 +1,5 @@
 # Agent actions and run badges
 
-- Actions are prompt templates so that poimen starts agents without knowing a skill.
 - Project actions apply only when the project is trusted.
   They are edited in the config file only; the settings list them read-only.
 - Placeholders expand in one pass into one argv element, so a title cannot inject a placeholder or an argument.
@@ -12,4 +11,4 @@
 
 ## Decisions
 
-- [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.
+- [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md)

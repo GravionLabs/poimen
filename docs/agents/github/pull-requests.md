@@ -8,7 +8,6 @@
 
 ## Checks
 
-- A check result seen for the first time (app start, a new commit) is not news; each head commit is reported once.
 - The watcher polls every 30 s while a watched pull request has a pending check, which matches the client cache.
 - The failed check log is read only for an Actions run of the repository itself, with digit-only ids, because the URL comes from GitHub data.
   Only the end of a long log is kept.

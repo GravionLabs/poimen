@@ -1,8 +1,6 @@
 # Crates
 
-- `default-members` cover all crates, so a plain `cargo nextest run` in `src-tauri` runs everything.
-- `poimen-core` is free of Tauri, so the app, the server and the console can share it.
-  What needs a `Backend` stays in thin modules of the app crate that re-export core; Tauri commands stay there too.
+- What needs a `Backend` stays in thin modules of the app crate that re-export `poimen-core`; Tauri commands stay there too.
 - The build-time channel (`POIMEN_CHANNEL`: `stable`, or `rc` for pre-releases) names every path that two installations could share (`Channel::named`).
   A new such path goes through it.
   `socket_path` ignores a `POIMEN_SOCKET` that is the other channel's default.
@@ -16,5 +14,5 @@
 
 ## Decisions
 
-- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation": sessions of scripted runs are one `poimen-client` operation, interactive, with JSON-line records.
-- [ADR 0037](../../adr/0037-phone-app-and-relay.md): the relay joins outbound connections of machine and phone, holds no key that decrypts and keeps nothing on disk.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation".
+- [ADR 0037](../../adr/0037-phone-app-and-relay.md)

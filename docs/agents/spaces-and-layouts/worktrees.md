@@ -2,7 +2,7 @@
 
 ## Task and pull request worktrees
 
-- An existing worktree is never modified, and git runs with argv only.
+- An existing worktree is never modified.
 - The folder form of `worktreeDir` is added to `info/exclude` once, when it is inside the repository and not already ignored.
 - On Windows, paths that git prints with `/` are written with `\` (`worktree::listed_path`), and folder names come from `worktree_names.rs`.
 - A new task branch starts from `origin/release/next`, else the default branch of `origin`, after a fetch.
@@ -11,7 +11,6 @@
 
 ## Copied ignored files
 
-- Files are copied only into a worktree that was just created.
 - `.worktreeinclude` is part of the trust hash and listed as `worktree copy`, so a repository with only that file is asked too.
 - Sources and gate are those of the main worktree.
 - The copy never follows a symlink, never overwrites and refuses a source outside the main root or inside the new worktree.

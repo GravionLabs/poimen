@@ -2,8 +2,7 @@
 
 ## Project trust
 
-- One `trust::Sources` reads the project files once: hash, listed commands and layout all come from that read, so what was trusted is what runs.
-- Any runner of setup, teardown, verify (the server, after a report or `terminal.verify`), commands or presets goes through `trust::gate` with the same `Sources`.
+- Any runner of setup, teardown, verify (the server, after a report or `terminal.verify`), commands or presets goes through `trust::gate` with the `trust::Sources` of one read.
 - `space.create` asks before it creates anything.
 
 ## Agent script trust
@@ -15,10 +14,10 @@
 
 ## Schedule consent
 
-- A plain hash is a trust without the consent; a save of other content drops the consent.
+- A save of other content drops the schedule consent.
 - Every change of a stored trust or a script file registers or removes the schedule on the local server.
   A reconcile at every session start covers changes made while the app was closed, with the local spaces only, never a remote one.
 
 ## Decisions
 
-- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" ("Storage and trust") and "Limits and consent": trust per file and the schedule consent.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" ("Storage and trust") and "Limits and consent".

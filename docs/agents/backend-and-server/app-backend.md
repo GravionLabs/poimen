@@ -1,14 +1,11 @@
 # App backend and server lifecycle
 
-- `Backend` is the sum of one trait per topic (`backend.rs`); a function that needs one topic takes that trait.
-- A trait method has a default only when it is built from other methods, never one that refuses.
-  `FakeBackend` panics with the method's name for a call it has no answer for.
+- `FakeBackend` panics with the method's name for a call it has no answer for.
 - A terminal without a leaf in its tab's split tree (exited, or from a server without trees) gets a tab of its own in the snapshot, so none is lost.
 - The server builds layouts (`create_space_with_layout`, `apply_layout`), so that it gates the project file behind trust.
 - The server is never stopped by the app, except by a restart or "Quit poimen and stop server" that the user confirmed, and by the automatic restart below.
   A restart passes `keep_terminals`; the quit ends every terminal.
 - An older or incompatible server is reported as such; a second server is never started.
-- On Linux with systemd the server starts in a `systemd-run --user --scope` unit of its own, so that it does not belong to the unit of the app; a plain child is the fallback.
 - A Linux AppImage runs a per-version copy of the server, so its hooks call the stable link (`poimen_server::stage_root`, `prepare`).
 - A GUI app does not get the login-shell `PATH`, so `gh`, `node` and the server are searched with `gui_path.rs`.
 
@@ -31,4 +28,4 @@ The server is restarted without a question only when nothing would be lost (ADR 
 
 ## Decisions
 
-- [ADR 0009](../../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md): an update or crash of the server keeps terminals.
+- [ADR 0009](../../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)

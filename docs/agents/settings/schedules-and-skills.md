@@ -2,7 +2,7 @@
 
 ## Schedules
 
-- Only the local server has schedules; machines have none.
+- The schedules of a machine's scripts: [`remote-machines/scripts-and-schedules.md`](../remote-machines/scripts-and-schedules.md).
 - There is no schedule event, so the views poll `schedule.list`; the status bar hint and the quit confirmation poll for the life of the app.
 - A failed read (older or unreachable server) empties the hint.
 
@@ -19,4 +19,4 @@
 
 ## Decisions
 
-- [ADR 0021](../../adr/0021-mcp-2026-07-28-and-its-extensions.md): MCP `2026-07-28`: tasks, events and skills, opt-in.
+- [ADR 0021](../../adr/0021-mcp-2026-07-28-and-its-extensions.md)

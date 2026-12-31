@@ -1,10 +1,9 @@
 # Resources per terminal and keep awake
 
 - `terminal.list` fills the memory, CPU and port fields on its copies; events and `server.json` never carry them.
-- Memory is PSS on Linux, so that shared pages are not counted once per process; a process whose `smaps_rollup` cannot be read counts with its RSS.
+- Memory is PSS on Linux so that shared pages are not counted once per process.
 - A CPU value is the load between two table reads: `%cpu` of procps is a lifetime average and read several hundred percent for processes that had just started.
   A child that exited between two reads is not counted, as its CPU time is gone from the table.
-- Linux `ps` gives `time` only in whole seconds, so the CPU time comes from `/proc/<pid>/stat` there.
 - `terminal.processes` reads a fresh `ps` table per request (two without a recent record) and is not part of `terminal.list`.
 - Listening ports are not read on Windows.
 - The history sampler runs only while a running terminal has a child, and its thread ends itself.

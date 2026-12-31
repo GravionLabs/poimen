@@ -6,7 +6,6 @@
 - The code fence of the prompt is longer than any backtick run in the quoted lines.
 - A prompt over 4 000 characters is written to a file in the worktree's agent state directory instead.
   That write refuses symlinked directories, never overwrites and adds the directory to the repository's `info/exclude`.
-- "Send to agent" on a selection adds a comment with an empty note and sends at once; with several agents and none picked it stays pending and the panel asks.
 - The preview tab has comments only for a file inside a space or task repository, and none while editing.
 - Stored line numbers are those of the file as last read: a comment made during an edit is mapped back, and a new read moves the stored ones.
 - An open comment box is kept only on a user action, never from a reload: after a file is picked the diff editor briefly shows the new path with the old file's text.

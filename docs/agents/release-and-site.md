@@ -20,7 +20,7 @@ How it works is in `docs/updater.md`.
 
 ## Pictures and videos
 
-- `flow-subagents-*.png` is not produced by `scripts/screenshots.mjs`: a transcript of subagents is not in the demo data yet.
+- `flow-subagents-*.png` is not produced by `scripts/screenshots.mjs`.
 - In `scripts/screenshots/views.mjs` a terminal is waited for with `terminalShows`: a canvas has no text.
 - `POIMEN_DEMO_PORT=<port>` moves the demo server when another app's demo holds 1422: a server that answers on the port is reused as is.
 - The tape of the console video runs `console-env.sh tui`, never a bare `poimen`, which would reach the user's server.

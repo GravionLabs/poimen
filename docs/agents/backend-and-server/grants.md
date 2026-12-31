@@ -5,8 +5,7 @@
   A downgrade to a server that does not know a field therefore drops them too, which is fail-safe: the leads ask per call.
 - A restored grant is checked again like a new request (lead alive, end within bounds, spaces present).
   Pending asks are not persisted.
-- Ended grants are kept for a while so that a lead learns why its grant is gone.
-  The grant id in a check only ever turns a question into a refusal.
+- The grant id in a check only ever turns a question into a refusal.
 - A confirmed request and a revoke change and persist under the state lock, and fail after the server stopped writing, so the next server never undoes an answered revoke.
 - A question's answer is handed out once; a restart forgets open questions.
 - The running count reads reported agent status, so a burst of starts can exceed `max_agents` by the starts in flight.

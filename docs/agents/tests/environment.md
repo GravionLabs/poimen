@@ -6,14 +6,9 @@
 On Unix a set `TEST_TMPDIR` takes the place of `/tmp`; `test-dirs` adds up to 21 bytes to it, so there it may have 19 bytes, else the tests refuse the base as too long.
 A test that needs a short base of its own takes `test_tmpdir::base()`, not a literal `/tmp`, or the check does not see it.
 
-A test that needs a directory under `temp_dir()` creates it with `tempfile::TempDir` (a dev-dependency) and keeps the guard in a variable for as long as it uses the path: the directory is removed when the guard drops, also when the test panics.
-A helper returns the guard with the path (`(TempDir, PathBuf)`) or a small wrapper (`TestDir` in `src-tauri/crates/poimen-core/src/test_dir.rs` and `src-tauri/src/test_dir.rs`).
-Do not take the guard as a temporary (`Tracker::new(&helper())` followed by more calls): the directory is gone at the end of the statement.
+Do not take the guard of a test directory (`tempfile::TempDir`, `TestDir`) as a temporary (`Tracker::new(&helper())` followed by more calls): the directory is gone at the end of the statement.
 
-An integration test with a server or a PTY host uses `ServerDir` (`src-tauri/test-support/server_dir.rs`, included with `#[path]`): `dir.serve(server)` serves it, or `dir.watch(&socket)` registers a server the test starts itself.
-On drop the guard shuts every such server down with its terminals, waits until it is done, kills the PTY hosts a server left running and then removes the directory.
-A server takes its `Config` from `dir.config()` (`server_dir::config_in(&path)` for another directory), and the test names only what differs: `let config = Config { home: Some(home), ..dir.config() };`, then `dir.serve(Server::bind(config.clone()).unwrap())` and `Client::new(&config.socket)`.
-A `TempDir` alone is not enough there: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back.
+A `TempDir` alone is not enough for a test with a server or a PTY host: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back, which is why `ServerDir` (`src-tauri/test-support/server_dir.rs`) ends the servers first.
 A server test passes its fakes as `Dependencies` to `Server::bind_with` (after a restart `ServerDir::bind_after_restart_with`), so the server never runs with the real ones.
 What a test changes while the server runs is a fake that can change (a clock that reads an `AtomicU64`), not a setter on `Server`.
 
@@ -26,8 +21,7 @@ A server test that creates spaces from the user config (schedules, for one) give
 
 ## Processes a test starts
 
-A test starts a process with `test_env::command` or `test_env::probe` and a PTY host with `server_dir::pty_host` (`src-tauri/test-support/`).
-The process then has no `POIMEN_*` or `HERDR_*` variable of the run (in a poimen terminal they point at the live server) and a temporary `HOME`.
+`test_env::command`, `test_env::probe` and `server_dir::pty_host` (`src-tauri/test-support/`) cover the process they start.
 Not covered: code that runs inside the test process, an in-process server included, still reads the environment of the run.
 
 ## Records of sandboxes

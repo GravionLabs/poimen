@@ -9,10 +9,9 @@
 
 ## Transcripts and runs
 
-- Transcripts (Flow, Output) of a remote pane are not read: the files are on the machine and the server has no request for them.
 - The machine's server reads its own event directory and attributes a run to a repository by `origin`.
 - A reconnect replays `run.events`; the reducer drops a `seq` it folded already.
-- The `poimen mcp` run tools read the files of the machine they run on, and `poimen --machine` refuses `mcp`: to follow a run of another machine from an agent, run the agent there.
+- To follow a run of another machine from an agent, run the agent there (`console/mcp-reads.md`).
 - "Deliver milestone…" is for local repositories only.
 
 ## Pasted and dropped files

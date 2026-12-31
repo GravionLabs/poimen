@@ -9,4 +9,4 @@
 
 ## Decisions
 
-- [ADR 0028](../../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
+- [ADR 0028](../../adr/0028-user-defined-status-of-a-space-and-a-space-board.md)

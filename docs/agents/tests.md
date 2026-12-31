@@ -2,23 +2,13 @@
 
 A constant that is a wire value or a user-visible contract (a protocol version, a shortcut default) is tested with the literal written out, and the test says why it is frozen.
 
-## Tauri in a spec
+## Specs
 
-A spec provides the fake bridge and does not mock a module of `@tauri-apps` (ratchet `tauri-module-mocks`).
-
-```ts
-const tauri = new FakeTauriBridge(); // src/testing/fake-tauri-bridge.ts
-beforeEach(() => tauri.reset());
-TestBed.configureTestingModule({ providers: [{ provide: TauriBridge, useValue: tauri }] });
-
-tauri.answer("scripts_list", () => list); // a thrown error rejects the call
-tauri.emit("scripts", { dir: "/work/app" });
-expect(tauri.calls("scripts_list")).toEqual([{ dir: "/work/app" }]);
-```
+The specs compile components with JIT and without the signal-input transform: `@Input` and `@Output` decorators, not `input()` and `output()`, in what a spec binds.
+Vitest keeps transformed modules between runs (`fsModuleCache`), keyed by the source of the module only, and a `templateUrl` is inlined at that transform: a change to a component's `.html` alone reaches a spec only with `vitest run --no-fsModuleCache` (or after `--clearCache`).
 
 ## Test directories and processes
 
-Run the Rust tests with `node ../scripts/gate.mjs test-dirs cargo nextest run` (from `src-tauri/`): it fails when they leave a directory behind.
 Read `tests/environment.md` before you write a test that creates files or a socket, or that starts a server, a PTY host or a process.
 On Unix the variable `TEST_TMPDIR` moves the test directories for sockets from `/tmp` to a directory of your choice; `tests/environment.md` has its limits.
 

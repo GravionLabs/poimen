@@ -2,8 +2,7 @@
 
 Transcripts, the Flow tab, token totals, `run.events` and the Runs view.
 
-- `transcripts-and-runs/transcripts.md`: before you touch transcript reading, the Output tab, main agent messages or the text of the agent board cards.
-- `transcripts-and-runs/token-totals.md`: before you touch the token totals of panes, spaces, runs or Flow nodes.
+- `transcripts-and-runs/transcripts.md`: before you touch transcript reading, the Output tab, main agent messages, the text of the agent board cards or the token totals of panes, spaces, runs or Flow nodes.
 - `transcripts-and-runs/flow.md`: before you touch the Flow tab or a Flow editor tab, its graph, its watches or its workers.
 - `transcripts-and-runs/run-events.md`: before you touch `run.events`, the event directory, the attribution of runs or keep-awake for runs.
 - `transcripts-and-runs/run-state.md`: before you touch the run reducer, the app's run file reader, its retention limits or its fixtures.

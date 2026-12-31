@@ -13,4 +13,4 @@
 
 ## Decisions
 
-- [ADR 0021](../../adr/0021-mcp-2026-07-28-and-its-extensions.md): MCP `2026-07-28`: tasks, events and skills, opt-in.
+- [ADR 0021](../../adr/0021-mcp-2026-07-28-and-its-extensions.md)

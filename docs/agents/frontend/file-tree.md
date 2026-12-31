@@ -4,7 +4,7 @@ The backend rules for files: [`changes-and-git/files.md`](../changes-and-git/fil
 
 ## Decisions
 
-- [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): one file tree for the panel and the pane editor.
+- [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)
 
 ## Notes
 

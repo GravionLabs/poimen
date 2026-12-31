@@ -5,7 +5,6 @@
   The bare attribute is the empty string, so a boolean input needs a binding.
 - An `@if` block projects only with a single root element.
   So every item has its own `@if`, and the update switch sits in an `<ng-container ngProjectAs="[slot=end]">`.
-- The update details stay a `position: fixed` section until the updater moves them into the item popover.
 - Density follows the measured width of the items, not breakpoints, and steps down one level on overflow.
   The connection and "N waiting" never shrink.
   Only the two notices may ellipsize, their length is unbounded; `measure` counts their whole width, else a widening window makes the bar step down a level and straight back up.

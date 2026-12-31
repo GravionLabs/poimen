@@ -3,7 +3,6 @@
 The wire side is in `docs/protocol.md`, "Schedules".
 
 - Times are local wall-clock times; only `Timing` of `poimen_core::schedules` maps them to instants, so daylight saving is handled in one place.
-  It uses jiff because chrono is unmaintained and `cargo deny` refuses it.
 - State is persisted before a start: no successful write, no start.
   A registration is persisted before the request answers.
 - A due time that cannot run (script removed, changed, untrusted, invalid) is still recorded as skipped with the reason, so the triggers are stored in the registration.
@@ -20,4 +19,4 @@ The wire side is in `docs/protocol.md`, "Schedules".
 
 ## Decisions
 
-- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Scheduler": triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Scheduler".

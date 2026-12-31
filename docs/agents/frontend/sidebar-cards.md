@@ -2,12 +2,9 @@
 
 - Cards are the only sidebar layout; old `sidebar.layout` and `sidebar.agents` keys are ignored without a warning.
   The console TUI has its own tree.
-- The card uses decorator inputs because the specs run without the compiler transform.
-  A spec that overrides the `Sidebar` template calls `inlineSpaceCard()`.
+- A spec that overrides the `Sidebar` template calls `inlineSpaceCard()`.
 - The card never sorts or filters: the list arrives ordered.
   A filter shows a card expanded without changing the stored fold state.
-- Text on the attention tint uses the `-on-active` tokens.
-  `sidebar-contrast.spec.ts` checks it, and the 3:1 contrast of the origin colors.
 - The status dot of a card is the aggregate, so a collapsed card shows the most urgent state.
 - Keys with a modifier, and keys on buttons and inputs, are left alone, so the window shortcuts work.
 - Roving tabindex: header and row buttons are tabbable only while their header or row is the stop.

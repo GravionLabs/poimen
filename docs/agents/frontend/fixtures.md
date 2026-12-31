@@ -1,7 +1,6 @@
 # Component fixtures and screenshots
 
-- `pnpm fixtures:list` and `pnpm fixtures:shot <id>` (or `--all`) show a presentational component without Tauri, light and dark, in `tmp/shots/`.
-  It is not a test and checks nothing.
+- A fixture (`scripts/fixtures.mjs`) is not a test and checks nothing.
 - A fixture file `<component>.fixtures.ts` is added to `src/fixtures/registry.ts`.
   Its names are states ("danger", "overflow").
   A component that needs the backend gets no fixture; use fixed inputs and stubbed services.
