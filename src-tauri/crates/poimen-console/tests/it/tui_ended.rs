@@ -14,8 +14,7 @@ use crossterm::event::{Event as InputEvent, KeyCode, KeyEvent, KeyModifiers};
 use poimen_client::Client;
 use poimen_client::protocol::{AttachMode, TerminalCreate, decode_bytes};
 use poimen_console::session::Error;
-use poimen_console::tui::config::Config;
-use poimen_console::tui::{self, Options, Outcome};
+use poimen_console::tui::{self, Outcome};
 use poimen_server::{Config as ServerConfig, Dependencies, Server};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -49,14 +48,7 @@ fn start(client: &Client) -> Running {
     let (input, rx) = mpsc::channel();
     let screen = Arc::new(Mutex::new(Buffer::empty(Default::default())));
     let client = Client::new(client.socket());
-    let opts = Options {
-        config: Config::default(),
-        home: None,
-        own_terminal: None,
-        machine: false,
-        mirror: Some(screen.clone()),
-        issues: None,
-    };
+    let opts = crate::common::tui_options(&screen);
     let handle = thread::spawn(move || {
         let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
         let stop = AtomicBool::new(false);

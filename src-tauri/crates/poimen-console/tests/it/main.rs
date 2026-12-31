@@ -69,6 +69,7 @@ mod session;
 mod session_run;
 mod settings_compat;
 mod tui;
+mod tui_copy;
 mod tui_ended;
 mod tui_grid;
 mod tui_palette;

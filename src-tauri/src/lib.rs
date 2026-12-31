@@ -20,6 +20,7 @@ mod changes_git;
 mod changes_guide;
 mod changes_op;
 mod changes_stack;
+mod clipboard;
 mod commands;
 mod commit_message;
 mod deep_link;
@@ -254,6 +255,7 @@ pub fn run() {
         .manage(DeliverWatch::default())
         .manage(file_preview::Watches::default())
         .manage(files::Watches::default())
+        .manage(clipboard::SystemClipboard::default())
         .manage(quit::Unsaved::default())
         .manage(deep_link::PendingLink::default())
         .on_window_event(quit::on_window_event)

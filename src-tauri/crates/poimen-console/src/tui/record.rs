@@ -5,6 +5,8 @@ use std::sync::mpsc::Sender;
 use poimen_client::Client;
 use poimen_client::protocol::{DetachReason, Event, decode_bytes};
 
+use super::grid::copy_sequence;
+use super::options::Outer;
 use super::{App, How, Msg, attach_pane, select};
 
 pub(super) fn record(
@@ -26,6 +28,12 @@ pub(super) fn record(
                 let replies = pane.grid.take_replies(&app.palette);
                 if pane.controls() && !replies.is_empty() {
                     let _ = pane.writer.input(&String::from_utf8_lossy(&replies));
+                }
+                let controls = pane.controls();
+                for text in pane.grid.take_copied() {
+                    if let Some(sequence) = copy_sequence(&text, focused, controls) {
+                        pass_on(&app.outer, &sequence);
+                    }
                 }
             }
         }
@@ -58,4 +66,13 @@ pub(super) fn record(
             app.panes.remove(at);
         }
     }
+}
+
+/// Writes `sequence` to the terminal the TUI runs in, between two frames. A failure is the next
+/// frame's to report: it writes to the same terminal.
+fn pass_on(outer: &Outer, sequence: &str) {
+    let mut out = outer.lock().unwrap_or_else(|e| e.into_inner());
+    let _ = out
+        .write_all(sequence.as_bytes())
+        .and_then(|()| out.flush());
 }

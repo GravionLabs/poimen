@@ -44,6 +44,8 @@ import {
   taskNumberOf,
   type TaskLink,
 } from "./links";
+import { copyFromProgram } from "./osc52";
+import { ansiColors, cssVar } from "./terminal-colors";
 import { matchLabel, searchDecorations, TerminalSearch, type Searchable } from "./search";
 import { Icon } from "../ui/icon/icon";
 
@@ -60,41 +62,6 @@ export const REATTACHING = "poimen-server is not reachable; attaching again…";
 export interface ModeState {
   mode: Mode;
   blocked: string | null;
-}
-
-export function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-const ANSI_NAMES = [
-  "black",
-  "red",
-  "green",
-  "yellow",
-  "blue",
-  "magenta",
-  "cyan",
-  "white",
-  "brightBlack",
-  "brightRed",
-  "brightGreen",
-  "brightYellow",
-  "brightBlue",
-  "brightMagenta",
-  "brightCyan",
-  "brightWhite",
-] as const;
-
-/** The 16 ANSI colors: Ghostty's `palette` entries over `--term-ansi-0..15`; a missing token leaves xterm's default. */
-function ansiColors(
-  palette: readonly (string | null)[] = [],
-): Partial<Record<(typeof ANSI_NAMES)[number], string>> {
-  const colors: Partial<Record<(typeof ANSI_NAMES)[number], string>> = {};
-  ANSI_NAMES.forEach((name, i) => {
-    const value = palette[i] || cssVar(`--term-ansi-${i}`);
-    if (value) colors[name] = value;
-  });
-  return colors;
 }
 
 // The live terminal of a tab: it exists while visible and, `hidden`, for a short time after
@@ -191,6 +158,8 @@ export class TerminalView implements OnDestroy, Searchable {
   private generation = 0;
   /** The mode of the stream being opened or running (what the CLI child was spawned with). */
   private attempt: Mode = "observe";
+  /** xterm is past the snapshot of the running controller stream: what it parses now is new. */
+  private live = false;
 
   constructor() {
     afterNextRender(() => void this.start(false));
@@ -330,6 +299,11 @@ export class TerminalView implements OnDestroy, Searchable {
       new WebLinksAddon(taskLinkHandler(open, (link) => this.startTask(link))),
     );
     this.registerFileLinks(term);
+    copyFromProgram(term, this.injector, () => ({
+      mode: this.attempt,
+      live: this.live,
+      visible: this.body().nativeElement.offsetParent !== null,
+    }));
     term.open(this.body().nativeElement);
     // Inline images (sixel and iTerm); live only, the server snapshot carries none. Limits keep a
     // flood of images from growing the webview: 16 Mpixel per image, 32 MB of stored images.
@@ -588,6 +562,7 @@ export class TerminalView implements OnDestroy, Searchable {
   private async connect(mode: Mode, takeover: boolean, reattach = false): Promise<void> {
     this.framed = false;
     this.refitAfterSnapshot = false;
+    this.live = false;
     this.attempt = mode;
     const generation = ++this.generation;
     let session: TerminalSession | undefined;
@@ -742,7 +717,9 @@ export class TerminalView implements OnDestroy, Searchable {
       return;
     }
     this.refitAfterSnapshot = false;
+    const generation = this.generation;
     this.term?.write(data, () => {
+      if (generation === this.generation) this.live = true;
       // The snapshot is on the screen: take our own size back and tell the server.
       if (this.attempt !== "control" || !this.session?.open) return;
       this.size = { cols: 0, rows: 0 };

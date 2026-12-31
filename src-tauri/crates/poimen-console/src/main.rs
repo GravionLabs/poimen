@@ -1,8 +1,8 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use poimen_client::Client;
@@ -340,6 +340,7 @@ fn tui(target: &Target) -> ExitCode {
         machine: matches!(target, Target::Machine(_)),
         mirror: None,
         issues: None,
+        outer: Arc::new(Mutex::new(std::io::stdout())),
     };
     let stop = Arc::new(AtomicBool::new(false));
     // Raw mode turns Ctrl+C into a key for the terminal; these arrive from outside (kill, a
