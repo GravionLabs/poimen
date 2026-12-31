@@ -1,7 +1,5 @@
 # Multi-repo tasks
 
-Read before you touch multi-repo task worktrees, their dialog or their cleanup.
-
 ## Create
 
 - An existing local branch is checked out as it is; a branch already checked out in another worktree is an error.
@@ -22,7 +20,5 @@ Read before you touch multi-repo task worktrees, their dialog or their cleanup.
 - Remote machines are out of scope.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0029](../../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.

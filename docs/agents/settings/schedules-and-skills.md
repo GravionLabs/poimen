@@ -1,7 +1,5 @@
 # Schedules, script schedules and MCP skills
 
-Read before you touch the Schedules page, the schedule of a script or `mcp.skills`.
-
 ## Schedules
 
 - Only the local server has schedules; machines have none.
@@ -20,7 +18,5 @@ Read before you touch the Schedules page, the schedule of a script or `mcp.skill
 - The app has no switch: edit `config.json`.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0021](../../adr/0021-mcp-2026-07-28-and-its-extensions.md): MCP `2026-07-28`: tasks, events and skills, opt-in.

@@ -1,7 +1,5 @@
 # Agent sandbox
 
-Read before you touch the sandbox profiles, the `srt` settings or what starts under them (`poimen-server/src/sandbox.rs`).
-
 - `srt` starts bubblewrap with `--new-session`, so sandboxed processes have no controlling terminal: no SIGWINCH from the kernel (the pty host sends it), no `/dev/tty`, and Ctrl-C in cooked mode ends the whole sandbox.
 - `srt` leaves a write path that does not exist out of the sandbox, so the server creates the directories the agent owns first.
 - `srt` sets `TMPDIR` to `/tmp/claude` inside.

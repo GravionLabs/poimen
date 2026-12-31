@@ -1,7 +1,5 @@
 # Creating spaces
 
-Read before you touch `space.create`, `space.apply_layout`, "New space…", a linked issue or the start lane.
-
 ## Server create
 
 - `space.create` without `layout` builds the layout; `layout: false` is the empty space that `Client::create_space` asks for.
@@ -27,8 +25,6 @@ Read before you touch `space.create`, `space.apply_layout`, "New space…", a li
 - A space made any other way has no status, finishing a task never moves it, and an older server ignores `status`.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0028](../../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Starts in another space": without asking, behind a setting.

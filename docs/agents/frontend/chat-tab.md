@@ -1,7 +1,5 @@
 # Chat tab
 
-Read before you touch the chat view of a pane.
-
 - It takes no controller and sends nothing but what `app-prompt-bar` sends.
 - It has its own `Subagents` with `mainEntries: true`.
   `chatItems` treats every user text as a prompt, unlike `transcriptItems` of the Output panel.

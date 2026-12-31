@@ -1,7 +1,5 @@
 # First-run setup and start page
 
-Read before you touch the first-run setup or the empty start page.
-
 ## Decisions
 
 - [ADR 0022](../../adr/0022-first-run-setup-without-network-calls.md): first-run setup: skippable local steps, no network call of its own; it says what each step may write.

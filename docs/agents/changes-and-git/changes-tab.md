@@ -1,7 +1,5 @@
 # Changes tab
 
-Read before you touch the change list, the diff view, its modes or how a diff is read.
-
 ## List and diff
 
 - The base of the diff (`changes_stack`) never fetches.
@@ -26,8 +24,6 @@ Read before you touch the change list, the diff view, its modes or how a diff is
 - A multi-repo task folder shows one independent Changes view per repository; `Space.repos` is server-owned and the app only reads it.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): space panel on the right (Files, Changes, Checks) beside the pane editor.
 - [ADR 0029](../../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.

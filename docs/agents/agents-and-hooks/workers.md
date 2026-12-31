@@ -1,7 +1,5 @@
 # Workers: who started whom, start rules and cleanup
 
-Read before you touch a start by `poimen mcp`, the worktree or cross-space start rule, worker rows or the cleanup of worktrees.
-
 - A starter in another space, or a start cycle, is not nested in the sidebar; the TUI does not nest rows at all.
 - A covered start follows its grant first, then the worktree rule, else the per-call question.
 - A server without a home reads the worktree rule as `ask`, which is why tests without a home keep asking.
@@ -21,7 +19,5 @@ Read before you touch a start by `poimen mcp`, the worktree or cross-space start
 - The deadlines of verify terminals whose reporter was closed are kept in memory only, and a reporter that exited is not listed after a restart: such a verify then ends by itself or by hand.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Worktree starts", "Starts in another space" and "Cleanup of finished worktrees".

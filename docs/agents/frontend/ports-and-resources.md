@@ -1,7 +1,5 @@
 # Ports and terminal resources
 
-Read before you touch port tags, the remote marks of a tab, or the memory and CPU views of the sidebar.
-
 - The tab head shows no port tag, only the tooltip lists ports.
 - A remote tab names its machine once: the icon of the tab head, with no prefix on the label.
   Tooltip, window title, jump palette and notifications keep the name.

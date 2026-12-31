@@ -1,8 +1,6 @@
 # Changes view and git sync
 
 The Changes tab, line comments, findings, fetch/pull, and the file preview, editor and file backend behind them.
-Notes follow the rules in `docs/agents-md-refs/notes.md`.
-Read the topic file before you touch its topic; the topic files name the ADRs of their topic.
 
 - `changes-and-git/changes-tab.md`: before you touch the change list, the diff view, its modes or how a diff is read.
 - `changes-and-git/comments-and-findings.md`: before you touch line comments, review findings, review threads, the review guide, sending to an agent or the line number menu.

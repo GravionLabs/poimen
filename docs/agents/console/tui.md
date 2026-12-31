@@ -1,7 +1,5 @@
 # TUI
 
-Read before you touch the TUI: keys, mouse, sidebar, palette, attention or config reload.
-
 - ratatui and crossterm are dependencies of `poimen-console` only.
 - The TUI never attaches to the terminal it runs in (`POIMEN_TERMINAL_ID`).
 - The mouse reports no motion, and the characters of a report that arrives split after its `ESC` are dropped: split motion reports were typed into the pane.
@@ -19,7 +17,5 @@ Read before you touch the TUI: keys, mouse, sidebar, palette, attention or confi
 - A config reload keeps the last valid config when the file is invalid, and a prefix that is already pressed stays pending.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): tabs and splits owned by the server, shared code in `poimen-core`.

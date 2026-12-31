@@ -1,7 +1,5 @@
 # Shortcuts, snippets, palette and pinned scripts
 
-Read before you touch the Keyboard page, snippets, the palette's sources and hidden entries or pinned scripts.
-
 ## Shortcuts
 
 - Recording listens on `window` in the capture phase, so the app's own shortcuts do not fire.

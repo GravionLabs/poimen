@@ -1,7 +1,5 @@
 # PTY byte path: measurement
 
-Read before you change the encoding, buffering or backpressure of PTY output, or propose binary frames.
-
 ## Backpressure
 
 A slow reader must stall the PTY reader, never lose the client.

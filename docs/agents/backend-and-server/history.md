@@ -1,7 +1,5 @@
 # Terminal history, ended terminals and resume
 
-Read before you touch the history log, the rebuild after a restart, ended terminals or their resume.
-
 - Only live output is logged, not the replay of an adopted host's ring, except where the log lacks it.
 - A log always starts at a checkpoint, so eviction cuts only at one.
   The log can stay above its cap when the only checkpoint is far back.
@@ -16,8 +14,6 @@ Read before you touch the history log, the rebuild after a restart, ended termin
 - The last agent session of a terminal is kept after `/clear` and `gone`, so that an ended terminal can still resume it.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0015](../../adr/0015-terminal-history-log-on-disk.md): terminal history log on disk.
 - [ADR 0014](../../adr/0014-hibernate-idle-agents.md): a resume types the harness's resume command, as after hibernation.

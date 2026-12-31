@@ -1,7 +1,5 @@
 # File preview tab
 
-Read before you touch the preview tab, its Markdown, table or image rendering, or find and go to line in an editor.
-
 ## Tab
 
 - At most one pinned tab per file; two open files with one name get the parent directory in the title.

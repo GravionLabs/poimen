@@ -1,7 +1,5 @@
 # Task picker
 
-Read before you touch the task picker, starting a task for an issue or opening an item from a link.
-
 ## Notes
 
 - The picker only returns the choice; starting the task is separate.

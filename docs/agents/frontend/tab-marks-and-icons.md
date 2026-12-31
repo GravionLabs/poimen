@@ -1,7 +1,5 @@
 # Unread marks, icons and tooltips
 
-Read before you touch attention marks, pane icons, the jump palette or tooltips.
-
 - A pane counts as viewed only while the user is present: window visible and focused, and recent input.
   An agent that finishes on screen while the user is away stays unread, and the mark clears on the first input, not on focus.
   Presence listens for keydown in the capture phase, because xterm stops it.

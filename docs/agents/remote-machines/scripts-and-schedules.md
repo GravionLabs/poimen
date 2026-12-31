@@ -1,7 +1,5 @@
 # Agent scripts and schedules on a machine
 
-Read before you touch agent scripts or scheduled runs of a remote space.
-
 ## Decisions
 
 - [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" and "Scheduler" ("Remote machines"): format and trust; the local server holds the schedule.
@@ -12,7 +10,7 @@ Read before you touch agent scripts or scheduled runs of a remote space.
 - Trust is keyed `<machine>::<root>`, so a local trust or one of another machine never counts, and a renamed machine asks again.
 - A run reads the script once, asks for trust on exactly that read and starts it with `--expect-sha256`; every refusal happens before anything is created.
 - The Scripts tab of a remote space is read-only.
-- The machine's `scripts.list` also lists the gh-aw workflows of `.github/workflows/` (#1888); `scripts_remote_run` takes the place and reads `.github/workflows/<file>` there, and an older server lists none.
+- The machine's `scripts.list` also lists the gh-aw workflows of `.github/workflows/`; `scripts_remote_run` takes the place and reads `.github/workflows/<file>` there, and an older server lists none.
 - Not done: user scripts of the machine, and `{selection}` for a remote run (it needs `file.write`).
 
 ## Schedules

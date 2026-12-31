@@ -1,7 +1,5 @@
 # Restart and first start
 
-Read before you touch the rebuild of spaces after a server restart or the seeded defaults.
-
 ## Rebuild
 
 - Spaces persist with their `cwd`, but terminals come back only when their PTY host is adopted, so a space can be left without terminals.

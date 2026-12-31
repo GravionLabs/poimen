@@ -1,6 +1,5 @@
 # Phone app
 
-Read before you touch `mobile/`: the phone app, its pairing and its sessions through the relay.
 Setup and build are in `mobile/README.md`; the decisions in [ADR 0037](../../adr/0037-phone-app-and-relay.md).
 
 - The phone learns of the user's confirmation only by a session the machine accepts: an unconfirmed key gets its stream closed without an answer, so the app tries a session every 2 s until the offer ends, when the server drops the pending request too.

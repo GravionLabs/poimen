@@ -1,6 +1,5 @@
 # Schedules
 
-Read before you touch `poimen-server/src/scheduler/`, schedules of commands or scripts, or schedule alerts.
 The wire side is in `docs/protocol.md`, "Schedules".
 
 - Times are local wall-clock times; only `Timing` of `poimen_core::schedules` maps them to instants, so daylight saving is handled in one place.
@@ -20,7 +19,5 @@ The wire side is in `docs/protocol.md`, "Schedules".
 - The limits inside a triggered run belong to the script runner (`--triggered`), not the server.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Scheduler": triggered runs of agent scripts, scheduled by `poimen-server`.

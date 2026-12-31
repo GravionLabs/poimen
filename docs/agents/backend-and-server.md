@@ -1,8 +1,6 @@
 # Backend, server and protocol
 
 poimen-server, its protocol, the client, the PTY host and the app's backend that talks to them.
-Notes follow the rules in `docs/agents-md-refs/notes.md`.
-Read the topic file before you touch its topic.
 
 - `backend-and-server/app-backend.md`: before you touch the `Backend` trait, `poimen_backend.rs`, a Tauri command or the start and restart of the server.
 - `backend-and-server/crates.md`: before you move code between the crates, add a path that two installations could share or touch `poimen-relay`.
@@ -20,7 +18,4 @@ Read the topic file before you touch its topic.
 
 ## Decisions
 
-Read the ADRs that bind your change before you make it; the topic files name those of one topic.
-
 - [ADR 0042](../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): own backend `poimen-server`, the only one; agent status from hook reports, not from screen heuristics; one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
-- [ADR 0009](../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md): a stable `poimen-pty-host` per terminal; an update or crash of the server keeps terminals.

@@ -1,7 +1,5 @@
 # Terminal streams
 
-Read before you touch `terminal.attach`, the emulator grid, snapshots, output coalescing or prompt drafts.
-
 - The snapshot and the raw bytes are handed over under one lock per terminal, so no byte is lost or repeated.
 - A client with a full queue never blocks the PTY.
   The controller is detached; an observer is marked lagging, its records are dropped and it then gets a fresh snapshot.
@@ -16,7 +14,5 @@ Read before you touch `terminal.attach`, the emulator grid, snapshots, output co
   It needed no `PROTOCOL_VERSION` step: an older server answers `unknown_method` and the app ignores it.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0014](../../adr/0014-hibernate-idle-agents.md): hibernate idle agents, off by default.

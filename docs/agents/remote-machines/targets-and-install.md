@@ -1,7 +1,5 @@
 # Targets and server install
 
-Read before you touch which systems are a target, or install and update of the server from the app.
-
 ## Decisions
 
 - [ADR 0013](../../adr/0013-install-poimen-server-on-a-machine-from-the-app.md): install `poimen-server` on a machine from the app, confirmed and checksum verified.

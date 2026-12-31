@@ -1,7 +1,5 @@
 # Token totals
 
-Read before you touch the token totals of panes, spaces, runs or Flow nodes.
-
 - Claude Code writes several lines per assistant message: count each message id once, and the last line wins.
   Totals include the subagent files.
 - A failed watch keeps the last samples of its terminal, so an offline machine keeps its numbers.

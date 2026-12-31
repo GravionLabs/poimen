@@ -1,7 +1,5 @@
 # The `gh` client
 
-Read before you touch the `gh` client, its cache or errors, or add a `gh` write.
-
 ## Decisions
 
 - [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): GitHub views native in poimen over the `gh` CLI.

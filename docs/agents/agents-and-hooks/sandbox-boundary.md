@@ -1,7 +1,5 @@
 # Agent sandbox: the boundary
 
-Read before you touch what a sandboxed process can make poimen do: its socket and requests (`poimen-server/src/sandbox/access.rs`), git outside the sandbox, the hidden sockets.
-
 - A repository names programs in its configuration, and git outside the sandbox runs them.
   So each start records what it may write (`sandbox_roots`, kept until the repository is gone), and poimen's git (`git_command`) opens a repository there only through a git directory whose `config` the profile denied from the first start on; a repository made inside a sandbox shows no git state.
   In a sandboxed worktree poimen's git runs no hooks, also not for a commit from the Changes tab: a hook usually starts files of the worktree.

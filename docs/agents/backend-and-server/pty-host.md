@@ -1,7 +1,5 @@
 # PTY host
 
-Read before you touch `poimen-pty-host`, the server's side of the host connection or how the host binary is shipped.
-
 - The host only holds the PTY and the child; it never interprets output.
   Keep it small on purpose: it is not updated with the server.
 - With systemd each new host gets a transient scope of its own: `systemd-oomd` kills a whole cgroup, and hosts that shared the server's scope all died with one terminal's build, the server too.
@@ -27,7 +25,5 @@ Read before you touch `poimen-pty-host`, the server's side of the host connectio
   A test in `poimen-pty-host/tests/it/host.rs` checks this in the CI `windows` job.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0009](../../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md): a stable `poimen-pty-host` per terminal.

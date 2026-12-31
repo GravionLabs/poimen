@@ -1,6 +1,5 @@
 # File tree
 
-Read before you touch the file tree, its menu, its git marks or how a file opens from it.
 The backend rules for files: [`changes-and-git/files.md`](../changes-and-git/files.md).
 
 ## Decisions

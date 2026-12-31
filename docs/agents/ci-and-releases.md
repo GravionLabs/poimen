@@ -1,20 +1,12 @@
 # CI and releases
 
 The workflows, Renovate, security features, packaged builds, macOS signing and the release flow.
-Notes follow the rules in `docs/agents-md-refs/notes.md`.
-Read the topic file before you touch its topic.
 The contributor rules (branches, merge methods, versioning, what `release.yml` does) are in `CONTRIBUTING.md`, "Releases"; change them there.
 
 - `ci-and-releases/ci-workflow.md`: before you touch `ci.yml`, its required checks, `check:changed`, the ratchets job or the issue forms.
 - `ci-and-releases/dependencies-and-security.md`: before you touch Renovate, action pins, cargo-deny or a security feature.
 - `ci-and-releases/builds-and-signing.md`: before you touch sidecars, the server archive, the `poimen://` scheme, the portable build or macOS signing.
-- `ci-and-releases/release-flow.md`: before you touch the release steps, pre-releases, the Homebrew cask or the changelog.
-
-## Systems CI tests
-
-- Linux (`ubuntu-24.04`): the frontend, the server crates and the app crate.
-- Windows (`windows-latest`): the server crates without `poimen-relay`; the app crate is only linted.
-- macOS (`macos-latest`, Apple silicon): the server crates; not the app crate, the Tauri build, the agent sandbox or e2e.
+- `ci-and-releases/release-flow.md`: before you touch the release steps, pre-releases, the Homebrew cask, the AUR package or the changelog.
 
 ## Decisions
 

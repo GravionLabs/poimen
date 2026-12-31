@@ -1,6 +1,5 @@
 # Dialogs and context menus
 
-Read before you touch a dialog, the dialog shell or a context menu.
 The rules are in the [UI style guide](../../STYLEGUIDE.md).
 
 - The dialog shell and `Icon` use decorator inputs because the specs run without Angular's compiler transform.

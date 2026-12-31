@@ -1,7 +1,5 @@
 # Usage limits and the start gate
 
-Read before you touch limit readings, their polling or the start gate.
-
 - Readings are kept in memory only.
   A failed poll keeps the last reading and records the error without the token; 429 and network errors back off.
 - Accounts are polled only while a terminal runs a Claude agent of them or a client is subscribed.
@@ -14,7 +12,5 @@ Read before you touch limit readings, their polling or the start gate.
 - The Copilot quota is in `agents-and-hooks/limits.md`.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0033](../../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.

@@ -1,7 +1,5 @@
 # Terminal view
 
-Read before you touch search, file links, copying by a program or an ended terminal.
-
 - File links resolve one buffer line at a time, so a path wrapped over two lines is not found.
   Only existing files are linked.
   A pane of a remote machine has no links.

@@ -1,7 +1,5 @@
 # Open in editor and terminal history
 
-Read before you touch "Open in Editor" or the `terminalHistory` setting.
-
 ## Open in editor
 
 - Without `editor`, the first preset on the login shell's `PATH` is used.
@@ -20,7 +18,5 @@ Read before you touch "Open in Editor" or the `terminalHistory` setting.
 - The log itself: [`backend-and-server/history.md`](../backend-and-server/history.md).
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0015](../../adr/0015-terminal-history-log-on-disk.md): terminal history log on disk.

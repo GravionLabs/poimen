@@ -1,7 +1,5 @@
 # Server state and logs
 
-Read before you touch `server.json`, its backup or the server and host logs.
-
 - `server.json` is written on every change and before a `server.shutdown` that keeps the terminals.
   After that write the server is `stopped` and never writes again, so it cannot undo what the next server does.
 - `tab.*` and `space.changed` events are published under the same lock as the terminal change.

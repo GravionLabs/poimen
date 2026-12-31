@@ -1,7 +1,5 @@
 # Repositories and source roots
 
-Read before you touch `repo.ensure` or the repository list and clone of a source root.
-
 - The server lists and clones, so a machine uses its own source roots.
 - A directory counts as the clone only when its `origin` is that repository.
   An existing target that is anything else is a `conflict` and is never written into.
@@ -11,7 +9,5 @@ Read before you touch `repo.ensure` or the repository list and clone of a source
 - Tests fake `gh`, `az` and `git` in the `Dependencies` of the server.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0030](../../adr/0030-azure-devops-access-and-source-roots.md): Azure DevOps through the `az` CLI and source roots.

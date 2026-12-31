@@ -1,7 +1,5 @@
 # Agent transcripts
 
-Read before you touch transcript reading, the Output tab, main agent messages or the text of the agent board cards.
-
 - Transcripts are only read, and the format belongs to the agent's CLI: unknown entry types and fields are skipped, and missing or malformed usage is `None`, never an error.
 - GitHub Copilot CLI is mapped onto the same wire types as Claude Code, so the frontend has no Copilot-specific code.
 - The session file of Codex CLI is parsed from its source at tag `rust-v0.180.0`, not from a real file: a shape that differs shows as a missing message.

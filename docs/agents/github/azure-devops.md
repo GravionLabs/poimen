@@ -1,7 +1,5 @@
 # Azure DevOps
 
-Read before you touch the `az` client, Azure DevOps pull requests or work items.
-
 ## Decisions
 
 - [ADR 0030](../../adr/0030-azure-devops-access-and-source-roots.md): Azure DevOps through the `az` CLI and source roots.

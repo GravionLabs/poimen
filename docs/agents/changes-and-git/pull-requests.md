@@ -1,7 +1,5 @@
 # Pull requests from the Changes tab
 
-Read before you touch "Create pull request", stacked pull requests or the pull requests of a task space.
-
 ## One repository
 
 - The button needs a pushed branch that is not the base and has no open pull request; that is read fresh with every list, and an error hides the button.
@@ -18,7 +16,5 @@ Read before you touch "Create pull request", stacked pull requests or the pull r
 - A failure stops the run, keeps the fields and links what was created.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0029](../../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.

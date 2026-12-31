@@ -1,7 +1,5 @@
 # Remote spaces
 
-Read before you touch actions on remote spaces, their ids, events, runs, or pasted and dropped files.
-
 ## Ids and actions
 
 - Ids of a machine are qualified `<machine>::<id>`; a command with such an id never reaches the local backend, and returned ids are qualified again.
