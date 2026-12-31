@@ -1,7 +1,8 @@
-/* Lint probe (#1367): a hard-coded color and font size that the helix-lint preset reports. */
+/* Lint probe (#1367): a hard-coded color and font size and a control color token that the helix-lint preset reports. */
 .probe {
   color: #123456;
   font-size: 13px;
+  --h-button-primary-background: red;
 }
 
 button {
