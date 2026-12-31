@@ -40,14 +40,5 @@ An area file in `docs/agents/` is an index: read it, then the topic files whose 
 
 ## Verification
 
-```sh
-pnpm check && pnpm lint && pnpm format:check && pnpm test && pnpm build
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && node ../scripts/gate.mjs test-dirs cargo nextest run && cargo test --doc
-pnpm ratchets
-```
-
-A session runs the tests of what it changed, format, lint and type check of the changed files, and `pnpm ratchets`; the gate and the full suites run in CI, not in a session.
-The gate is `pnpm check:changed` (`pnpm check:changed [base]` for another base than `origin/release/next`).
-Run it here only when the change is about these checks themselves or a person asks for it, once and never two at the same time.
-When a check of the pull request fails, run that test or step here before you push the fix.
-Run `pnpm ratchets` alone and before build and tests; a fix only a ratchet asked for needs it and the touched tests, not the full suite again.
+A session runs the tests of what it changed (Rust: `node ../scripts/gate.mjs test-dirs cargo nextest run <filter>` from `src-tauri`), format, lint and type check of the changed files, and `pnpm ratchets`.
+The gate is `pnpm check:changed`; it and the full suites run in CI, not in a session.

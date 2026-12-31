@@ -42,9 +42,9 @@ Needs the Rust toolchain (`rustup`, the version comes from `rust-toolchain.toml`
 | Frontend tests | `pnpm test` |
 | Frontend build | `pnpm build` |
 | Rust tests | `cd src-tauri && node ../scripts/gate.mjs test-dirs cargo nextest run && cargo test --doc` (`cargo install cargo-nextest --locked`) |
-| Lint | `cd src-tauri && cargo clippy --all-targets -- -D warnings` |
+| Rust format and lint | `cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings` |
 
-The full list of verify commands, the ratchets and `pnpm check:changed` are in [AGENTS.md](AGENTS.md), "Verification".
+What a session runs, the ratchets and the gate are in [AGENTS.md](AGENTS.md), "Verification".
 
 CI (`.github/workflows/ci.yml`, built on GravionLabs/ci) runs the frontend checks and `cargo fmt`, `clippy` and the tests of `src-tauri` on every pull request, on `windows-latest` the tests of the server crates and `clippy` of the app crate, and on `macos-latest` (Apple silicon) `clippy` and the tests of the server crates; its gate job `ci` and the `pr-checks / PR checks` job are the required checks.
 
