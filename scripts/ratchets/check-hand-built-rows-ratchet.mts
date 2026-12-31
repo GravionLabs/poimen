@@ -4,8 +4,4 @@
 import { handBuiltRows } from "./checks.mjs";
 import { ratchet, root } from "./ratchet.mts";
 
-ratchet(
-  "hand-built-rows",
-  handBuiltRows(root),
-  "use hx-list-row in an hx-list (docs/agents/frontend/forms-and-rows.md)",
-);
+ratchet("hand-built-rows", handBuiltRows(root), "use hx-list-row in an hx-list");

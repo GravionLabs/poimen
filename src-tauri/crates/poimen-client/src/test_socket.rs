@@ -1,5 +1,5 @@
 //! A socket path in a fresh private directory, for the tests of the client. Keep the guard: it removes the
-//! directory when it drops, also when the test panics (`docs/agents/tests.md`).
+//! directory when it drops, also when the test panics.
 use std::path::PathBuf;
 
 /// The environment of the processes the tests below start.

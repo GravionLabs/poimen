@@ -1,5 +1,5 @@
-//! The Tauri commands of the app: the commands that used to live in `lib.rs`, one module per area
-//! (`docs/agents/*.md`), and the one handler list of every command (#1659).
+//! The Tauri commands of the app: the commands that used to live in `lib.rs`, one module per area,
+//! and the one handler list of every command (#1659).
 //!
 //! A new command is a `pub(crate)` function with `#[tauri::command]` in its area module (or in the
 //! module of its feature) plus one line at its alphabetical place (by command name) in its group of

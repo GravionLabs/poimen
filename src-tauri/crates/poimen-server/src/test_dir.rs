@@ -2,7 +2,7 @@
 //! A test directory under the system temp directory that is removed when the guard drops, also when
 //! the test panics. A test that makes a directory under `temp_dir()` by hand leaves it behind when an
 //! assertion fails; `pnpm ratchets` (`test-temp-dirs`) rejects that. Keep the guard in a variable for
-//! as long as the test uses the path (docs/agents/tests.md).
+//! as long as the test uses the path.
 use std::ops::Deref;
 use std::path::Path;
 

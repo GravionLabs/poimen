@@ -1,4 +1,4 @@
-# cargo-nextest, the runner of the Rust tests: each test in a process of its own (docs/agents/tests.md).
+# cargo-nextest, the runner of the Rust tests: each test in a process of its own.
 # Doctests are not run by it: `cargo test --doc`.
 
 [profile.default]

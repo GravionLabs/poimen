@@ -1,6 +1,7 @@
 # Server load: recorded runs
 
-How to repeat a run and the limits of CI are in `docs/agents/backend-and-server/server-load.md`.
+Repeat a run with `pnpm load:server --terminals <N>` on release builds of `poimen-server` and `poimen-pty-host` (Linux only; `scripts/server-load.mjs` names the arguments).
+The limits of CI are in `scripts/server-load-limits.json`; they hold for runs of the CI runner only, not for the runs below.
 
 ## Recorded run
 

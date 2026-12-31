@@ -1,4 +1,4 @@
-// The load measurement of the server (#2529, docs/agents/backend-and-server/server-load.md): starts a throwaway
+// The load measurement of the server (#2529): starts a throwaway
 // poimen-server with its own home, state directory and socket, creates N terminals that fill their scrollback and
 // then print at a set rate, and prints one JSON object with the resident memory of the server and of all PTY hosts,
 // the latency of terminal.input, the time until all terminals run and the time until a restarted server has adopted

@@ -35,7 +35,7 @@ serde_json = "1"
 [dev-dependencies]
 # Itself, for the feature: the tests of this crate find no records of the developer's sandboxes.
 poimen-core = { path = ".", features = ["empty-sandbox-records"] }
-# Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
+# Test directories that remove themselves, also when the test panics.
 tempfile = "3"
 
 [lints.rust]
