@@ -20,7 +20,7 @@ test("a frontend file selects the frontend only", () => {
 });
 
 test("docs select nothing", () => {
-  assert.deepEqual(sel("docs/agents/tests.md", "AGENTS.md"), {
+  assert.deepEqual(sel("docs/protocol.md", "AGENTS.md"), {
     frontend: false,
     rust: false,
     crates: [],

@@ -1,5 +1,5 @@
-// Two commands: `pnpm gate test-dirs <command>` runs tests and fails when they leave directories behind
-// (docs/agents/tests/environment.md), and `pnpm gate --since <date>` prints the state of the 1.0 release gate of ADR 0043 ("What must be true to release 1.0"),
+// Two commands: `pnpm gate test-dirs <command>` runs tests and fails when they leave directories behind,
+// and `pnpm gate --since <date>` prints the state of the 1.0 release gate of ADR 0043 ("What must be true to release 1.0"),
 // one line per item. That report only reads: GitHub with `gh api` GET requests, and the logs of poimen on this machine. It
 // changes no label, issue, run or file. Items it cannot measure are printed as unknown with the place to look.
 import { execFileSync, spawnSync } from "node:child_process";

@@ -91,6 +91,25 @@ Gatekeeper warning about an unidentified developer or an unverified app may appe
 The Windows installer and its executables are not signed (no Authenticode certificate), so SmartScreen warns on the
 first start. `SHA256SUMS` and the build provenance attestation cover the Windows files.
 
+## TestFlight of the phone app
+
+The workflow is `testflight.yml`.
+
+Once, at Apple: the App ID `dev.gravionlabs.poimen.mobile`, the app record in App Store Connect, an API key that may
+upload builds (the team's TestFlight key, not the notarization key), and an App Store Connect profile
+"Poimen App Store" for that App ID with the own distribution certificate. The certificate and the profile run out
+after a year.
+
+| Secret | Content |
+| --- | --- |
+| `IOS_ASC_KEY_ID`, `IOS_ASC_ISSUER_ID`, `IOS_ASC_KEY_CONTENT` | the API key: its id, the issuer id, the text of the `.p8` |
+| `APPLE_TEAM_ID` | the team id |
+| `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD` | the `.p12` of the distribution certificate (legacy format), base64, and its password |
+| `IOS_PROFILE_PHONE_BASE64` | the profile "Poimen App Store", base64 |
+
+They are secrets of the `signing` environment of this repository, so only a run of `main` or `release/next` reads
+them, after the approval: `gh secret set <NAME> --env signing`.
+
 ## Tests of the release scripts
 
 The tests `scripts/<name>.test.sh` of `macos-signing`, `package-cli`, `fetch-nfpm`, `release-checksums`,

@@ -786,7 +786,7 @@ export const SAFE_OUTPUTS = {
       title: "[ai] Document the safe-output preview",
       body: "Adds a note on the preview.",
       branch: "docs/safe-outputs",
-      diff: "diff --git a/docs/agents/frontend/agent-scripts.md b/docs/agents/frontend/agent-scripts.md\n--- a/docs/agents/frontend/agent-scripts.md\n+++ b/docs/agents/frontend/agent-scripts.md\n@@ -1,3 +1,4 @@\n # Agent scripts\n+\n+Safe outputs are previewed before they are applied.\n",
+      diff: "diff --git a/site/guide/scripts.md b/site/guide/scripts.md\n--- a/site/guide/scripts.md\n+++ b/site/guide/scripts.md\n@@ -1,3 +1,4 @@\n # Agent scripts\n+\n+Safe outputs are previewed before they are applied.\n",
       refused: null,
     },
   ],

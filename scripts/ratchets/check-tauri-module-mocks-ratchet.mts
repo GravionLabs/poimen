@@ -5,5 +5,5 @@ import { ratchet, root } from "./ratchet.mts";
 ratchet(
   "tauri-module-mocks",
   tauriModuleMocks(root),
-  "provide TauriBridge with FakeTauriBridge (src/testing/fake-tauri-bridge.ts), see docs/agents/tests.md",
+  "provide TauriBridge with FakeTauriBridge (src/testing/fake-tauri-bridge.ts)",
 );

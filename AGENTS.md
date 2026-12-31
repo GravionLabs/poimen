@@ -1,28 +1,6 @@
 # AGENTS.md
 
-Rules every task needs, for humans and coding agents.
 Generated text (docs, issues, commits, code) is written in US English.
-An agent does not edit this file to add a rule: it writes the rule under "Suggested AGENTS.md additions" in the pull request, and a person decides.
-
-## Read before
-
-An area file in `docs/agents/` is an index: read it, then the topic files whose condition applies.
-
-- Before changing `poimen-server`, `poimen-client`, `poimen-protocol`, `poimen-pty-host`, `poimen-core` or the `Backend` trait, read `docs/agents/backend-and-server.md`.
-- Before changing the TUI, the CLI, `poimen attach` or `poimen mcp`, read `docs/agents/console.md`.
-- Before changing space creation, layouts, templates, the project file, worktrees or trust, read `docs/agents/spaces-and-layouts.md`.
-- Before changing user settings, import/export, color schemes, sounds or accounts, read `docs/agents/settings.md`.
-- Before changing machines, SSH, actions on remote spaces, Windows as a target or the phone app, read `docs/agents/remote-machines.md`.
-- Before changing agent hooks, integrations, harnesses, agent actions or run badges, read `docs/agents/agents-and-hooks.md`.
-- Before changing the GitHub views, the `gh` client, the task picker, Azure DevOps, bots or agentic workflows, read `docs/agents/github.md`.
-- Before changing transcripts, the Flow tab, token totals, `run.events` or the Runs view, read `docs/agents/transcripts-and-runs.md`.
-- Before changing the Changes tab, line comments, findings or fetch/pull, read `docs/agents/changes-and-git.md`.
-- Before changing the app shell, tab layout, terminal search, sidebar order, space panel, board, first-run setup, plugins or browser pane, read `docs/agents/frontend.md`.
-- Before changing UI, read `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then `docs/STYLEGUIDE.md`.
-- Before changing the updater or `site/`, read `docs/agents/release-and-site.md`.
-- Before changing workflows, Renovate, security settings, macOS signing or the release steps, read `docs/agents/ci-and-releases.md`.
-- Before adding or reviewing a test, read `docs/agents/tests.md`.
-- Before changing a file in `docs/agents/`, or when your change makes a note there wrong, read `docs/agents-md-refs/notes.md`.
 
 ## Rules
 

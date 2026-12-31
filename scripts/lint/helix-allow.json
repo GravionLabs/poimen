@@ -41,7 +41,7 @@
     {
       "files": ["src/app/ui/context-menu/context-menu.html"],
       "rules": ["helix/no-raw-control"],
-      "reason": "Menu items of app-context-menu own roving focus and keyboard handling (docs/agents/frontend/dialogs-and-menus.md); move to hx-list-row when helix-ui offers a menu item"
+      "reason": "Menu items of app-context-menu own roving focus and keyboard handling; move to hx-list-row when helix-ui offers a menu item"
     },
     {
       "files": ["src/app/notifications/notifications.html"],
