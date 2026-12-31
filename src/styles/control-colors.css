@@ -1,0 +1,111 @@
+/*
+ * The colors the app sets on Helix controls itself (#2810), and nowhere else: `pnpm lint` reports a
+ * control color anywhere else, and scripts/lint/helix-allow.json allows this file with the reason.
+ * Each one is a color a color scheme needs (`--app-action*`, `--app-danger-text`, the derived chrome);
+ * `src/app/ui/button-contrast.spec.ts` and `toggle-contrast.spec.ts` check them in every bundled scheme.
+ * Borders of unset controls are Helix's (`--h-border-control`), so none is set here.
+ */
+:root {
+  /*
+   * helix-ui's secondary and danger buttons miss AA on the derived chrome, so the ones the app uses
+   * read the text color (secondary) or the danger color of the scheme (outlined and text danger).
+   */
+  --h-button-outlined-secondary-color: var(--h-text-color);
+  --h-button-text-secondary-color: var(--h-text-color);
+  /* A color scheme sets `--app-action*`; the default look (no scheme, #1905) keeps helix-ui's primary. */
+  --h-button-primary-background: var(--app-action, var(--h-primary-color));
+  --h-button-primary-border-color: var(--app-action, var(--h-primary-color));
+  --h-button-primary-hover-background: var(--app-action-hover, var(--h-primary-hover-color));
+  --h-button-primary-hover-border-color: var(--app-action-hover, var(--h-primary-hover-color));
+  --h-button-primary-active-background: var(--app-action-active, var(--h-primary-active-color));
+  --h-button-primary-active-border-color: var(--app-action-active, var(--h-primary-active-color));
+  --h-button-outlined-primary-color: var(--app-action-text, var(--h-primary-color));
+  --h-button-text-primary-color: var(--app-action-text, var(--h-primary-color));
+  --h-button-outlined-primary-hover-background: color-mix(
+    in srgb,
+    var(--h-button-outlined-primary-color) 6%,
+    transparent
+  );
+  --h-button-outlined-primary-active-background: color-mix(
+    in srgb,
+    var(--h-button-outlined-primary-color) 12%,
+    transparent
+  );
+  --h-button-outlined-danger-hover-background: color-mix(
+    in srgb,
+    var(--h-button-outlined-danger-color) 6%,
+    transparent
+  );
+  --h-button-outlined-danger-active-background: color-mix(
+    in srgb,
+    var(--h-button-outlined-danger-color) 12%,
+    transparent
+  );
+  --h-button-outlined-secondary-hover-background: color-mix(
+    in srgb,
+    var(--h-button-outlined-secondary-color) 6%,
+    transparent
+  );
+  --h-button-outlined-secondary-active-background: color-mix(
+    in srgb,
+    var(--h-button-outlined-secondary-color) 12%,
+    transparent
+  );
+  --h-button-text-primary-hover-background: color-mix(
+    in srgb,
+    var(--h-button-text-primary-color) 6%,
+    transparent
+  );
+  --h-button-text-primary-active-background: color-mix(
+    in srgb,
+    var(--h-button-text-primary-color) 12%,
+    transparent
+  );
+  --h-button-text-danger-hover-background: color-mix(
+    in srgb,
+    var(--h-button-text-danger-color) 6%,
+    transparent
+  );
+  --h-button-text-danger-active-background: color-mix(
+    in srgb,
+    var(--h-button-text-danger-color) 12%,
+    transparent
+  );
+  --h-button-text-secondary-hover-background: color-mix(
+    in srgb,
+    var(--h-button-text-secondary-color) 6%,
+    transparent
+  );
+  --h-button-text-secondary-active-background: color-mix(
+    in srgb,
+    var(--h-button-text-secondary-color) 12%,
+    transparent
+  );
+  --h-button-primary-focus-ring-color: var(--app-action-text, var(--h-primary-color));
+  --h-button-danger-focus-ring-color: var(--app-danger-text);
+  --h-button-outlined-danger-color: var(--app-danger-text);
+  --h-button-text-danger-color: var(--app-danger-text);
+  /*
+   * Toggle buttons and select buttons (#1831): helix-ui marks the set one with a slightly lighter gray
+   * only, so it gets an accent tint and an accent border, and the unset one reads the text color.
+   * toggle-contrast.spec.ts checks every scheme.
+   */
+  --h-togglebutton-background: var(--h-content-background);
+  --h-togglebutton-color: var(--h-text-color);
+  --h-togglebutton-hover-background: color-mix(
+    in srgb,
+    var(--h-text-color) 6%,
+    var(--h-content-background)
+  );
+  --h-togglebutton-hover-color: var(--h-text-color);
+  --h-togglebutton-checked-background: color-mix(
+    in srgb,
+    var(--h-primary-color) 18%,
+    var(--h-content-background)
+  );
+  --h-togglebutton-checked-border-color: var(--app-selected-border);
+  --h-togglebutton-checked-color: var(--h-text-color);
+  --h-togglebutton-content-checked-background: transparent;
+  --h-togglebutton-content-checked-shadow: none;
+  --h-togglebutton-focus-ring-color: var(--app-selected-border);
+}

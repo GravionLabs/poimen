@@ -52,7 +52,10 @@ describe("lint probe", () => {
       "@angular-eslint/template/alt-text",
       "@angular-eslint/template/click-events-have-key-events",
       "@angular-eslint/template/interactive-supports-focus",
+      "helix/button-look",
+      "helix/form-directive",
       "helix/no-raw-control",
+      "helix/one-primary-button",
     ]);
   });
 
@@ -62,6 +65,7 @@ describe("lint probe", () => {
     expect(rules.sort()).toEqual([
       "color-no-hex",
       "declaration-property-value-allowed-list",
+      "property-disallowed-list",
       "selector-disallowed-list",
     ]);
   });

@@ -6,7 +6,8 @@ Binding for every UI change. Read the base guide named above first (installed by
 
 ## Color
 
-- Colors come from the tokens only. The chrome, the `--app-action*`, `--status-*` and `--origin-*` tokens follow the color scheme ([ADR 0002](adr/0002-color-schemes.md)); `src/styles.css` maps Helix's button tokens onto them.
+- Colors come from the tokens only. The chrome, the `--app-action*`, `--status-*` and `--origin-*` tokens follow the color scheme ([ADR 0002](adr/0002-color-schemes.md)); `src/styles/control-colors.css` maps Helix's button and toggle tokens onto them, and is the only place besides the mode tabs of the command palette that sets the color of a control.
+- The border of a control is Helix's (`--h-border-control`, at least 3:1); a box the app draws as a control uses that token.
 - Every button variant and state keeps its contrast in every bundled scheme, light and dark.
 
 ## Typography and spacing
@@ -79,7 +80,8 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 ## Enforcement
 
 - Specs check these rules: `button-contrast`, `component-styles`, `input-usage`, `list-row-usage` and `select-usage` in `src/app/ui/`. Plain buttons, native selects, `title` attributes and hand-built sidebar rows are held by `pnpm lint` and `pnpm ratchets` (`docs/agents/tests.md`, "Ratchets"); their allowlists name each exception with a reason or a count that only goes down.
-- `@gravionlabs/helix-lint` (#1367): `pnpm lint` runs its Stylelint preset over `src/**/*.css` (no hex, `rgb()`, `hsl()`, no `button`, `input`, `select`, `textarea` or `progress` type selector in `src/app/**` (#1365); `font-size` only from `var(--h-font-size-*)`, a keyword or `calc()`/`clamp()` over those) and `helix/no-raw-control` over the templates (no native `<button>`, `<input>`, `<select>`, `<textarea>` or `<progress>` without a Helix directive); CI runs `pnpm lint` for frontend paths. An exception goes in `scripts/lint/helix-allow.json` (`stylelint` or `eslint`) as `{ files, rules, reason }`; an entry without a reason fails `pnpm lint`. Prefer fixing the file and deleting the entry. `src/testing/lint-probe/` holds one failing sample of each rule.
+- The contrast of controls in the browser: `expectAccessible` (`e2e/a11y.ts`) runs `measureControlContrast` of `@gravionlabs/helix-lint/contrast` next to axe, on every scanned screen in the light and the dark theme. `pnpm e2e` runs it (`pnpm exec playwright test a11y` for the views only), and CI does on every pull request that changes the frontend. A control below 3:1 (`control-contrast`) or one that cannot be measured (`control-not-measured`) fails unless `e2e/a11y-baseline.json` lists it: key `<screen>:<rule>`, the number of elements per theme and a `reason` why it stays. More elements fail, fewer fail as stale, and an entry without a reason fails.
+- `@gravionlabs/helix-lint` (#1367): `pnpm lint` runs its Stylelint preset over `src/**/*.css` (no hex, `rgb()`, `hsl()`, no `button`, `input`, `select`, `textarea` or `progress` type selector in `src/app/**` (#1365); `font-size` only from `var(--h-font-size-*)`, a keyword or `calc()`/`clamp()` over those; no background, border or text color token of a control) and `helix/no-raw-control`, `helix/button-look`, `helix/one-primary-button` and `helix/form-directive` over the templates (no native `<button>`, `<input>`, `<select>`, `<textarea>` or `<progress>` without a Helix directive); CI runs `pnpm lint` for frontend paths. An exception goes in `scripts/lint/helix-allow.json` (`stylelint` or `eslint`) as `{ files, rules, reason }`; an entry without a reason fails `pnpm lint`. Prefer fixing the file and deleting the entry. `src/testing/lint-probe/` holds one failing sample of each rule.
 
 ## Deviations
 
