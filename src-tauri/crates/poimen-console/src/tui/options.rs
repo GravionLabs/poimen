@@ -1,11 +1,15 @@
 //! What the TUI is started with and how it ends.
 
+use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use ratatui::buffer::Buffer;
 
 use super::actions;
 use super::config::Config;
+
+/// The terminal the TUI runs in, for the sequences that are no part of a frame.
+pub type Outer = Arc<Mutex<dyn Write + Send>>;
 
 pub struct Options {
     pub config: Config,
@@ -20,6 +24,8 @@ pub struct Options {
     pub mirror: Option<Arc<Mutex<Buffer>>>,
     /// Where the task picker reads issues from; `None`: `gh` (cached under the home directory).
     pub issues: Option<actions::IssueSource>,
+    /// Gets the text a pane copied (OSC 52).
+    pub outer: Outer,
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -63,7 +63,7 @@ ctrlc = "3.5"
 [dev-dependencies]
 # The tests find no records of the developer's sandboxes.
 poimen-core = { path = "../poimen-core", features = ["empty-sandbox-records"] }
-# Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
+# Test directories that remove themselves, also when the test panics.
 tempfile = "3"
 # The in-process host of the tests (`PtyHost::Launch`): the real host, same protocol.
 poimen-pty-host = { path = "../poimen-pty-host" }

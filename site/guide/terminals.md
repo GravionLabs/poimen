@@ -80,15 +80,16 @@ A sidebar row of a Claude Code pane shows the size of its model as three bars of
 | Paste | `Cmd+V` | `Ctrl+Shift+V` |
 | Open a link or a file path | `Cmd`+click | `Ctrl`+click |
 
-- **Select text** by dragging. When the program in the pane uses the mouse, hold `Shift` while you drag.
+- **Select text** by dragging. When the program in the pane uses the mouse, hold `Option` (macOS) or `Shift` (Windows and Linux) while you drag.
 - **File paths** in the output, such as `src/app.ts:12`, become links when the file exists. `Cmd`/`Ctrl`+click offers **Open in editor**, **Open in pane editor** and **Preview**, plus **Show in Changes** for a file with changes against the base branch. Panes on a remote machine get no file links.
+- **Programs can write the clipboard, not read it.** Text a program copies with the escape sequence OSC 52, such as a selection in Claude Code on a remote machine, goes to the clipboard of the machine you sit at, up to 1 MiB. In the app this works in a visible tab opened for input. In the `poimen` TUI it works in the focused pane when the terminal you run the TUI in supports OSC 52. A program that asks for the content of the clipboard gets no answer.
 - **Drop files** on a terminal to type their quoted paths. On a remote machine poimen sends the files there first.
 - **Paste an image** (PNG, JPEG, GIF or WebP) to save it and type its path, so an agent can read it.
 - **Inline images.** Programs that draw images with sixel or the iTerm image protocol show them in the terminal, up to 16 megapixels per image and 32 MB in all. The Kitty graphics protocol is not supported. They are shown live only: the server keeps no graphics, so a tab you open later, or after a restart, shows blank cells where an image was. The `poimen` TUI shows no images.
 
 Details:
 
-- **Selecting.** In an input tab a plain drag goes to a program that asks for the mouse (Claude Code dialogs, for example, highlight the dragged cells), otherwise it selects; `Shift`+drag always selects. A read-only tab selects with a plain drag. The wheel scrolls the pane.
+- **Selecting.** In an input tab a plain drag goes to a program that asks for the mouse (Claude Code dialogs, for example, highlight the dragged cells), otherwise it selects; `Option`+drag on macOS and `Shift`+drag on Windows and Linux always select. A read-only tab selects with a plain drag. The wheel scrolls the pane.
 - **Links** found in plain text lose trailing `. , ; : ' "` and an unbalanced closing `)` or `]`; `Foo_(bar)` stays whole. Links open in your default browser.
 - **Paste** sends a bracketed paste when the program asked for it.
 - **Dropped files** are typed shell-quoted (single quotes; PowerShell quoting on Windows) and separated by spaces, as a paste; the terminal is highlighted while you drag over it.

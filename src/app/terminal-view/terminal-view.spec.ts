@@ -27,7 +27,6 @@ const fake = vi.hoisted(() => ({
   openUrl: undefined as unknown,
   term: undefined as FakeTerm | undefined,
   keyHandler: undefined as ((event: KeyboardEvent) => boolean) | undefined,
-  wheelHandler: undefined as ((event: WheelEvent) => boolean) | undefined,
 }));
 
 vi.mock("@xterm/xterm", () => ({
@@ -39,6 +38,7 @@ vi.mock("@xterm/xterm", () => ({
     }
     buffer = { active: { viewportY: 0 } };
     unicode = { activeVersion: "6" };
+    parser = { registerOscHandler() {} };
     get cols() {
       return fake.cols;
     }
@@ -52,9 +52,6 @@ vi.mock("@xterm/xterm", () => ({
     registerLinkProvider() {}
     onData(handler: (data: string) => void) {
       fake.onData = handler;
-    }
-    attachCustomWheelEventHandler(handler: (event: WheelEvent) => boolean) {
-      fake.wheelHandler = handler;
     }
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) {
       fake.keyHandler = handler;

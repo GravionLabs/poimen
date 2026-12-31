@@ -6,6 +6,7 @@ import path from "node:path";
 
 export const MAX_LINES = 800;
 export const AGENTS_MD_LIMIT = 8000;
+export const NESTED_AGENTS_MD_LIMIT = 2000;
 
 function tracked(root) {
   const out = execFileSync("git", ["ls-files", "-z"], {
@@ -158,10 +159,10 @@ export function docPaths(root, files = tracked(root)) {
   const tops = new Set(files.filter((f) => f.includes("/")).map((f) => f.split("/")[0]));
   const map = new Map();
   for (const file of files) {
-    if (file !== "AGENTS.md" && !/^docs\/agents\/.+\.md$/.test(file)) continue;
+    if (file !== "AGENTS.md") continue;
     const text = read(root, file);
     for (const p of pathsIn(text, tops)) {
-      // A link target is relative to its file (`../adr/x.md` in docs/agents/).
+      // A link target is relative to its file.
       const relative = path.posix.join(path.posix.dirname(file), p);
       if (!isTrackedPath(p, files) && !isTrackedPath(relative, files)) map.set(`${file} ${p}`, 1);
     }
@@ -169,22 +170,24 @@ export function docPaths(root, files = tracked(root)) {
   return map;
 }
 
-export function agentsMdSize(root) {
-  // Characters (code points), not bytes: an arrow or a dash counts once.
-  const size = [...read(root, "AGENTS.md")].length;
-  const key = `AGENTS.md characters (limit ${AGENTS_MD_LIMIT})`;
-  return new Map(size > AGENTS_MD_LIMIT ? [[key, size]] : []);
-}
+// An AGENTS.md of a fixture, a template or a skill is data, not an instruction for this repository.
+const AGENTS_MD = /(^|\/)AGENTS\.md$/;
+const NOT_AN_INSTRUCTION = /(^|\/)(fixtures|templates|skills)\//;
+// Folders of reference files for agents: sessions wrote them and seldom read them, so there are none.
+const REFERENCE_DIRS = ["docs/agents", "docs/agents-md-refs"];
 
-// The area files and their topic files (`docs/agents/<area>/<topic>.md`) keep to the same limit as AGENTS.md.
-const DOCS_AGENTS = /^docs\/agents\/.+\.md$/;
-
-export function docsAgentsSize(root, files = tracked(root)) {
+/** Every tracked AGENTS.md over its limit (the one at the root 8000 characters, a nested one 2000), and a folder of reference files. */
+export function agentsMdSize(root, files = tracked(root)) {
   const map = new Map();
   for (const file of files) {
-    if (!DOCS_AGENTS.test(file)) continue;
+    if (!AGENTS_MD.test(file) || NOT_AN_INSTRUCTION.test(file)) continue;
+    const limit = file === "AGENTS.md" ? AGENTS_MD_LIMIT : NESTED_AGENTS_MD_LIMIT;
+    // Characters (code points), not bytes: an arrow or a dash counts once.
     const size = [...read(root, file)].length;
-    if (size > AGENTS_MD_LIMIT) map.set(`${file} characters (limit ${AGENTS_MD_LIMIT})`, size);
+    if (size > limit) map.set(`${file} characters (limit ${limit})`, size);
+  }
+  for (const dir of REFERENCE_DIRS) {
+    if (fs.existsSync(path.join(root, dir))) map.set(`${dir} exists`, 1);
   }
   return map;
 }
@@ -467,8 +470,8 @@ export function cssClassAssertions(root, files = tracked(root)) {
   return map;
 }
 
-// The notes keep one sentence per line, so two changes to one paragraph do not conflict.
-const NOTES = /^(README\.md|AGENTS\.md|docs\/agents\/.+\.md)$/;
+// README.md and AGENTS.md keep one sentence per line, so two changes to one paragraph do not conflict.
+const NOTES = /^(README|AGENTS)\.md$/;
 const ABBREVIATION = /\b(e\.g|i\.e|etc|vs|cf|incl|approx|resp|St|No)\./g;
 // A sentence end followed by the start of the next one: a capital, a code span, a link, emphasis or `poimen`.
 // An ellipsis ends a menu label, not a sentence.

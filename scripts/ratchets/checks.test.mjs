@@ -13,7 +13,6 @@ import {
   countTestPatterns,
   denyExceptionProblems,
   docPaths,
-  docsAgentsSize,
   invokedCommands,
   isTrackedPath,
   leaksTempDirs,
@@ -39,49 +38,53 @@ import {
 const map = (o) => new Map(Object.entries(o));
 
 test("AGENTS.md of 8000 characters passes, of 8001 fails", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchets-"));
-  const file = path.join(dir, "AGENTS.md");
   // A multibyte character: the limit counts characters, not bytes.
-  fs.writeFileSync(file, "→".repeat(8000));
-  assert.deepEqual(agentsMdSize(dir), map({}));
-  fs.writeFileSync(file, "→".repeat(8001));
-  assert.deepEqual(agentsMdSize(dir), map({ "AGENTS.md characters (limit 8000)": 8001 }));
-  fs.rmSync(dir, { recursive: true });
+  withFiles({ "AGENTS.md": "→".repeat(8000) }, (dir, files) =>
+    assert.deepEqual(agentsMdSize(dir, files), map({})),
+  );
+  withFiles({ "AGENTS.md": "→".repeat(8001) }, (dir, files) =>
+    assert.deepEqual(agentsMdSize(dir, files), map({ "AGENTS.md characters (limit 8000)": 8001 })),
+  );
 });
 
-test("docs/agents files over 8000 characters fail, in the area and in its subdirectories", () => {
+test("a nested AGENTS.md over 2000 characters fails, one of a fixture, a template or a skill is left alone", () => {
   withFiles(
     {
-      "docs/agents/a.md": "→".repeat(8000),
-      "docs/agents/b.md": "→".repeat(8001),
-      "docs/agents/x/c.md": "→".repeat(8001),
-      "docs/other.md": "→".repeat(8001),
+      "AGENTS.md": "→".repeat(2001),
+      "e2e/AGENTS.md": "→".repeat(2000),
+      "src-tauri/AGENTS.md": "→".repeat(2001),
+      "src-tauri/tests/fixtures/repo/AGENTS.md": "→".repeat(2001),
+      "site/templates/AGENTS.md": "→".repeat(2001),
+      ".agents/skills/x/AGENTS.md": "→".repeat(2001),
+      "docs/OTHER-AGENTS.md": "→".repeat(2001),
     },
-    (dir) =>
+    (dir, files) =>
       assert.deepEqual(
-        docsAgentsSize(dir, [
-          "docs/agents/a.md",
-          "docs/agents/b.md",
-          "docs/agents/x/c.md",
-          "docs/other.md",
-        ]),
-        map({
-          "docs/agents/b.md characters (limit 8000)": 8001,
-          "docs/agents/x/c.md characters (limit 8000)": 8001,
-        }),
+        agentsMdSize(dir, files),
+        map({ "src-tauri/AGENTS.md characters (limit 2000)": 2001 }),
       ),
   );
 });
 
-test("doc paths and sentence lines check the topic files in subdirectories", () => {
+test("a folder of reference files for agents fails", () => {
+  withFiles({ "AGENTS.md": "x\n", "docs/agents/a.md": "x\n" }, (dir, files) =>
+    assert.deepEqual(agentsMdSize(dir, files), map({ "docs/agents exists": 1 })),
+  );
+  withFiles({ "AGENTS.md": "x\n", "docs/agents-md-refs/notes.md": "x\n" }, (dir, files) =>
+    assert.deepEqual(agentsMdSize(dir, files), map({ "docs/agents-md-refs exists": 1 })),
+  );
+});
+
+test("doc paths and sentence lines check AGENTS.md at the root only", () => {
   withFiles(
     {
-      "docs/agents/x/y.md": "See `docs/missing.md`. Two sentences.\n",
+      "AGENTS.md": "See `docs/missing.md`. Two sentences.\n",
+      "docs/x/y.md": "See `docs/missing.md`. Two sentences.\n",
       "src/app/a.ts": "\n",
     },
     (dir, files) => {
-      assert.deepEqual(docPaths(dir, files), map({ "docs/agents/x/y.md docs/missing.md": 1 }));
-      assert.deepEqual(sentenceLines(dir, files), map({ "docs/agents/x/y.md": 1 }));
+      assert.deepEqual(docPaths(dir, files), map({ "AGENTS.md docs/missing.md": 1 }));
+      assert.deepEqual(sentenceLines(dir, files), map({ "AGENTS.md": 1 }));
     },
   );
 });
@@ -108,7 +111,7 @@ test("doc paths: backticked paths and link targets in repository directories onl
 });
 
 test("doc paths: only tracked files and their directories exist, not ignored local ones", () => {
-  const files = ["src/app/a.ts", ".claude/settings.json", "docs/agents/x.md"];
+  const files = ["src/app/a.ts", ".claude/settings.json", "docs/x.md"];
   assert.equal(isTrackedPath("src/app/a.ts", files), true);
   assert.equal(isTrackedPath("src/app", files), true);
   assert.equal(isTrackedPath("src/app/", files), true);
@@ -345,8 +348,8 @@ test("a line with two sentences fails", () => {
   ];
   for (const probe of probes) assert.deepEqual(multiSentenceLines(probe), [1], probe);
   assert.deepEqual(
-    withFiles({ "docs/agents/a.md": probes[0], "docs/other.md": probes[0] }, sentenceLines),
-    map({ "docs/agents/a.md": 1 }),
+    withFiles({ "AGENTS.md": probes[0], "docs/other.md": probes[0] }, sentenceLines),
+    map({ "AGENTS.md": 1 }),
   );
 });
 
@@ -541,9 +544,8 @@ const VIOLATIONS = {
     "src-tauri/crates/poimen-core/tests/leak.rs":
       'fn t() { let d = std::env::temp_dir().join("a"); }\n',
   },
-  "doc-paths": { "docs/agents/a.md": "See `docs/missing.md`\n" },
-  "agents-md-size": { "AGENTS.md": `${"x".repeat(8001)}\n` },
-  "docs-agents-size": { "docs/agents/big.md": `${"x".repeat(8001)}\n` },
+  "doc-paths": { "AGENTS.md": "See `scripts/missing.md`\n" },
+  "agents-md-size": { "e2e/AGENTS.md": `${"x".repeat(2001)}\n` },
   "deny-exceptions": { "src-tauri/deny.toml": 'ignore = [\n  "RUSTSEC-1",\n]\n' },
   "demo-answers": {
     "src/demo/poimen/demo.ts": "\n",

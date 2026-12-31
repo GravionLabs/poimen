@@ -11,13 +11,16 @@ function declarations(css: string, block: RegExp): Record<string, string> {
 }
 
 /**
- * The variables of the light and the dark theme: helix tokens, then src/styles.css (the order of
+ * The variables of the light and the dark theme: helix tokens, then src/styles.css and its imports (the order of
  * angular.json), whose `:root` block has the specificity of helix's `.app-dark` and wins by position,
  * and `:root.app-dark` wins over both.
  */
 export function helixTokens() {
   const helix = readFileSync("node_modules/@gravionlabs/helix-ui/tokens.css", "utf8");
-  const styles = readFileSync("src/styles.css", "utf8");
+  // styles.css imports control-colors.css first, so its own rules come later.
+  const styles = ["src/styles/control-colors.css", "src/styles.css"]
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
   const helixLight = declarations(helix, /:root,:host\{([^}]*)\}/g);
   const helixDark = declarations(helix, /\.app-dark\{([^}]*)\}/g);
   const appLight = declarations(styles, /:root\s*\{([^}]*)\}/g);

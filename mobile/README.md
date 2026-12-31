@@ -58,7 +58,7 @@ The `upload` job waits for the approval of the `signing` environment, signs, exp
 The build number is the run number, and App Store Connect takes each number once: re-run only a failed upload, else start a new run.
 Once App Store Connect has processed the build, it shows in the TestFlight app of an invited tester; install it from there.
 
-The secrets and the steps at Apple: `docs/agents/ci-and-releases/builds-and-signing.md`, "TestFlight of the phone app".
+The secrets and the steps at Apple: `docs/releasing.md`, "TestFlight of the phone app".
 
 ## Trying it against a local machine
 

@@ -2,6 +2,16 @@
   "comment": "Exceptions to the helix-lint preset (#1367). Every entry needs `files` (globs), `rules` and a `reason`; helixAllow throws without one and so fails `pnpm lint`. Remove an entry when its files migrate. Stylelint rules and `helix/no-raw-control` are listed under their own key.",
   "stylelint": [
     {
+      "files": ["src/styles/control-colors.css"],
+      "rules": ["property-disallowed-list"],
+      "reason": "Button and toggle colors of the color schemes (--app-action*, --app-danger-text, derived chrome) that helix-ui's tokens do not reach at AA; button-contrast.spec.ts and toggle-contrast.spec.ts check them, and the browser check measures every screen (#2810)"
+    },
+    {
+      "files": ["src/app/command-palette/command-palette.css"],
+      "rules": ["property-disallowed-list"],
+      "reason": "The mode tabs of the palette are text buttons: the chosen one reads the accent, the others the muted text (#2810)"
+    },
+    {
       "files": ["src/styles/literal-colors.css"],
       "rules": ["color-no-hex"],
       "reason": "Terminal palette (--term-*, xterm.js light and dark) and the status bar tones --h-warn-color/--h-error-color: literal colors with no Helix token; only this file may use hex"
@@ -31,7 +41,7 @@
     {
       "files": ["src/app/ui/context-menu/context-menu.html"],
       "rules": ["helix/no-raw-control"],
-      "reason": "Menu items of app-context-menu own roving focus and keyboard handling (docs/agents/frontend/dialogs-and-menus.md); move to hx-list-row when helix-ui offers a menu item"
+      "reason": "Menu items of app-context-menu own roving focus and keyboard handling; move to hx-list-row when helix-ui offers a menu item"
     },
     {
       "files": ["src/app/notifications/notifications.html"],
@@ -47,6 +57,86 @@
       "files": ["src/app/ui/helix-candidates/tab-bar/tab-bar.html"],
       "rules": ["helix/no-raw-control"],
       "reason": "Tab bar is a helix-ui candidate that implements its own tab, scroll and close buttons; they move to helix-ui with it"
+    },
+    {
+      "files": [
+        "src/app/agent-board/agent-terminal-dialog.html",
+        "src/app/bottom-panel/flow-view.html",
+        "src/app/changes/pull-request-dialog.html",
+        "src/app/command-palette/command-palette.html",
+        "src/app/deliver/cloud-runs-list.html",
+        "src/app/deliver/deliver-view.html",
+        "src/app/deliver/denied-hosts.html",
+        "src/app/deliver/lead-runs.html",
+        "src/app/deliver/safe-output-runs.html",
+        "src/app/deliver/schedule-runs.html",
+        "src/app/notifications/notifications.html",
+        "src/app/prompt-bar/prompt-bar.html",
+        "src/app/resume-dialog/resume-dialog.html",
+        "src/app/safe-outputs-dialog/safe-outputs-dialog.html",
+        "src/app/scripts/script-editor.html",
+        "src/app/settings-view/backend-settings.html",
+        "src/app/settings-view/general-settings.html",
+        "src/app/settings-view/repo-groups-editor.html",
+        "src/app/sidebar/sidebar.html",
+        "src/app/space-board/space-board.html",
+        "src/app/start-page/start-page.html",
+        "src/app/status-bar/status-bar.html",
+        "src/app/terminal-view/terminal-view.html"
+      ],
+      "rules": ["helix/button-look"],
+      "reason": "Button hierarchy rule that came with helix-lint 23.24.0 (#2810): these templates keep their looks until they are moved to the job table, a change of its own"
+    },
+    {
+      "files": [
+        "src/app/github/issue-detail/issue-detail.html",
+        "src/app/github/issue-form/issue-form.html",
+        "src/app/github/milestones-section.html",
+        "src/app/github/pull-detail/pull-detail.html",
+        "src/app/machines-page/machine-form.html",
+        "src/app/pane-dialog/pane-dialog.html",
+        "src/app/prompt-bar/prompt-bar.html",
+        "src/app/script-inputs-dialog/script-inputs-dialog.html",
+        "src/app/scripts/scripts-view.html",
+        "src/app/settings-view/sandbox-hosts-page.html",
+        "src/app/settings-view/space-templates-editor.html",
+        "src/app/space-dialog/space-dialog.html",
+        "src/app/space-dialog/worktree-dialog.html"
+      ],
+      "rules": ["helix/form-directive"],
+      "reason": "Form rule that came with helix-lint 23.24.0 (#2810): adding hxForm changes when errors show, a change of its own"
+    },
+    {
+      "files": [
+        "src/app/agent-grant-dialog/agent-grant-dialog.html",
+        "src/app/github/milestones-section.html",
+        "src/app/scripts/script-editor.html",
+        "src/app/settings-view/appearance-settings.html",
+        "src/app/settings-view/backend-settings.html",
+        "src/app/settings-view/layout-tabs-editor.html",
+        "src/app/worktree-rule-dialog/worktree-rule-dialog.html"
+      ],
+      "rules": ["helix/no-raw-control"],
+      "reason": "Native number and range inputs, reported since helix-lint 23.24.0 (#2810): hx-input-number and hx-slider bind other values, a change of its own"
+    },
+    {
+      "files": [
+        "src/app/changes/changes-view.html",
+        "src/app/changes/comments-panel.html",
+        "src/app/github/issue-detail/issue-detail.html",
+        "src/app/github/pull-detail/pull-detail.html",
+        "src/app/machines-page/machines-page.html",
+        "src/app/scripts/scripts-view.html",
+        "src/app/settings-view/accounts-editor.html",
+        "src/app/settings-view/devices-settings.html",
+        "src/app/settings-view/layouts-editor.html",
+        "src/app/space-dialog/space-dialog.html",
+        "src/app/space-overview/space-overview.html",
+        "src/app/status-bar/status-bar.html",
+        "src/app/trust-dialog/trust-dialog.html"
+      ],
+      "rules": ["helix/one-primary-button"],
+      "reason": "Button hierarchy rule that came with helix-lint 23.24.0 (#2810): these templates have primary buttons in places that are not shown together or need a look by job, a change of its own"
     }
   ]
 }

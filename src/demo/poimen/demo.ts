@@ -199,6 +199,7 @@ export function createPoimenDemo(): DemoBackend {
     pane_mark_seen: null,
     pane_verify: { state: "none" },
     project_entries: { commands: [], presets: [], locked: false },
+    clipboard_write_text: null,
     terminal_resize: null,
     close_terminal: null,
     schedules_list: { paused: false, schedules: [] },

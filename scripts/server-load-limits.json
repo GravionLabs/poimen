@@ -1,5 +1,5 @@
 {
-  "comment": "The limits of .github/workflows/server-load.yml, checked by scripts/server-load-check.mjs; a number above its limit fails the job, null is no limit yet. `runs` holds the outputs of scripts/server-load.mjs on the CI runner that the limits come from (docs/agents/backend-and-server/server-load.md).",
+  "comment": "The limits of .github/workflows/server-load.yml, checked by scripts/server-load-check.mjs; a number above its limit fails the job, null is no limit yet. `runs` holds the outputs of scripts/server-load.mjs on the CI runner that the limits come from: 1.5 times their median for the memory per terminal, 2 times for the input latency and the adoption time.",
   "limits": {
     "memoryPerTerminalBytes": null,
     "inputP99Ms": null,

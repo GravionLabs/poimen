@@ -2,3 +2,12 @@
 <img src="probe.png" />
 <div (click)="pick()">Pick</div>
 <button type="button">Raw</button>
+<!-- helix/button-look: `info` ranks no action. -->
+<button hx-button type="button" severity="info">Info</button>
+<!-- helix/one-primary-button: the second filled primary button of this view. -->
+<button hx-button type="button">Save</button>
+<button hx-button type="button">Send</button>
+<!-- helix/form-directive: an hx-field in a form without hxForm. -->
+<form>
+  <hx-field label="Name"></hx-field>
+</form>

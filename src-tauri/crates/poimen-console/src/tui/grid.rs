@@ -5,6 +5,9 @@
 //! As the controller the TUI is the terminal the program talks to, so it answers the program's
 //! queries (cursor position, device attributes, colors) from this grid ([`Grid::take_replies`]);
 //! the server only answers them while no controller is attached.
+//!
+//! Text the program copies with OSC 52 is kept for [`Grid::take_copied`]; the outer terminal gets
+//! it as the sequence of [`copy_sequence`]. A query of the clipboard has no answer.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,8 +15,9 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::Flags;
-use alacritty_terminal::term::{Config, Term, TermMode};
+use alacritty_terminal::term::{ClipboardType, Config, Osc52, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color as AColor, NamedColor, Processor, Rgb, StdSyncHandler};
+use poimen_client::protocol::encode_bytes;
 use poimen_core::grid_size::MIN_COLS;
 use poimen_core::schemes::Scheme;
 use ratatui::buffer::Buffer;
@@ -24,6 +28,16 @@ use super::input::Modes;
 
 /// Scrollback lines the TUI keeps per pane (the snapshot brings the server's).
 pub const SCROLLBACK: usize = 10_000;
+
+/// The longest text a program can copy, in bytes; the app has the same limit (`osc52.ts`).
+const MAX_COPY: usize = 1024 * 1024;
+
+/// What the outer terminal gets for text a pane copied: the OSC 52 write, encoded anew, so nothing
+/// else of the program's output passes. Only the focused pane this client controls may copy.
+pub fn copy_sequence(text: &str, focused: bool, controls: bool) -> Option<String> {
+    let allowed = focused && controls && !text.is_empty() && text.len() <= MAX_COPY;
+    allowed.then(|| format!("\x1b]52;c;{}\x07", encode_bytes(text.as_bytes())))
+}
 
 /// The colors cells are drawn with.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -151,6 +165,7 @@ type Formatter = Arc<dyn Fn(Rgb) -> String + Send + Sync>;
 struct Shared {
     replies: Vec<String>,
     color_requests: Vec<(usize, Formatter)>,
+    copied: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -168,6 +183,7 @@ impl EventListener for Listener {
         match event {
             Event::PtyWrite(text) => shared.replies.push(text),
             Event::ColorRequest(index, format) => shared.color_requests.push((index, format)),
+            Event::ClipboardStore(ClipboardType::Clipboard, text) => shared.copied.push(text),
             _ => {}
         }
     }
@@ -201,6 +217,8 @@ impl Grid {
         let listener = Listener::default();
         let config = Config {
             scrolling_history: SCROLLBACK,
+            // A program can write the clipboard, never read it.
+            osc52: Osc52::OnlyCopy,
             ..Config::default()
         };
         let term = Term::new(
@@ -216,6 +234,15 @@ impl Grid {
             processor: Processor::new(),
             listener,
         }
+    }
+
+    /// The grid of a fresh attachment. The snapshot replays the screen: the queries in it were
+    /// answered long ago, and nothing in it is copied again.
+    pub fn restored(cols: u16, rows: u16, snapshot: &[u8]) -> Self {
+        let mut grid = Self::new(cols, rows);
+        grid.feed(snapshot);
+        *grid.listener.lock() = Shared::default();
+        grid
     }
 
     pub fn feed(&mut self, bytes: &[u8]) {
@@ -295,6 +322,11 @@ impl Grid {
             }
         }
         out
+    }
+
+    /// The texts the program copied since the last call, oldest first.
+    pub fn take_copied(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.listener.lock().copied)
     }
 
     /// Draws the visible screen into `area` of `buf`: clipped when the terminal is larger than
@@ -485,6 +517,36 @@ mod tests {
         g.feed(b"\x1b]11;?\x07");
         let bg = String::from_utf8(g.take_replies(&Palette::default())).unwrap();
         assert!(bg.contains("rgb:1818/1818/1818"), "{bg:?}");
+    }
+
+    #[test]
+    fn a_copied_text_is_taken_once_and_a_query_has_no_answer() {
+        let mut g = Grid::new(10, 3);
+        g.feed(b"\x1b]52;c;aGVsbG8gw7w=\x07");
+        assert_eq!(g.take_copied(), ["hello \u{fc}"]);
+        assert!(g.take_copied().is_empty());
+        g.feed(b"\x1b]52;c;?\x07\x1b]52;c;not base64\x07");
+        assert!(g.take_copied().is_empty());
+        assert!(g.take_replies(&Palette::default()).is_empty());
+    }
+
+    #[test]
+    fn a_snapshot_copies_nothing_and_answers_nothing() {
+        let mut g = Grid::restored(10, 3, b"ab\x1b]52;c;b2xk\x07\x1b[6n");
+        assert_eq!(g.cursor(), Some((2, 0)));
+        assert!(g.take_copied().is_empty());
+        assert!(g.take_replies(&Palette::default()).is_empty());
+    }
+
+    #[test]
+    fn only_the_focused_controlled_pane_copies_up_to_the_limit() {
+        let sequence = Some("\x1b]52;c;aGVsbG8gw7w=\x07".to_owned());
+        assert_eq!(copy_sequence("hello \u{fc}", true, true), sequence);
+        assert_eq!(copy_sequence("hello", false, true), None);
+        assert_eq!(copy_sequence("hello", true, false), None);
+        assert_eq!(copy_sequence("", true, true), None);
+        assert!(copy_sequence(&"a".repeat(1_048_576), true, true).is_some());
+        assert_eq!(copy_sequence(&"a".repeat(1_048_577), true, true), None);
     }
 
     #[test]

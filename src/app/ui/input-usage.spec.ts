@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Text inputs and textareas are `hx-input size="small"` in an `hx-field`, checkboxes are
- * `hx-checkbox` or `hx-switch`, and an error is the `[error]` of its field or an `hx-message` (#1362,
- * `docs/agents/frontend/forms-and-rows.md`). A radio is left alone. `.html` templates only: a component has no
+ * `hx-checkbox` or `hx-switch`, and an error is the `[error]` of its field or an `hx-message` (#1362).
+ * A radio is left alone. `.html` templates only: a component has no
  * inline template (`poimen/no-inline-template`).
  */
 function sources(dir: string, suffix: string): string[] {

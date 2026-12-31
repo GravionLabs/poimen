@@ -44,7 +44,7 @@ describe("space card pull request tint", () => {
   it("draws the chip opaque on its container, with the number in the text color", () => {
     const rule = /\n\.pr-chip \{([^}]*)\}/.exec(css)?.[1];
     expect(rule).toContain("background: var(--h-content-background);");
-    const styles = readFileSync("src/styles.css", "utf8");
+    const styles = readFileSync("src/styles/control-colors.css", "utf8");
     expect(styles).toContain("--h-button-text-secondary-color: var(--h-text-color);");
   });
 

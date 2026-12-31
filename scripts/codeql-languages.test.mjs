@@ -87,7 +87,7 @@ test("a pull request without Rust changes skips the Rust analysis", () => {
   const files = [
     "src/app/app.ts",
     "src/app/deliver/fixtures/result.json",
-    "docs/agents/tests.md",
+    "docs/protocol.md",
     "site/astro.config.mjs",
     "e2e/smoke.spec.ts",
     ".github/workflows/ci.yml",

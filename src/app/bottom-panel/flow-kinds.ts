@@ -1,7 +1,7 @@
 import type { HxFlowTone } from "@gravionlabs/helix-flow";
 import type { IconName } from "../ui/icon/icon";
 
-/** How a node of a kind looks in the Flow tab; the table is in `docs/STYLEGUIDE.md`. */
+/** How a node of a kind looks in the Flow tab (`docs/STYLEGUIDE.md`, "Flow nodes"). */
 export interface FlowKind {
   tone: HxFlowTone;
   icon: IconName;

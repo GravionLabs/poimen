@@ -113,6 +113,17 @@ const VIEWS: View[] = [
     },
   },
   {
+    screen: "tab-menu",
+    open: async (page) => {
+      await openClaude(page);
+      await page
+        .getByRole("tab", { name: /claude/ })
+        .first()
+        .click({ button: "right" });
+      await expect(page.getByRole("menuitem", { name: "Open as chat" })).toBeVisible();
+    },
+  },
+  {
     screen: "space-overview",
     open: async (page) => {
       await openClaude(page);

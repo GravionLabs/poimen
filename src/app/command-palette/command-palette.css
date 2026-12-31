@@ -30,7 +30,8 @@
   gap: calc(var(--h-space-1) * 1.5);
   height: 28px;
   padding: 0 var(--h-space-2);
-  border-bottom: 1px solid var(--h-content-border-color);
+  /* The box of the search field: its line is the border of a control (#2810). */
+  border-bottom: 1px solid var(--h-border-control);
 }
 
 .icon {

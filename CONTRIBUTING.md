@@ -2,7 +2,7 @@
 
 How to build poimen, how the code is laid out, how releases are made and how the site is published.
 The user guide is on the site: <https://gravionlabs.github.io/poimen/guide/>.
-Rules for coding agents (and humans) working in this repository are in [AGENTS.md](AGENTS.md); the area notes are in `docs/agents/`.
+Rules for coding agents (and humans) working in this repository are in [AGENTS.md](AGENTS.md) and in the `AGENTS.md` of a folder.
 
 ## Development
 
@@ -42,9 +42,9 @@ Needs the Rust toolchain (`rustup`, the version comes from `rust-toolchain.toml`
 | Frontend tests | `pnpm test` |
 | Frontend build | `pnpm build` |
 | Rust tests | `cd src-tauri && node ../scripts/gate.mjs test-dirs cargo nextest run && cargo test --doc` (`cargo install cargo-nextest --locked`) |
-| Lint | `cd src-tauri && cargo clippy --all-targets -- -D warnings` |
+| Rust format and lint | `cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings` |
 
-The full list of verify commands, the ratchets and `pnpm check:changed` are in [AGENTS.md](AGENTS.md), "Verification".
+What a session runs, the ratchets and the gate are in [AGENTS.md](AGENTS.md), "Verification".
 
 CI (`.github/workflows/ci.yml`, built on GravionLabs/ci) runs the frontend checks and `cargo fmt`, `clippy` and the tests of `src-tauri` on every pull request, on `windows-latest` the tests of the server crates and `clippy` of the app crate, and on `macos-latest` (Apple silicon) `clippy` and the tests of the server crates; its gate job `ci` and the `pr-checks / PR checks` job are the required checks.
 
@@ -164,7 +164,7 @@ For a bug filed without a form, triage answers the questions itself.
   A pre-release installs the CLI as `poimen-cli-rc` beside the "Poimen RC" app.
 - **Release flow:** release review of `release/next` -> release PR open at once -> manual test beside it with `pnpm tauri dev` on `release/next` ([`docs/manual-acceptance.md`](docs/manual-acceptance.md), #432; no pre-release is built for it, the test is no gate) -> bugs in the milestone while the release PR is open are fixed on `release/next`, otherwise they go to the next milestone -> human merge of the release PR (the stable release).
 - The installers also carry signed update packages and `latest.json` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `src-tauri/tauri.bundle.conf.json`); the status bar offers **Check for updates**, see [docs/updater.md](docs/updater.md).
-- **Test directories.** `pnpm gate test-dirs <command>` fails when a test run leaves directories behind ([docs/agents/tests/environment.md](docs/agents/tests/environment.md)).
+- **Test directories.** `pnpm gate test-dirs <command>` fails when a test run leaves directories behind.
 - **1.0 gate.** `pnpm gate --since <date>` prints the state of the release gate of [ADR 0043](docs/adr/0043-poimen-1-0-scope-and-release-gate-from-own-use.md), one line per item: `pass`, `fail` or `unknown`.
   `<date>` is the start of the stability window to check.
   It only reads (issues and CI runs with `gh`, the logs of poimen on this machine), so run it on the machine of the own use; `--help` states the number of read calls.
@@ -182,5 +182,5 @@ pnpm install && cd site && pnpm dev    # local preview; `pnpm build` (dead links
 ```
 
 `.github/workflows/pages.yml` builds it on pull requests that touch `site/` (dry run) and deploys on a push to `main` through the `GravionLabs/ci` Pages workflow, whose input `deploy` (default `true`) is the switch (Settings > Pages > Source: GitHub Actions).
-The screenshots in `site/public/screenshots/` are real captures with demo data; `pnpm screenshots` makes them (see `docs/agents/release-and-site.md`).
+The screenshots in `site/public/screenshots/` are real captures with demo data; `pnpm screenshots` makes them.
 The videos in `site/public/videos/` are rendered, never committed: `pnpm videos:console` records the console from `site/tapes/console.tape` (needs vhs, ttyd, ffmpeg and the release binaries on `PATH`; `scripts/videos/ci-setup.sh` installs them).
