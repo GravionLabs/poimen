@@ -1,7 +1,5 @@
 # Codex, Copilot, Gemini and opencode
 
-Read before you touch the hook integration of one of these agents.
-
 ## Codex
 
 - Nothing in Codex emits OSC 7501, so it reports through `notify` and its hooks.

@@ -1,7 +1,5 @@
 # File backend
 
-Read before you touch listing, search, watching, creating, renaming or deleting files of a pane or space root.
-
 ## Reading
 
 - A root has to be, with symlinks resolved, the directory of a local space or the root of one of its panes.
@@ -20,8 +18,6 @@ Read before you touch listing, search, watching, creating, renaming or deleting 
 - Delete goes to the system trash; macOS uses `NSFileManager`, so no Finder script runs.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): space panel and file trees.
 - [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md): writes only inside space directories.

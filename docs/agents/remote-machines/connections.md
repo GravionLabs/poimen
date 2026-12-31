@@ -1,7 +1,5 @@
 # Connections
 
-Read before you touch machine settings, the ssh connection, reconnect, connection sharing, failure hints or the relay client.
-
 ## Decisions
 
 - [ADR 0008](../../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.

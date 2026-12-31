@@ -1,7 +1,5 @@
 # Settings view and its pages
 
-Read before you touch the settings tab, add a setting or change a settings page.
-
 ## Frame
 
 - The tab only hosts helix-app's `hx-settings-view`: search, tree and breadcrumb are helix's, pages live in `HxSettingsRegistry`.
@@ -29,10 +27,7 @@ Read before you touch the settings tab, add a setting or change a settings page.
 - A spec that renders these editors clears `styleUrl` and `styleUrls`.
 - A page reflows in a narrow view under the class `settings-narrow` of `app-settings-view`.
   `:host-context` reaches it only from a component rendered inside the view: the templates of the `*-settings` registration components render there but belong to siblings of it, so their rules are container queries: `@container settings-view (width < 640px)` stands for the class.
-- Look at the pages without Tauri: `ng run poimen:serve:demo`, then `scripts/browser/playwright.mjs` (`withBrowser(TARGETS.demo, ...)`).
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Starts in another space" and "Limit, count and visibility".

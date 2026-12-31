@@ -1,7 +1,5 @@
 # Forms, rows and text sizes
 
-Read before you touch a form field, a select, an input, a list of rows, font sizes, spacing or status bar tones.
-
 - Label, hint, error and required come from `hx-field` around one control; a component builds no markup or CSS for them (`ui/input-usage.spec.ts`, `ui/select-usage.spec.ts`).
   A spec finds the shown error as `.hx-field-error-shown`.
 - `hx-select` `[options]` come from a `computed` (`ui/select/select-options.ts`), because a new array rebuilds the open list.

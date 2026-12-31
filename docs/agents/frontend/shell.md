@@ -1,7 +1,5 @@
 # App shell, tabs and order
 
-Read before you touch the app shell, the split tab, the tab strip or the order of spaces and tabs.
-
 - `hx-app-shell` owns the sidebar splitter and only reports changes; the app persists them.
   The activity bar still selects through `UiState`, so the shell's own `activeId` is unused.
   The shell only hides the sidebar slot, so the sidebar view also sits inside an `@if` on the collapsed state.

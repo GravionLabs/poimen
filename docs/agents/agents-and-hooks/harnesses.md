@@ -1,7 +1,5 @@
 # Harnesses, starting and resuming agents
 
-Read before you touch the harness registry, the start or prompt of an agent, the reach of a task or "Resume session".
-
 - Harness argv templates expand per element and never go through a shell.
 - A headless call gives the prompt to stdin (`printStdin`): on Windows an npm install is a `.cmd` shim, `cmd.exe` takes no newline in an argument and at most 8191 characters.
   All built-ins set it; before you set it for another CLI, pipe a prompt into it once.
@@ -18,8 +16,6 @@ Read before you touch the harness registry, the start or prompt of an agent, the
   The server lists no agent then, so only a status history that moved on since the start tells it from one that has not reported yet.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0014](../../adr/0014-hibernate-idle-agents.md): hibernate idle agents, off by default.
 - [ADR 0029](../../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.

@@ -1,7 +1,5 @@
 # Run state: reducer and app reader
 
-Read before you touch `agent_events::Reducer`, the app's run file reader, its retention limits or its fixtures.
-
 - poimen depends on the agent-events core only (GravionLabs/agent-events ADR 0001): a profile is never required, and profiles and unknown types and fields are ignored.
 - Two profile types are kept anyway, `deliver.worker` and `deliver.session`.
   They add rows with worker data and change neither the run state, the event count nor the tone.

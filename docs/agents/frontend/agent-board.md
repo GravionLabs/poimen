@@ -1,7 +1,5 @@
 # Agent board
 
-Read before you touch the agent board or the seen state of agents.
-
 - Only a pane with `hook_agent` or a cloud run is a card; a pane of a machine that is not connected has none.
   A cloud card is no pane: its key starts with `cloud:`, so it never reaches the terminal dialog or the seen call.
 - A queued cloud run has no card, and a failed one stays in Needs you while the poller lists it (there is no seen state).

@@ -1,7 +1,5 @@
 # Compatibility with the last release
 
-Read before you change `poimen-protocol`, `poimen-pty-host` or what a server update must keep.
-
 ADR 0009 promises that a server update keeps the terminals, and the app may talk to a server one release behind.
 CI job `previous-release` checks both against the latest stable tag with `poimen-server/tests/it/previous_release.rs`.
 A local `cargo test` skips these tests; to run them, build a worktree of the tag and set the `POIMEN_PREVIOUS_*` variables of the job.
@@ -14,7 +12,5 @@ A local `cargo test` skips these tests; to run them, build a worktree of the tag
 - A release more than one behind is not covered.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0009](../../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md): server updates keep terminals.

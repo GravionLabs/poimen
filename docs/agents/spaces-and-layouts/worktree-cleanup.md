@@ -1,7 +1,5 @@
 # Worktree cleanup
 
-Read before you touch "Clean up merged tasks" or the removal of a worktree.
-
 - A candidate is a linked worktree whose branch is the head of a merged pull request, or `pr/<number>` of one (a fork's).
   The list keeps every pull request: forks often share a head name, and the match by number needs each.
   A detached one is listed as left without a command: removing it can lose commits that are on no branch.
@@ -20,7 +18,5 @@ Read before you touch "Clean up merged tasks" or the removal of a worktree.
   The focused space counts only on its own machine.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Cleanup of finished worktrees": only those `start_agent` created, never forced.

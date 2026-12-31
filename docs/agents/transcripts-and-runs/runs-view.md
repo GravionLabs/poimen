@@ -1,7 +1,5 @@
 # Runs view, lead runs and pane status
 
-Read before you touch the Runs view, the cloud runs, the Events tab, the milestone overview, lead runs, "Show terminal", run notifications or the pane status from runs.
-
 ## Views
 
 - The Events tab lists the runs of the same `Deliver` cards as the Runs view, with no second watcher, and only those of the active pane's machine.
@@ -36,8 +34,6 @@ Read before you touch the Runs view, the cloud runs, the Events tab, the milesto
   A later reader (board, notifications) that loads with the app must not import it statically.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation" (records) and "Cloud runs" (read with `gh`, polled while the app runs, finished runs cached).
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Lead runs".

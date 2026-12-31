@@ -1,7 +1,5 @@
 # Repository groups and source roots
 
-Read before you touch `repoGroups`, `sourceRoots` or their pages and dialogs.
-
 ## Repository groups
 
 - A group never stores a path: an entry resolves to the clone under `reposDir`.
@@ -17,8 +15,6 @@ Read before you touch `repoGroups`, `sourceRoots` or their pages and dialogs.
 - Source roots are paths of this machine, so export leaves them out and import keeps the local list.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0029](../../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.
 - [ADR 0030](../../adr/0030-azure-devops-access-and-source-roots.md): Azure DevOps through the `az` CLI and source roots.

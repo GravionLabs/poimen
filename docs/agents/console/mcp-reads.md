@@ -1,7 +1,5 @@
 # MCP read tools
 
-Read before you touch a read tool, a wait or the reading of run files.
-
 - Read tools need no confirmation for any space, and they never send input or take control of a terminal.
 - A resource value is left out where the server does not report it, never sent as zero.
 - `list_runs`, `get_events` and the `runs` of `wait_any` are not server requests: `poimen mcp` reads the run files itself.
@@ -12,8 +10,6 @@ Read before you touch a read tool, a wait or the reading of run files.
 - The legacy `<common-dir>/.agents/events` of a repository is still read; remove that from agent-events 0.4.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0012](../../adr/0012-mcp-server-for-agent-sessions.md): MCP server `poimen mcp`.
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "`wait_any`".

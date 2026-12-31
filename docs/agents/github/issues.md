@@ -1,7 +1,5 @@
 # Issues and milestones
 
-Read before you touch listing, editing, creating or bulk changing issues and milestones.
-
 ## Notes
 
 - A body is written only when an uncached read still equals the text the pane loaded (line endings ignored).

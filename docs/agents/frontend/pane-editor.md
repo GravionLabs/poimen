@@ -1,7 +1,5 @@
 # Pane editor
 
-Read before you touch the pane editor, its file tabs, unsaved changes, the writer of a file or quick open.
-
 ## Decisions
 
 - [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): the pane editor beside the panel.

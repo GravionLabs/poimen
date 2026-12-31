@@ -1,7 +1,5 @@
 # Dependencies and security
 
-Read before you touch Renovate, action pins, cargo-deny or a security feature.
-
 ## cargo-deny
 
 - A new license in the dependency graph is a decision: add it to `src-tauri/deny.toml` with the reason in the pull request.
@@ -20,5 +18,4 @@ Read before you touch Renovate, action pins, cargo-deny or a security feature.
 ## Security features
 
 - CodeQL (`codeql.yml`) is not a required check.
-  A pull request analyzes Rust only when it changes a Rust path, or when its files cannot be read; the pattern lives in `codeql.yml`, not in `scripts/changed-paths.json`, whose `rust` rule also matches frontend and `ci.yml` paths (#2367).
 - Dependabot alerts (without security updates, Renovate opens the pull requests), secret scanning with push protection and private vulnerability reporting are repository settings, not files.

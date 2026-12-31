@@ -1,7 +1,5 @@
 # Terminal tab heads and the new pane dialog
 
-Read before you touch the head of a terminal tab, the silent or warning state, the tab width or the "New pane" dialog.
-
 - A silent agent adds no text to its tab: the spinner stands still as a dashed arc and the tooltip says for how long.
 - `app-tab-head` shows the spinner while a pane is `working`, silent or not, in the room of the 8px dot.
 - "Done with a warning" is a diamond, so it does not rely on color, and it counts like `blocked` and `error` wherever a pane needs attention.

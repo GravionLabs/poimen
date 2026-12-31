@@ -1,7 +1,5 @@
 # Server load: measurement
 
-Read before you change what grows with the number of terminals: scrollback, `server.json` writes, host adoption.
-
 ## How to repeat it
 
 Build with `cargo build --release -p poimen-server -p poimen-pty-host`, then `pnpm load:server --terminals <N>` (Linux only; `scripts/server-load.mjs` names the other arguments).

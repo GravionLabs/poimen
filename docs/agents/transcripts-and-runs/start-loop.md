@@ -1,7 +1,5 @@
 # Start a loop
 
-Read before you touch "Deliver milestone…", "Deliver…", the deliver dialog or `deliver_start.rs`.
-
 - "Agent with prompt" of the dialog is not a loop: it goes through the agent actions (start gate, trust, worktree, run badge), never `deliver_start`, so it writes no run file and the second-start refusal does not apply to it.
   Its placeholders are a subset, because the target has no title or URL, and a milestone has no issue numbers (owner decision: no fetch for them).
 - `deliver.enabled: false` hides both ways; unset offers the dialog even without a runner, which then offers the prompt alone.
@@ -19,7 +17,5 @@ Read before you touch "Deliver milestone…", "Deliver…", the deliver dialog o
 - Hosting the loop's sessions in poimen (ADR 0040) is not built: the loop has no session seam yet.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation": sessions of scripted runs, one `poimen-client` operation, interactive, JSON-line records.

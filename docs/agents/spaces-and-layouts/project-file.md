@@ -1,7 +1,5 @@
 # Project file
 
-Read before you touch `.poimen/config.json`, setup, teardown, the workspace environment or the palette's project and detected entries.
-
 ## Project file
 
 - Its schema and documentation are in `docs/project-config.*`.

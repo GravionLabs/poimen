@@ -1,7 +1,5 @@
 # Agent status and notifications
 
-Read before you touch status reports, their mapping onto panes, the attention, silent or warning marks, the `notify` hooks or system notifications.
-
 - The server stores the hook-reported status per terminal and drops a stale `seq`; clients show the snapshot.
 - Claude Code events that need a newer CLI are installed only when `claude --version` allows them.
   Copilot has no version gate, unverified for older versions.

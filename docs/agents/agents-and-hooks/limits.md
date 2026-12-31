@@ -1,7 +1,5 @@
 # Limits: pause, signal, quota and budgets
 
-Read before you touch the pause hook, the signal, the Copilot quota, reported limits, the limits of Codex or API-key budgets.
-
 ## Pause hook
 
 - It is an entry of its own beside the status hooks; a changed `limits.pause` makes the status `partially installed`, so the app offers Repair.
@@ -50,7 +48,5 @@ Read before you touch the pause hook, the signal, the Copilot quota, reported li
 - There is no pause (no blocking hook), and a signal only with an `interruptInput` of the user.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0033](../../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.

@@ -1,7 +1,5 @@
 # Bots and GitHub triggers
 
-Read before you touch "New bot…", GitHub triggers of a script or their polling.
-
 ## Bots
 
 - A bot is a script whose repository root has `SOUL.md`.
@@ -22,7 +20,5 @@ Read before you touch "New bot…", GitHub triggers of a script or their polling
 - A test server gets its `gh` as `Dependencies::github_runner`.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Triggers" and "Bots": bots and polled `gh` events.

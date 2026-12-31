@@ -1,7 +1,5 @@
 # Space board
 
-Read before you touch the space board or the status of a space.
-
 ## Decisions
 
 - [ADR 0028](../../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.

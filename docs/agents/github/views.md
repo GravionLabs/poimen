@@ -1,7 +1,5 @@
 # The GitHub tab
 
-Read before you touch the GitHub tab, its filter, the detail panes or how Markdown bodies are rendered.
-
 ## Notes
 
 - Bodies are untrusted: `github/markdown.ts` is the only Markdown renderer and always sanitizes (DOMPurify, pinned exactly).

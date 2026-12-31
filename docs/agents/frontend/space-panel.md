@@ -1,7 +1,5 @@
 # Project panel and its rail
 
-Read before you touch the right-hand panel, its rail or one of its views.
-
 ## Decisions
 
 - [ADR 0023](../../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): space panel on the right (Files, Changes, Checks) beside the pane editor.

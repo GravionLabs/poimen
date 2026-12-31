@@ -1,7 +1,5 @@
 # Appearance, color schemes and sounds
 
-Read before you touch the Appearance page, light and dark, the fonts, color schemes or sounds.
-
 ## Appearance page
 
 - It is helix's page with poimen's sections added; theme and UI font items are replaced by custom controls.
@@ -22,7 +20,5 @@ Read before you touch the Appearance page, light and dark, the fonts, color sche
 - A custom sound file is read by the path in the settings, never by one the caller passes.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0002](../../adr/0002-color-schemes.md): color schemes: bundled and imported, a derived chrome, the `colorSchema` setting.

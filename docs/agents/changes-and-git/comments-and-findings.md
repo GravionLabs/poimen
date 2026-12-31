@@ -1,7 +1,5 @@
 # Line comments, findings and review threads
 
-Read before you touch line comments, review findings, review threads, sending to an agent or the line number menu.
-
 ## Comments
 
 - A comment moves to sent only after a `started` outcome of `agent_prompt`; otherwise it stays pending with the error.

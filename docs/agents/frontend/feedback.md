@@ -1,6 +1,5 @@
 # Toasts and loading states
 
-Read before you touch toasts, result messages, settings write errors, loading placeholders, busy labels or reduced motion.
 When to use a toast, an inline state or a notification: [UI style guide](../../STYLEGUIDE.md).
 
 - The one toast stack is a `popover="manual"` layer, so it is readable above a modal dialog.

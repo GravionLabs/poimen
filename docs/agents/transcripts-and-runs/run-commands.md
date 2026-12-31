@@ -1,7 +1,5 @@
 # Run commands
 
-Read before you touch "Stop after this task", "Stop now", the answer of an attention or the writing of command files.
-
 - The app is a controller of the runs of this computer and of machines: it writes command files next to the run file, never an event file.
 - poimen never assumes a command took effect: it shows pending until the run's `command.*` events answer.
 - A control appears only for a command type in `accepts` of a running run.

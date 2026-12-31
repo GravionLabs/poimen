@@ -1,7 +1,5 @@
 # Run files on the server and `run.events`
 
-Read before you touch `run.events`, the event directory, the attribution of runs or keep-awake for runs.
-
 - `agent_events::shared_dir` (`AGENT_EVENTS_DIR` or the per-user default) is where poimen expects run files, and the server gives it to every terminal as `AGENT_EVENTS_DIR`.
   A request's own value wins.
 - The legacy `<common-dir>/.agents/events` of a repository is read too, for one minor version of agent-events (remove from 0.4).

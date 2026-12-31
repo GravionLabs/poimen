@@ -1,7 +1,5 @@
 # CLI commands
 
-Read before you touch a CLI command, `poimen attach`, the server start, `integration`, `doctor`, `limits` or `--machine`.
-
 - The console holds no protocol code, only `poimen-client` requests.
 - Usage errors exit 2, failures 1.
   `wait` has a code per outcome and takes those of `session run` where they mean the same.
@@ -29,8 +27,6 @@ Read before you touch a CLI command, `poimen attach`, the server start, `integra
 - `poimen limits` exits 0 when gated, and it refuses `--machine` because the thresholds are those of the local config.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): one `poimen` binary (TUI and CLI).
 - [ADR 0008](../../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.

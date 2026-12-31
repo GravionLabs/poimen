@@ -1,8 +1,6 @@
 # Agents, hooks and harnesses
 
 Agent status hooks, integrations, harnesses, agent actions, workers and limits.
-Notes follow the rules in `docs/agents-md-refs/notes.md`.
-Read the topic file before you touch its topic.
 
 - `agents-and-hooks/hook-install.md`: before you touch a hook installer, `poimen-server integration` or the hook offer of the app.
 - `agents-and-hooks/status.md`: before you touch status reports, their mapping onto panes, the attention, silent or warning marks, the `notify` hooks or system notifications.
@@ -17,7 +15,4 @@ Read the topic file before you touch its topic.
 
 ## Decisions
 
-Read the ADRs that bind your change before you make it; the topic files name those of one topic.
-
-- [ADR 0042](../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.
 - [ADR 0044](../adr/0044-sandbox-profiles-for-agent-processes.md): sandbox profiles (`none`, `worktree`, `offline`) for agent processes through `srt`.

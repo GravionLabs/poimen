@@ -1,7 +1,5 @@
 # Trust
 
-Read before you touch project trust, agent script trust or the schedule consent, or add a runner of project commands.
-
 ## Project trust
 
 - One `trust::Sources` reads the project files once: hash, listed commands and layout all come from that read, so what was trusted is what runs.
@@ -22,7 +20,5 @@ Read before you touch project trust, agent script trust or the schedule consent,
   A reconcile at every session start covers changes made while the app was closed, with the local spaces only, never a remote one.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" ("Storage and trust") and "Limits and consent": trust per file and the schedule consent.

@@ -1,7 +1,5 @@
 # Worktrees
 
-Read before you touch the worktree of a task or pull request, `tasks.worktreeDir` or the copy of ignored files.
-
 ## Task and pull request worktrees
 
 - An existing worktree is never modified, and git runs with argv only.
@@ -20,7 +18,5 @@ Read before you touch the worktree of a task or pull request, `tasks.worktreeDir
   Nested worktrees come back from `git ls-files` as `dir/` and are skipped.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Where a worker opens" and "Worktree starts".

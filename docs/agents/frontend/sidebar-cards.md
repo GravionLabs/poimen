@@ -1,7 +1,5 @@
 # Sidebar cards
 
-Read before you touch the sidebar, its space cards or their menus.
-
 - Cards are the only sidebar layout; old `sidebar.layout` and `sidebar.agents` keys are ignored without a warning.
   The console TUI has its own tree.
 - The card uses decorator inputs because the specs run without the compiler transform.

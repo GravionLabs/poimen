@@ -1,7 +1,5 @@
 # Pull requests and checks
 
-Read before you touch pull request actions, merge, checks, the failed check log or the sidebar chip.
-
 ## Actions and merge
 
 - Writes are hidden without `viewerCanUpdate`; review actions are hidden on the user's own pull requests.

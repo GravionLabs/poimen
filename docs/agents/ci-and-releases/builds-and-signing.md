@@ -1,7 +1,5 @@
 # Builds and signing
 
-Read before you touch sidecars, the server archive, the `poimen://` scheme, the portable build or macOS signing.
-
 ## Sidecars
 
 - The sidecars are prepared by a TypeScript script run by Node, so Windows needs no bash.
@@ -30,7 +28,6 @@ Read before you touch sidecars, the server archive, the `poimen://` scheme, the 
 ## macOS signing
 
 - Tauri signs every `externalBin`, so no list is needed; bare binaries of the server archive are signed separately (`macos-signing.sh sign-binaries`).
-- A stable release without the `APPLE_*` secrets fails; rc, beta and fork builds are unsigned with a warning (docs/releasing.md).
 
 ## TestFlight of the phone app
 

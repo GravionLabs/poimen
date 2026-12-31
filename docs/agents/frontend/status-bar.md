@@ -1,7 +1,5 @@
 # Status bar and limit state
 
-Read before you touch the status bar or the paused-agent marks.
-
 - Items use `tone` for warnings and errors, no CSS classes of poimen.
 - The bar is not a live region: only items whose value changes by itself set `[announce]="true"`.
   The bare attribute is the empty string, so a boolean input needs a binding.

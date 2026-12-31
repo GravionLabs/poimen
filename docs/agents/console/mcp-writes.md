@@ -1,7 +1,5 @@
 # MCP write tools
 
-Read before you touch a write tool, a start or prompt of an agent or `report_done`.
-
 - A harness without hooks is started without a wait and stays `unknown`, while a user's own harness command is still waited for.
   The grant's agent limit counts reporting agents only, so such a start asks per call even when a grant would cover it.
 - The `report_done` preamble is one line: a typed newline could submit the prompt early.
@@ -17,8 +15,6 @@ Read before you touch a write tool, a start or prompt of an agent or `report_don
   Targets come from `Terminal::hook_agent_kind()`, never from `agent`: a program's own status (OSC 7501) can stay on a plain shell.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0012](../../adr/0012-mcp-server-for-agent-sessions.md): writes outside the caller's space need a confirmation.
 - [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Where a worker opens", "Worktree starts" and "Starts in another space".

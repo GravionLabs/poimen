@@ -1,7 +1,5 @@
 # Staging, commits, conflicts and sync
 
-Read before you touch stage, discard, commit, push, a merge or rebase in progress, the conflict view, commit message generation or fetch/pull.
-
 ## Stage, discard, commit, push
 
 - Git runs with argv only, paths after `--` and never outside the repository, with `GIT_TERMINAL_PROMPT=0` and a timeout; URL credentials are redacted.

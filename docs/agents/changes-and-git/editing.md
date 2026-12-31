@@ -1,7 +1,5 @@
 # Editing files
 
-Read before you touch the file buffer, saving, unsaved changes and quitting, or editing in the diff.
-
 ## One buffer per file
 
 - `EditorDocuments` is the one owner of a file's buffer by path; every view goes through it, reads included, so a stale read is dropped and one a save crossed is repeated.
@@ -30,7 +28,5 @@ Read before you touch the file buffer, saving, unsaved changes and quitting, or 
 - The diff claims the writer on its first edit and releases it once the buffer is clean, so another view can edit again.
 
 ## Decisions
-
-Read the ADRs that bind your change before you make it.
 
 - [ADR 0024](../../adr/0024-edit-files-in-poimen-with-codemirror-6.md): edit files with CodeMirror 6: explicit save, writes only inside space directories.
