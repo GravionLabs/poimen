@@ -4,6 +4,8 @@
 <app-settings-view (closed)="closeSettings()" />
 } @default {
 <hx-mobile-shell heading="Machines" largeTitle [bottomBar]="false" [menuButton]="false">
+  <!-- Keeps the small title off the edge: this view has no back button before it. -->
+  <span slot="start" class="start-space"></span>
   <button
     slot="end"
     hx-button

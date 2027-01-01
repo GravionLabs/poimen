@@ -52,6 +52,10 @@ function reason(error: unknown): string {
       max-inline-size: var(--h-measure-text);
     }
 
+    input[hx-input] {
+      min-height: var(--h-target-size-min);
+    }
+
     .code {
       font-family: var(--h-font-family-mono);
       font-size: var(--h-font-size-xl);

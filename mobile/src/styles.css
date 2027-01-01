@@ -29,6 +29,11 @@ app-settings-view {
   height: 100%;
 }
 
+/* The content of the shell has the ground of the grouped lists, not that of a page. */
+hx-mobile-shell {
+  --h-content-background: var(--h-surface-frame);
+}
+
 /* The look of a grouped row for what is no row button: a text, a switch, a terminal. */
 .grouped-card {
   box-sizing: border-box;
@@ -40,12 +45,23 @@ app-settings-view {
   border-block-start: 1px solid var(--h-border-divider);
 }
 
-.grouped-card:first-of-type {
+.grouped-card:not(.grouped-card ~ .grouped-card) {
   border-start-start-radius: var(--h-border-radius-lg);
   border-start-end-radius: var(--h-border-radius-lg);
 }
 
-.grouped-card:last-of-type {
+.grouped-card:not(:has(~ .grouped-card)) {
   border-end-start-radius: var(--h-border-radius-lg);
   border-end-end-radius: var(--h-border-radius-lg);
+}
+
+/* An action under a text is a card of its own: Helix rounds all corners of a single row. */
+.grouped-card + button[hx-list-row] {
+  margin-block-start: var(--h-space-2);
+}
+
+/* The back chevron of the top bar, at the size of an icon. */
+hx-mobile-shell button[aria-label="Back"] span {
+  font-size: 2rem;
+  line-height: 1;
 }

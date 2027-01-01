@@ -50,6 +50,10 @@ type View = "machines" | "pairing" | "settings";
       margin-inline: var(--h-space-4);
     }
 
+    .start-space {
+      width: var(--h-space-3);
+    }
+
     hx-progress-spinner {
       width: 2.5rem;
       height: 2.5rem;
