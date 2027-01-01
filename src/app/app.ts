@@ -12,6 +12,7 @@ import {
   type TemplateRef,
 } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
+import { HxReleaseNotesService } from "@gravionlabs/helix-app";
 import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-app/workbench";
 import { paneDir, splitId, treeTerminals, type Tab, type Terminal } from "./core/snapshot";
 import type { Mode } from "./core/backend";
@@ -31,6 +32,7 @@ import { closedTabsNotice, followVanishedPanes } from "./core/vanished-panes";
 import { SettingsStore, type ThemeSetting } from "./core/settings";
 import { UserSchemes } from "./core/user-schemes";
 import { TauriBridge } from "./core/tauri";
+import { announceReleaseNotes } from "./core/release-notes";
 import { Updater } from "./core/updater";
 import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/activity-items";
 import { activeActivityId, isTabView } from "./core/activity-items";
@@ -296,6 +298,7 @@ export class App {
   });
 
   private readonly paneTabs = inject(PaneTabs);
+  private readonly releaseNotes = inject(HxReleaseNotesService);
 
   constructor() {
     effect(() => this.projectEntries.setDir(this.activeDir()));
@@ -336,6 +339,7 @@ export class App {
     void this.store.start().then(() => this.dropMissing());
     void this.remoteSpaces.start();
     void seedSpaceDefaults(this.bridge, this.ui);
+    announceReleaseNotes();
   }
 
   /** After the first snapshot, closes restored tabs whose pane is gone, and says so. */
@@ -390,6 +394,7 @@ export class App {
     }
     if (id === "openGithub") return this.editor.openGithub();
     if (id === "openSetup") return this.onboarding.open();
+    if (id === "showReleaseNotes") return void this.releaseNotes.show();
     const githubPage = githubPageOf(id);
     if (githubPage) {
       this.ui.selectGithubPage(githubPage);

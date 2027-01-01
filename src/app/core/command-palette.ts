@@ -39,6 +39,7 @@ export interface PoimenCommand {
     | ShortcutAction
     | "openSettings"
     | "openSetup"
+    | "showReleaseNotes"
     | "addMachine"
     | "openMachines"
     | "openGithub"
@@ -131,6 +132,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "find", title: "Terminal: Find" },
   { id: "openSettings", title: "Open Settings" },
   { id: "openSetup", title: "Open Setup" },
+  { id: "showReleaseNotes", title: "Release Notes" },
   { id: "addMachine", title: "Machines: Add…" },
   { id: "openMachines", title: "Machines: Open settings" },
   { id: "openGithub", title: "Open GitHub" },
@@ -253,6 +255,7 @@ export class CommandPalette {
       shortcut:
         c.id === "openSettings" ||
         c.id === "openSetup" ||
+        c.id === "showReleaseNotes" ||
         c.id === "addMachine" ||
         c.id === "openMachines" ||
         c.id === "openGithub" ||

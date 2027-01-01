@@ -60,6 +60,7 @@ mod project_edit;
 mod pull_request;
 mod pull_stack;
 mod quit;
+mod release_notes;
 mod remote_awake;
 mod remote_files;
 mod remote_runs;

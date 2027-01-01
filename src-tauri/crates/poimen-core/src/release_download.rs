@@ -24,6 +24,22 @@ pub struct Curl;
 
 impl Fetch for Curl {
     fn get(&self, url: &str) -> Result<Vec<u8>, String> {
+        BoundedCurl {
+            max_seconds: 300,
+            max_bytes: MAX_DOWNLOAD,
+        }
+        .get(url)
+    }
+}
+
+/// [`Curl`] with bounds of its own, for a request that is not an asset.
+pub struct BoundedCurl {
+    pub max_seconds: u32,
+    pub max_bytes: usize,
+}
+
+impl Fetch for BoundedCurl {
+    fn get(&self, url: &str) -> Result<Vec<u8>, String> {
         let path = gui_path::absolute_entries(&gui_path::child_path());
         let program = gui_path::resolve_program("curl", &path).ok_or("curl is not on the PATH")?;
         let out = gui_path::command(&program)
@@ -37,9 +53,9 @@ impl Fetch for Curl {
                 "--proto-redir",
                 "=https",
                 "--max-time",
-                "300",
+                &self.max_seconds.to_string(),
                 "--max-filesize",
-                &MAX_DOWNLOAD.to_string(),
+                &self.max_bytes.to_string(),
                 "--",
                 url,
             ])
