@@ -1,13 +1,51 @@
+/* The shells set it for their own content only; the confirm dialog is outside them. */
+:root {
+  --h-target-size-min: 44px;
+}
+
+/* The shell fills the height, keeps the safe areas and scrolls its content itself. */
+html,
+body,
+app-root {
+  height: 100%;
+}
+
 html,
 body {
   margin: 0;
-  min-height: 100%;
   background: var(--h-surface-frame);
   color: var(--h-text-color);
   font-family: var(--h-font-family-sans);
 }
 
-body {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
+app-root,
+app-pairing-view,
+app-settings-view {
+  display: block;
+}
+
+app-pairing-view,
+app-settings-view {
+  height: 100%;
+}
+
+/* The look of a grouped row for what is no row button: a text, a switch, a terminal. */
+.grouped-card {
+  box-sizing: border-box;
+  padding: var(--h-space-3) var(--h-space-4);
+  background: var(--h-surface-card);
+}
+
+.grouped-card + .grouped-card {
+  border-block-start: 1px solid var(--h-border-divider);
+}
+
+.grouped-card:first-of-type {
+  border-start-start-radius: var(--h-border-radius-lg);
+  border-start-end-radius: var(--h-border-radius-lg);
+}
+
+.grouped-card:last-of-type {
+  border-end-start-radius: var(--h-border-radius-lg);
+  border-end-end-radius: var(--h-border-radius-lg);
 }

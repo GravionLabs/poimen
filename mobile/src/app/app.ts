@@ -13,6 +13,7 @@ import {
   HxMessage,
   HxProgressSpinner,
 } from "@gravionlabs/helix-ui";
+import { HxMobileShell } from "@gravionlabs/helix-app/workbench";
 import { Bridge, Machine, NotificationPermission } from "./bridge";
 import { Fleet } from "./machines/fleet";
 import { MachineList } from "./machines/machine-list";
@@ -29,6 +30,7 @@ type View = "machines" | "pairing" | "settings";
     HxButton,
     HxConfirmDialog,
     HxMessage,
+    HxMobileShell,
     HxProgressSpinner,
     MachineList,
     PairingView,
@@ -40,19 +42,12 @@ type View = "machines" | "pairing" | "settings";
       display: flex;
       flex-direction: column;
       gap: var(--h-space-4);
-      padding: var(--h-space-4);
+      padding-block: var(--h-space-2) var(--h-space-4);
     }
 
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--h-space-2);
-    }
-
-    h1 {
-      margin: 0;
-      font-size: var(--h-font-size-lg);
+    /* The list brings its own inset. */
+    .home > :not(app-machine-list) {
+      margin-inline: var(--h-space-4);
     }
 
     hx-progress-spinner {
@@ -61,7 +56,7 @@ type View = "machines" | "pairing" | "settings";
     }
 
     .empty {
-      margin: 0;
+      margin-block: 0;
       color: var(--h-text-muted-color);
     }
   `,

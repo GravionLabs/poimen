@@ -3,68 +3,68 @@
 } @case ("settings") {
 <app-settings-view (closed)="closeSettings()" />
 } @default {
-<main class="home">
-  <header>
-    <h1>Machines</h1>
+<hx-mobile-shell heading="Machines" largeTitle [bottomBar]="false" [menuButton]="false">
+  <button
+    slot="end"
+    hx-button
+    type="button"
+    variant="text"
+    severity="secondary"
+    class="open-settings"
+    (click)="view.set('settings')"
+  >
+    Settings
+  </button>
+  <div class="home">
+    @if (loadError(); as message) {
+    <hx-message severity="error">{{ message }}</hx-message>
     <button
       hx-button
       type="button"
-      variant="text"
+      variant="outlined"
       severity="secondary"
-      class="open-settings"
-      (click)="view.set('settings')"
+      class="retry"
+      (click)="refresh()"
     >
-      Settings
+      Retry
     </button>
-  </header>
-  @if (loadError(); as message) {
-  <hx-message severity="error">{{ message }}</hx-message>
-  <button
-    hx-button
-    type="button"
-    variant="outlined"
-    severity="secondary"
-    class="retry"
-    (click)="refresh()"
-  >
-    Retry
-  </button>
-  } @else if (machines(); as list) { @if (removeError(); as message) {
-  <hx-message severity="error" class="remove-error">{{ message }}</hx-message>
-  } @if (removed(); as name) {
-  <hx-message severity="info" class="removed">
-    Removed {{ name }}. That machine still lists this phone: revoke it there, in Settings &gt;
-    Backend &gt; Phones or with <code>poimen devices revoke</code>.
-  </hx-message>
-  } @if (list.length === 0) {
-  <p class="empty">No machine is paired yet. Pair one to see it here.</p>
-  } @else { @if (permission() === "prompt") {
-  <hx-message severity="info" class="notify-hint">
-    Allow notifications to hear when an agent waits or is done.
-  </hx-message>
-  <button
-    hx-button
-    type="button"
-    variant="outlined"
-    severity="secondary"
-    class="allow"
-    (click)="readPermission(true)"
-  >
-    Allow notifications
-  </button>
-  } } @if (list.length > 0 || fleet.startError()) {
-  <app-machine-list
-    [machines]="list"
-    [snapshots]="fleet.snapshots()"
-    [startError]="fleet.startError()"
-    (retryStart)="fleet.start()"
-    (remove)="remove($event)"
-  />
-  }
-  <button hx-button type="button" class="pair" (click)="pairNew()">Pair with a machine</button>
-  } @else {
-  <hx-progress-spinner />
-  }
-</main>
+    } @else if (machines(); as list) { @if (removeError(); as message) {
+    <hx-message severity="error" class="remove-error">{{ message }}</hx-message>
+    } @if (removed(); as name) {
+    <hx-message severity="info" class="removed">
+      Removed {{ name }}. That machine still lists this phone: revoke it there, in Settings &gt;
+      Backend &gt; Phones or with <code>poimen devices revoke</code>.
+    </hx-message>
+    } @if (list.length === 0) {
+    <p class="empty">No machine is paired yet. Pair one to see it here.</p>
+    } @else { @if (permission() === "prompt") {
+    <hx-message severity="info" class="notify-hint">
+      Allow notifications to hear when an agent waits or is done.
+    </hx-message>
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="secondary"
+      class="allow"
+      (click)="readPermission(true)"
+    >
+      Allow notifications
+    </button>
+    } } @if (list.length > 0 || fleet.startError()) {
+    <app-machine-list
+      [machines]="list"
+      [snapshots]="fleet.snapshots()"
+      [startError]="fleet.startError()"
+      (retryStart)="fleet.start()"
+      (remove)="remove($event)"
+    />
+    }
+    <button hx-button type="button" class="pair" (click)="pairNew()">Pair with a machine</button>
+    } @else {
+    <hx-progress-spinner />
+    }
+  </div>
+</hx-mobile-shell>
 } }
 <hx-confirm-dialog />

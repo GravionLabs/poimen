@@ -7,6 +7,7 @@ import {
   Output,
   signal,
 } from "@angular/core";
+import { HxMobileShell } from "@gravionlabs/helix-app/workbench";
 import { HxButton, HxField, HxInput, HxMessage, HxProgressSpinner } from "@gravionlabs/helix-ui";
 import { Bridge, PairStarted } from "../bridge";
 import { clock, secondsLeft } from "../clock";
@@ -32,7 +33,7 @@ function reason(error: unknown): string {
  */
 @Component({
   selector: "app-pairing-view",
-  imports: [HxButton, HxField, HxInput, HxMessage, HxProgressSpinner],
+  imports: [HxButton, HxField, HxInput, HxMessage, HxMobileShell, HxProgressSpinner],
   templateUrl: "./pairing-view.html",
   styles: `
     .pairing {
@@ -40,11 +41,6 @@ function reason(error: unknown): string {
       flex-direction: column;
       gap: var(--h-space-4);
       padding: var(--h-space-4);
-    }
-
-    h1 {
-      margin: 0;
-      font-size: var(--h-font-size-lg);
     }
 
     p {
@@ -166,6 +162,12 @@ export class PairingView {
       this.error.set(reason(error));
       this.step.set({ kind: "refused" });
     }
+  }
+
+  /** Back is Cancel, except after a confirmed pairing, where it is Done: it cancels nothing. */
+  protected back(): void {
+    if (this.step().kind === "paired") this.closed.emit();
+    else this.cancel();
   }
 
   /** Leaves the view at once; a pairing under way ends in the core, so that no machine is kept. */

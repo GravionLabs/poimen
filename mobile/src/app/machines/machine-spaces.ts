@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, Input, signal } from "@angular/core";
+import { HxGroupedGroup, HxGroupedHeader } from "@gravionlabs/helix-app";
 import { HxSkeleton, HxTag } from "@gravionlabs/helix-ui";
 import { AgentActions } from "./agent-actions";
 import { AgentStatus, EMPTY, Snapshot, spaceViews, Terminal } from "./machine-model";
@@ -22,23 +23,17 @@ export function terminalTag(terminal: Terminal): { label: string; severity: Seve
 /** The spaces of one machine with their terminals, agent status and last message. */
 @Component({
   selector: "app-machine-spaces",
-  imports: [AgentActions, HxSkeleton, HxTag],
+  imports: [AgentActions, HxGroupedGroup, HxGroupedHeader, HxSkeleton, HxTag],
   templateUrl: "./machine-spaces.html",
   styles: `
-    .spaces,
-    .terminals {
+    :host {
       display: flex;
       flex-direction: column;
-      gap: var(--h-space-2);
-      margin: 0;
-      padding: 0;
-      list-style: none;
+      gap: var(--h-space-3);
     }
 
     .space-name {
-      margin: 0 0 var(--h-space-1);
-      font-size: var(--h-font-size-sm);
-      font-weight: 600;
+      margin: 0;
     }
 
     .terminal {
@@ -67,6 +62,10 @@ export function terminalTag(terminal: Terminal): { label: string; severity: Seve
 
     app-agent-actions {
       flex-basis: 100%;
+    }
+
+    .grouped-card > .empty {
+      font-size: var(--h-font-size-sm);
     }
 
     .loading {
