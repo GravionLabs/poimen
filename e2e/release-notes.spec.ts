@@ -1,7 +1,7 @@
 // The release notes dialog on the demo (#2805).
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { expectNoFailures, openDemo } from "./support";
+import { calls, expectNoFailures, openDemo } from "./support";
 
 /**
  * The demo without spaces: the scan measures the dialog, not the rows of the sidebar behind it, and no
@@ -75,6 +75,27 @@ test("the dialog says when the notes cannot be loaded", async ({ page }) => {
   await dialog.getByRole("button", { name: "Close" }).last().click();
   await page.keyboard.press("ControlOrMeta+Shift+P");
   await expect(page.getByRole("option").first()).toBeVisible();
+
+  await expectNoFailures(page);
+  expect(errors()).toEqual([]);
+});
+
+test("the first start after an update shows one message, whose action opens the notes", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("poimen.release-notes", JSON.stringify({ seenVersion: "0.30.0" }));
+  });
+  const errors = await openStartPage(page);
+  const requests = async () => (await calls(page)).filter((c) => c.command === "release_notes");
+
+  await expect(page.locator("hx-toast-item")).toHaveText(/Updated to version 0\.31\.0/);
+  expect(await requests()).toEqual([]);
+
+  await page.getByRole("button", { name: "What's new" }).click();
+  const dialog = page.getByRole("dialog", { name: "Release notes" });
+  await expect(dialog.getByRole("heading", { level: 3, name: "0.31.0" })).toBeVisible();
+  expect((await requests()).map((c) => c.args)).toEqual([{ since: "0.30.0" }]);
 
   await expectNoFailures(page);
   expect(errors()).toEqual([]);

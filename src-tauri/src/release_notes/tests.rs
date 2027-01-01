@@ -71,7 +71,10 @@ fn cuts_the_changelog_header_up_to_the_version_heading() {
 fn asks_the_releases_of_poimen() {
     let fake = Fake::new(Ok("[]".to_owned()));
     assert!(read(&fake, None).unwrap().is_empty());
-    assert_eq!(*fake.asked.lock().unwrap(), [URL]);
+    assert_eq!(
+        *fake.asked.lock().unwrap(),
+        ["https://api.github.com/repos/GravionLabs/poimen/releases?per_page=30"]
+    );
 }
 
 #[test]
