@@ -37,8 +37,9 @@
 # by the app and the poimen-* crates; and Cargo.lock) and src-tauri/tauri.conf.json, so the tag reports the version the
 # binaries were built with. The job release-next-version then merges the tag into release/next.
 #
-# Secrets come from two environments that admit only `main` and `release/next` (docs/releasing.md, "Environments"):
-#   signing: APPLE_* and TAURI_SIGNING_*. A beta of another branch names no environment, so it is unsigned.
+# Secrets come from environments that admit only `main` or `release/next` (docs/releasing.md, "Environments"):
+#   signing-main (`main`) and signing (`release/next`, with a reviewer): APPLE_* and TAURI_SIGNING_*. A beta of another
+#   branch names no environment, so it is unsigned.
 #   ci-app: CI_APP_ID and CI_APP_PRIVATE_KEY of the GitHub App GravionLabs CI. The rulesets of `main` and `release/**`
 #   require a pull request and the `ci` check; the app is a bypass actor, so the version and changelog commits are
 #   pushed with its token. The GITHUB_TOKEN cannot bypass a ruleset. The draft, the uploads and an rc need only the
@@ -206,7 +207,7 @@ jobs:
     # release runs on the push, prerelease on a dispatch; the one that runs must have succeeded and set a version.
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
-    environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
+    environment: ${{ github.ref_name == 'main' && 'signing-main' || github.ref_name == 'release/next' && 'signing' || '' }}
     permissions:
       contents: write # upload the assets to the release
     env:
@@ -472,7 +473,7 @@ jobs:
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: macos-latest
-    environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
+    environment: ${{ github.ref_name == 'main' && 'signing-main' || github.ref_name == 'release/next' && 'signing' || '' }}
     permissions:
       contents: write # upload the assets to the release
     defaults:
@@ -688,7 +689,7 @@ jobs:
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) && (needs.release.outputs.version || needs.prerelease.outputs.version) != '' }}
     runs-on: ${{ matrix.os }}
-    environment: ${{ contains(fromJSON('["main","release/next"]'), github.ref_name) && 'signing' || '' }}
+    environment: ${{ github.ref_name == 'main' && 'signing-main' || github.ref_name == 'release/next' && 'signing' || '' }}
     permissions:
       contents: write # upload the assets to the release
     defaults:

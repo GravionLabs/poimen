@@ -12,7 +12,8 @@ This is separate from the updater key (see [updater.md](updater.md)).
 
 ## Secrets
 
-Secrets of the environment `signing` (Settings, Environments), see [Environments](#environments):
+Secrets of the environments `signing-main` and `signing` (Settings, Environments), the same values in both, see
+[Environments](#environments):
 
 | Secret | Content |
 | --- | --- |
@@ -32,15 +33,19 @@ pull request.
 
 ### Environments
 
-`scripts/setup-environments.sh` creates both. They admit only `main` (stable releases) and `release/next` (the rc and
+`scripts/setup-environments.sh` creates them. They admit only `main` (stable releases) and `release/next` (the rc and
 the release PR), so a run on any other branch gets no key:
 
 | Environment | Secrets | Used by |
 | --- | --- | --- |
-| `signing` | `APPLE_*`, `TAURI_SIGNING_*` | the jobs of `release.yml` that sign; the run waits until the reviewer approves it once |
+| `signing-main` | `APPLE_*`, `TAURI_SIGNING_*` | the jobs of `release.yml` that sign, on `main`; no approval, the merge of the release PR starts them |
+| `signing` | `APPLE_*`, `TAURI_SIGNING_*`, `IOS_*` | the same jobs on `release/next`, and `testflight.yml`; the run waits until the reviewer approves it once |
 | `ci-app` | `CI_APP_ID`, `CI_APP_PRIVATE_KEY` | `release.yml` (version commits, issues, Homebrew), `release-branch.yml`, `renovate.yml` |
 
 - Set these secrets only with `--env`, never for the repository: every branch can read a repository secret.
+- `signing-main` relies on what reaches `main`. The GitHub App of `ci-app` bypasses the ruleset of `main`, and `ci-app`
+  admits `release/next` without a reviewer (`release-branch.yml` needs it there): code on `release/next` that takes the
+  app key can push to `main` and sign without an approval.
 - `PROJECT_TOKEN` (scope `project` only) stays a repository secret, because `issues.yml` runs for every branch.
 - A beta of another branch is built without the keys: unsigned, with a warning.
 
@@ -55,13 +60,14 @@ owner's password manager; the private key of the certificate and the `.p8` canno
 - Certificate (valid for five years, or after a leak): generate a new private key and CSR (`openssl`, RSA 2048),
   create a new Developer ID Application certificate at developer.apple.com (Account Holder only), combine the `.cer`
   and the key into a password-protected `.p12`, then set `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` and, when
-  the name changed, `APPLE_SIGNING_IDENTITY` in every repository that signs (here with `--env signing`). Revoke the old certificate only after a
-  leak: Gatekeeper can then reject the apps already signed with it.
+  the name changed, `APPLE_SIGNING_IDENTITY` in every repository that signs (here with `--env signing-main` and
+  `--env signing`). Revoke the old certificate only after a leak: Gatekeeper can then reject the apps already signed
+  with it.
 - API key: create a new team key at App Store Connect (Users and Access, Integrations, Team Keys, role Developer),
   set `APPLE_API_KEY`, `APPLE_API_KEY_CONTENT` and `APPLE_API_ISSUER` (unchanged for the same team), then revoke the
   old key.
 - Set a secret from a file without showing it: `base64 -i cert.p12 | gh secret set APPLE_CERTIFICATE --env signing` and
-  `gh secret set APPLE_API_KEY_CONTENT --env signing < AuthKey_<id>.p8`.
+  `gh secret set APPLE_API_KEY_CONTENT --env signing < AuthKey_<id>.p8`, each again with `--env signing-main`.
 - Check with an rc (`gh workflow run release.yml --ref release/next`): the job log says
   `macOS bundle will be signed and notarized (api-key)` and the verify step passes.
 
