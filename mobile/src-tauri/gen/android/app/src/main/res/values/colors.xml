@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- The surface-frame token of Helix: the ground behind the system bars, beside the web view. -->
+    <color name="surface_frame">#FFF6F6F6</color>
 </resources>

@@ -383,6 +383,9 @@ importers:
       '@angular/router':
         specifier: ^22.3.0
         version: 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
+      '@gravionlabs/helix-app':
+        specifier: 23.24.0
+        version: 23.24.0(ea678ac9adabd3a7aa7b24fd47a0d76c)
       '@gravionlabs/helix-ui':
         specifier: 23.24.0
         version: 23.24.0(1451c33af360edb798ee4acb841a85d1)
