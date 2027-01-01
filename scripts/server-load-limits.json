@@ -1,9 +1,121 @@
 {
   "comment": "The limits of .github/workflows/server-load.yml, checked by scripts/server-load-check.mjs; a number above its limit fails the job, null is no limit yet. `runs` holds the outputs of scripts/server-load.mjs on the CI runner that the limits come from: 1.5 times their median for the memory per terminal, 2 times for the input latency and the adoption time.",
   "limits": {
-    "memoryPerTerminalBytes": null,
-    "inputP99Ms": null,
-    "adoptionSeconds": null
+    "memoryPerTerminalBytes": 47713905,
+    "inputP99Ms": 3.09,
+    "adoptionSeconds": 1.894
   },
-  "runs": []
+  "runs": [
+    {
+      "date": "2026-12-27T11:35:52.320Z",
+      "commit": "520a3f422bf8cccd9a5e641f4045e97e905d406a",
+      "version": "0.88.1",
+      "machine": {
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "cpus": 4,
+        "memoryBytes": 16760320000,
+        "loadAvgBefore": [1.54, 1.06, 0.44],
+        "loadAvgAfter": [1.26, 1.02, 0.45]
+      },
+      "terminals": 50,
+      "linesPerSecond": 10,
+      "fillLines": 10000,
+      "allRunningSeconds": 1.99,
+      "memory": {
+        "serverRssBytes": 1508171776,
+        "hosts": 50,
+        "hostsRssBytes": 212217856,
+        "hostsPssBytes": 82291712
+      },
+      "input": {
+        "samples": 500,
+        "medianMs": 0.139,
+        "p99Ms": 1.545,
+        "maxMs": 128.801,
+        "renames": 50
+      },
+      "adoption": {
+        "seconds": 0.947,
+        "adopted": 50,
+        "lost": 0,
+        "hostsBefore": 50,
+        "hostsAfter": 50
+      },
+      "url": "https://github.com/GravionLabs/poimen/actions/runs/52101909871"
+    },
+    {
+      "date": "2026-12-28T03:48:07.207Z",
+      "commit": "a36642f0c5f9564562351985d450769543a145b5",
+      "version": "0.89.0",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "cpus": 4,
+        "memoryBytes": 16464273408,
+        "loadAvgBefore": [1.36, 0.9, 0.4],
+        "loadAvgAfter": [1.05, 0.86, 0.39]
+      },
+      "terminals": 50,
+      "linesPerSecond": 10,
+      "fillLines": 10000,
+      "allRunningSeconds": 0.95,
+      "memory": {
+        "serverRssBytes": 1534066688,
+        "hosts": 50,
+        "hostsRssBytes": 207912960,
+        "hostsPssBytes": 77996032
+      },
+      "input": {
+        "samples": 500,
+        "medianMs": 0.14,
+        "p99Ms": 1.237,
+        "maxMs": 2.036,
+        "renames": 50
+      },
+      "adoption": {
+        "seconds": 0.675,
+        "adopted": 50,
+        "lost": 0,
+        "hostsBefore": 50,
+        "hostsAfter": 50
+      },
+      "url": "https://github.com/GravionLabs/poimen/actions/runs/52219103754"
+    },
+    {
+      "date": "2026-12-31T20:18:53.357Z",
+      "commit": "2e40fd6b043ec5c365340cf9126d462dce96b2c9",
+      "version": "0.89.0",
+      "machine": {
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "cpus": 4,
+        "memoryBytes": 16760315904,
+        "loadAvgBefore": [1.7, 1.23, 0.52],
+        "loadAvgAfter": [1.32, 1.17, 0.51]
+      },
+      "terminals": 50,
+      "linesPerSecond": 10,
+      "fillLines": 10000,
+      "allRunningSeconds": 1.871,
+      "memory": {
+        "serverRssBytes": 1506566144,
+        "hosts": 50,
+        "hostsRssBytes": 209760256,
+        "hostsPssBytes": 79932416
+      },
+      "input": {
+        "samples": 500,
+        "medianMs": 0.127,
+        "p99Ms": 1.778,
+        "maxMs": 13.359,
+        "renames": 50
+      },
+      "adoption": {
+        "seconds": 0.948,
+        "adopted": 50,
+        "lost": 0,
+        "hostsBefore": 50,
+        "hostsAfter": 50
+      },
+      "url": "https://github.com/GravionLabs/poimen/actions/runs/53031722762"
+    }
+  ]
 }
