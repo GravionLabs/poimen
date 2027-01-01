@@ -204,7 +204,10 @@
           </ng-template>
         </app-tab-bar>
         @if (isView(g.activeId, "settings")) {
-          <app-settings-view />
+          <!-- Loaded when the tab is opened: keeps the view out of the first bundle. -->
+          @defer (on immediate) {
+            <app-settings-view />
+          }
         }
         @if (isView(g.activeId, "github")) {
           <!-- Loaded when the tab is opened: keeps the view out of the first bundle. -->
