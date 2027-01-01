@@ -64,7 +64,7 @@ After an update the old `poimen-server` still runs, because it keeps your termin
 
 ### How do I update?
 
-Click **Check for updates** at the right of the status bar. If there is a new version, the status bar shows **Update available**; click it, read the release notes and choose **Install and restart**. poimen checks only when you click, never by itself. Your terminals keep running during the update.
+Click **Check for updates** at the right of the status bar. If there is a new version, the status bar shows **Update available**; click it, read the release notes and choose **Install and restart**. poimen checks only when you click, never by itself. To read what changed, run *Release Notes* from the command palette or open **Settings > General > Release notes**; poimen loads the notes from GitHub only then. After an update it offers them once. Your terminals keep running during the update.
 
 - **Homebrew:** poimen updates itself, so `brew upgrade` skips the cask.
 - **Linux `.deb` and `.rpm`:** install the package of the new release; only AppImage, Windows and macOS installs update themselves.

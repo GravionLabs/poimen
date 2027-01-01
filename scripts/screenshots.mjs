@@ -5,6 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { THEMES, TARGETS, withBrowser } from "./browser/playwright.mjs";
+import { withRetry } from "./screenshots/retry.mjs";
 import { TIME, VIEWPORT, VIEWS, baseUi } from "./screenshots/views.mjs";
 
 const UI_STATE_KEY = "poimen.ui-state";
@@ -25,37 +26,44 @@ async function main() {
   const code = await withBrowser(TARGETS.demo, async ({ open }) => {
     for (const view of views) {
       for (const theme of THEMES) {
-        const page = await open("/", theme, VIEWPORT, {
-          time: Date.parse(TIME),
-          reducedMotion: true,
-          storage: { [UI_STATE_KEY]: baseUi(view) },
-        });
-        page.setDefaultTimeout(10_000);
-        try {
-          await view.run(page);
-          // Let the signals settle: the stream bytes, the first paint of the panels.
-          await page.evaluate(() => document.fonts.ready);
-          await page.waitForTimeout(400);
-          const missing = await page.evaluate(() => window.__demoFailures ?? []);
-          if (missing.length) {
-            failures.push(`${view.name}: no demo answer for ${[...new Set(missing)].join(", ")}`);
-            continue;
+        const shoot = async () => {
+          const page = await open("/", theme, VIEWPORT, {
+            time: Date.parse(TIME),
+            reducedMotion: true,
+            storage: { [UI_STATE_KEY]: baseUi(view) },
+          });
+          page.setDefaultTimeout(10_000);
+          try {
+            await view.run(page);
+            // Let the signals settle: the stream bytes, the first paint of the panels.
+            await page.evaluate(() => document.fonts.ready);
+            await page.waitForTimeout(400);
+            const missing = await page.evaluate(() => window.__demoFailures ?? []);
+            if (missing.length) {
+              failures.push(`${view.name}: no demo answer for ${[...new Set(missing)].join(", ")}`);
+              return;
+            }
+            const file = join(out, `${view.name}-${theme}.png`);
+            await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
+            console.log(file);
+          } catch (err) {
+            // What the page showed when the view failed, for a look (git-ignored `tmp/`).
+            mkdirSync("tmp/shots", { recursive: true });
+            await page
+              .screenshot({ path: `tmp/shots/failed-${view.name}-${theme}.png` })
+              .catch(() => {});
+            throw err;
+          } finally {
+            await page
+              .context()
+              .close()
+              .catch(() => {});
           }
-          const file = join(out, `${view.name}-${theme}.png`);
-          await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
-          console.log(file);
+        };
+        try {
+          await withRetry(`${view.name} (${theme})`, shoot);
         } catch (err) {
           failures.push(`${view.name} (${theme}): ${err.message.split("\n")[0]}`);
-          // What the page showed when the view failed, for a look (git-ignored `tmp/`).
-          mkdirSync("tmp/shots", { recursive: true });
-          await page
-            .screenshot({ path: `tmp/shots/failed-${view.name}-${theme}.png` })
-            .catch(() => {});
-        } finally {
-          await page
-            .context()
-            .close()
-            .catch(() => {});
         }
       }
     }

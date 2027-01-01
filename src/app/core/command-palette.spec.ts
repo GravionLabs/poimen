@@ -284,6 +284,14 @@ describe("CommandPalette", () => {
     expect(commands).toEqual(withoutViews.map((c) => c.id));
   });
 
+  it("offers Release Notes, without a shortcut (#2805)", () => {
+    palette.open();
+    expect(palette.items().find((i) => i.command === "showReleaseNotes")).toMatchObject({
+      title: "Release Notes",
+      shortcut: "",
+    });
+  });
+
   it("offers Toggle Project Files, and Changes and Checks only while the space has them (#1632)", () => {
     palette.open();
     const titles = palette.items().map((i) => i.title);

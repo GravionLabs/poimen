@@ -41,6 +41,7 @@ describe("generalPages", () => {
     exportSettings: vi.fn(() => Promise.resolve()),
     importSettings: vi.fn(() => Promise.resolve()),
     openSetup: vi.fn(),
+    showReleaseNotes: vi.fn(() => Promise.resolve()),
     skillsDisabled: vi.fn(() => false),
     installSkills: vi.fn(() => Promise.resolve()),
   };
@@ -70,7 +71,15 @@ describe("generalPages", () => {
         .groups()
         .at(-1)!
         .pages.map((p) => p.id),
-    ).toEqual(["transfer", "setup"]);
+    ).toEqual(["transfer", "release-notes", "setup"]);
+  });
+
+  it("opens the release notes from its page, and the search finds it (#2805)", () => {
+    const [item] = registry.resolve("release-notes")!.sections()[0]!.items;
+    void (item as HxActionSettingItem).run();
+    expect(values.showReleaseNotes).toHaveBeenCalledOnce();
+    const found = hxFilterSettings(registry.groups(), "release notes");
+    expect(JSON.stringify(found)).toContain("release-notes");
   });
 
   it("opens the first-run setup from its page (#1443)", () => {

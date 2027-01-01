@@ -33,6 +33,7 @@ export const SCREENS = [
   "file-preview",
   "space-overview",
   "tab-menu",
+  "release-notes",
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 

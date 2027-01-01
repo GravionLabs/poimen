@@ -39,6 +39,7 @@ import type { IssueEdit } from "../../app/github/issue-model";
 import type { PrAction, PrEdit } from "../../app/github/pulls";
 import { ITEM_PREVIEW, ITEM_TARGET } from "./item";
 import { LEADING_LABELS } from "./leading-labels";
+import { RELEASE_NOTES } from "./release-notes";
 
 const enc = new TextEncoder();
 
@@ -63,6 +64,7 @@ export function createPoimenDemo(): DemoBackend {
     app_version: "0.31.0",
     app_channel: "stable",
     app_updates: true,
+    release_notes: RELEASE_NOTES,
     ensure_backend: { state: "running", reason: null },
     recover_server: { state: "ignored" },
     backend_info: { version: "0.31.0", protocol: 1, supported: 1 },
