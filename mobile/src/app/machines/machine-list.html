@@ -13,34 +13,39 @@
   Retry
 </button>
 }
-<ul class="machines" aria-label="Paired machines">
+<hx-grouped-list aria-label="Paired machines">
   @for (machine of list(); track machine.machineId) {
-  <li class="machine">
-    <div class="head">
-      <h2 class="name">{{ machine.name }}</h2>
-      <hx-tag [severity]="severity(machine.status)">{{ label(machine.status) }}</hx-tag>
-      <button
-        hx-button
-        type="button"
-        variant="text"
-        severity="danger"
-        class="remove"
-        [attr.aria-label]="'Remove ' + machine.name"
-        (click)="remove.emit(machine)"
-      >
-        Remove
-      </button>
+  <div class="machine">
+    <div hxGroupedGroup [attr.aria-label]="machine.name">
+      <div class="grouped-card summary">
+        <div class="head">
+          <h2 class="name">{{ machine.name }}</h2>
+          <hx-tag [severity]="severity(machine.status)">{{ label(machine.status) }}</hx-tag>
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="danger"
+            class="remove"
+            [attr.aria-label]="'Remove ' + machine.name"
+            (click)="remove.emit(machine)"
+          >
+            Remove
+          </button>
+        </div>
+        @if (machine.status.state === "waiting") {
+        <p class="detail seen">{{ lastSeen(machine.lastSeen) }} · {{ retry(machine) }}</p>
+        <p class="detail error">{{ machine.status.error }}</p>
+        } @if (machine.status.state === "pairAgain") {
+        <p class="detail pair-again">
+          This phone's key is lost, so the machine no longer knows it. Pair with the machine again.
+        </p>
+        } @if (machine.status.state !== "connected" && snapshotOf(machine.machineId).spaces) {
+        <p class="detail stale">Its state when it was last seen:</p>
+        }
+      </div>
     </div>
-    @if (machine.status.state === "waiting") {
-    <p class="detail seen">{{ lastSeen(machine.lastSeen) }} · {{ retry(machine) }}</p>
-    <p class="detail error">{{ machine.status.error }}</p>
-    } @if (machine.status.state === "pairAgain") {
-    <p class="detail pair-again">
-      This phone's key is lost, so the machine no longer knows it. Pair with the machine again.
-    </p>
-    } @if (machine.status.state !== "connected" && snapshotOf(machine.machineId).spaces) {
-    <p class="detail stale">Its state when it was last seen:</p>
-    } @if (machine.status.state === "connected" || machine.status.state === "connecting" ||
+    @if (machine.status.state === "connected" || machine.status.state === "connecting" ||
     snapshotOf(machine.machineId).spaces) {
     <app-machine-spaces
       [snapshot]="snapshotOf(machine.machineId)"
@@ -48,6 +53,6 @@
       [live]="machine.status.state === 'connected'"
     />
     }
-  </li>
+  </div>
   }
-</ul>
+</hx-grouped-list>

@@ -179,12 +179,41 @@ describe("App", () => {
     el.querySelector<HTMLButtonElement>(".open-settings")!.click();
     await settle();
     expect(el.querySelector("app-settings-view")).not.toBeNull();
-    [...el.querySelectorAll<HTMLButtonElement>("button")]
-      .find((b) => b.textContent?.trim() === "Back")!
-      .click();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click();
     await settle();
     expect(el.querySelector("app-settings-view")).toBeNull();
     expect(el.querySelector(".machine")).not.toBeNull();
+  });
+
+  it("renders each view in a mobile shell with one main and one heading", async () => {
+    const { el, settle } = await setup(() => Promise.resolve([STUDIO]));
+    const expectShell = (heading: string) => {
+      expect(el.querySelectorAll("hx-mobile-shell")).toHaveLength(1);
+      expect(el.querySelectorAll("main")).toHaveLength(1);
+      expect([...el.querySelectorAll("h1")].map((h) => h.textContent?.trim())).toEqual([heading]);
+      expect(el.querySelector("hx-bottom-bar, .hx-mobile-shell-menu")).toBeNull();
+    };
+    expectShell("Machines");
+    el.querySelector<HTMLButtonElement>("header .open-settings")!.click();
+    await settle();
+    expectShell("Settings");
+    el.querySelector<HTMLButtonElement>('header button[aria-label="Back"]')!.click();
+    await settle();
+    el.querySelector<HTMLButtonElement>(".pair")!.click();
+    await settle();
+    expectShell("Pair with a machine");
+  });
+
+  it("names the list of machines and each space as a group", async () => {
+    const connection = new FakeConnection();
+    const { el, settle } = await setup(() => Promise.resolve([STUDIO]), connection);
+    connection.play(spaces(STUDIO.machineId, [{ id: "s1", name: "api" }]));
+    connection.play(terminals(STUDIO.machineId, [shell("t1", "s1")]));
+    await settle();
+    expect(el.querySelector("hx-grouped-list")?.getAttribute("aria-label")).toBe("Paired machines");
+    const group = el.querySelector('.space[role="group"]')!;
+    const header = el.querySelector(`#${group.getAttribute("aria-labelledby")}`);
+    expect(header?.textContent).toBe("api");
   });
 
   it("asks a machine again for approvals on its next connection, though only `connected` was seen", async () => {

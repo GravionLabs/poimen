@@ -6,6 +6,7 @@ import {
   Output,
   signal,
 } from "@angular/core";
+import { HxGroupedGroup, HxGroupedList } from "@gravionlabs/helix-app";
 import { HxButton, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { Machine, MachineStatus } from "../bridge";
 import { clock, secondsLeft } from "../clock";
@@ -33,7 +34,7 @@ export function statusLabel(status: MachineStatus): string {
  * machine offers **Remove**, which the app confirms. */
 @Component({
   selector: "app-machine-list",
-  imports: [HxButton, HxMessage, HxTag, MachineSpaces],
+  imports: [HxButton, HxGroupedGroup, HxGroupedList, HxMessage, HxTag, MachineSpaces],
   templateUrl: "./machine-list.html",
   styles: `
     :host {
@@ -42,23 +43,21 @@ export function statusLabel(status: MachineStatus): string {
       gap: var(--h-space-2);
     }
 
-    .machines {
-      display: flex;
-      flex-direction: column;
-      gap: var(--h-space-2);
-      margin: 0;
-      padding: 0;
-      list-style: none;
+    .start-error,
+    .retry-start {
+      margin-inline: var(--h-space-4);
     }
 
     .machine {
       display: flex;
       flex-direction: column;
+      gap: var(--h-space-3);
+    }
+
+    .summary {
+      display: flex;
+      flex-direction: column;
       gap: var(--h-space-2);
-      padding: var(--h-space-3);
-      border: 1px solid var(--h-border-panel);
-      border-radius: var(--h-border-radius-md);
-      background: var(--h-surface-card);
     }
 
     .head {
