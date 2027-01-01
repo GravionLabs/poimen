@@ -21,7 +21,7 @@ This page lists every key. An example to start from:
 
 ## The settings view
 
-The view has two panes like the JetBrains settings: a category tree on the left (*Appearance & Behavior*: Appearance; *Workspace*: Explorer, Templates, Layouts, Snippets, Repository groups, Source roots, Board lanes, Palette, Schedules, Keyboard, Trusted projects; *Backend*: Server, Notifications, Machines, Phones, Agents, Accounts; *Sandbox*: Setup, Profiles, Hosts; *General*: Export & import, Setup) and the selected page on the right under a `Group › Page` breadcrumb.
+The view has two panes like the JetBrains settings: a category tree on the left (*Appearance & Behavior*: Appearance; *Workspace*: Explorer, Templates, Layouts, Snippets, Repository groups, Source roots, Board lanes, Palette, Schedules, Keyboard, Trusted projects; *Backend*: Server, Notifications, Machines, Phones, Agents, Accounts; *Sandbox*: Setup, Profiles, Hosts; *General*: Export & import, Release notes, Setup) and the selected page on the right under a `Group › Page` breadcrumb.
 
 - The search field above the tree (`Cmd/Ctrl+F` in the tab, `Escape` clears it) keeps the pages whose title or settings match, with their group, and highlights the matching setting on the page.
 - The tree works with the arrow keys: `Left` and `Right` collapse and expand, `Enter` or `Space` opens a page. The selected page and the collapsed groups are UI state and survive a restart.

@@ -23,11 +23,11 @@ use crate::{
     changes_content, changes_files, changes_git, clipboard, commit_message, deep_link,
     deliver_command, deliver_start, devices, editor, file_ops, file_preview, file_write, files,
     gh_aw_cloud, hooks, layout_file, limits, notify_settings, pane_commands, paste, pr_watch,
-    project, pull_request, quit, remote_files, remote_source, repo_groups, review_threads,
-    schedules, scripts, server_auto_restart, server_paths, server_recovery, settings_write,
-    setup_checks, skill_stubs, snippets, source_roots, space_create, space_status, stream_commands,
-    system_notifications, task_start, terminal_colors, terminal_resources, updater,
-    worktree_commands,
+    project, pull_request, quit, release_notes, remote_files, remote_source, repo_groups,
+    review_threads, schedules, scripts, server_auto_restart, server_paths, server_recovery,
+    settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create, space_status,
+    stream_commands, system_notifications, task_start, terminal_colors, terminal_resources,
+    updater, worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -85,6 +85,7 @@ commands! {
         setup_checks::local_check,
         quit::quit_and_stop_server,
         server_recovery::recover_server,
+        release_notes::release_notes,
         app::restart_server,
         server_paths::server_log_path,
         server_paths::server_socket_path,

@@ -7,7 +7,15 @@ import {
   Output,
   signal,
 } from "@angular/core";
-import { HxButton, HxField, HxMessage, HxSwitch } from "@gravionlabs/helix-ui";
+import {
+  HxGroupedFooter,
+  HxGroupedGroup,
+  HxGroupedHeader,
+  HxGroupedList,
+  HxGroupedRow,
+} from "@gravionlabs/helix-app";
+import { HxMobileShell } from "@gravionlabs/helix-app/workbench";
+import { HxButton, HxField, HxListRow, HxMessage, HxSwitch } from "@gravionlabs/helix-ui";
 import { Bridge, NotificationPermission, PhoneSettings } from "../bridge";
 
 /** The text of a rejected command. */
@@ -23,38 +31,27 @@ function reason(error: unknown): string {
  */
 @Component({
   selector: "app-settings-view",
-  imports: [HxButton, HxField, HxMessage, HxSwitch],
+  imports: [
+    HxButton,
+    HxField,
+    HxGroupedFooter,
+    HxGroupedGroup,
+    HxGroupedHeader,
+    HxGroupedList,
+    HxGroupedRow,
+    HxListRow,
+    HxMessage,
+    HxMobileShell,
+    HxSwitch,
+  ],
   templateUrl: "./settings-view.html",
   styles: `
-    .settings {
-      display: flex;
-      flex-direction: column;
-      gap: var(--h-space-4);
-      padding: var(--h-space-4);
-    }
-
-    h1 {
-      margin: 0;
-      font-size: var(--h-font-size-lg);
-    }
-
-    h2 {
-      margin: 0;
-      font-size: var(--h-font-size-md);
-    }
-
     p {
       margin: 0;
-      max-inline-size: var(--h-measure-text);
     }
 
-    .hint {
-      color: var(--h-text-muted-color);
-    }
-
-    .actions {
-      display: flex;
-      justify-content: flex-end;
+    .permission {
+      display: block;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

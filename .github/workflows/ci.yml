@@ -175,7 +175,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts scripts/renovate-config.test.mjs scripts/release-version.test.mjs scripts/release-carry.test.mjs scripts/release-needed.test.mjs scripts/workflow-timeouts.test.mjs scripts/workflow-environments.test.mjs scripts/ios/scripts.test.mjs scripts/ios/workflow.test.mjs scripts/codeql-languages.test.mjs scripts/gate.test.mjs scripts/server-load-check.test.mjs scripts/srt.test.mts scripts/srt/denials.test.mjs
+      - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts scripts/renovate-config.test.mjs scripts/release-version.test.mjs scripts/release-carry.test.mjs scripts/release-needed.test.mjs scripts/workflow-timeouts.test.mjs scripts/workflow-environments.test.mjs scripts/ios/scripts.test.mjs scripts/ios/workflow.test.mjs scripts/gate.test.mjs scripts/screenshots/retry.test.mjs scripts/server-load-check.test.mjs scripts/srt.test.mts scripts/srt/denials.test.mjs
       - run: node scripts/ratchets/run-ratchets.mts
 
   # The tests of the scripts that release.yml runs (#2671). release.yml runs them again before it uses a script, but

@@ -2,6 +2,7 @@
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { By } from "@angular/platform-browser";
 import { Bridge, PairOutcome, PairStarted } from "../bridge";
 import { PairingView } from "./pairing-view";
 
@@ -63,6 +64,57 @@ function paste(el: HTMLElement, text: string) {
 const button = (el: HTMLElement, cls: string) => el.querySelector<HTMLButtonElement>(`.${cls}`)!;
 
 describe("PairingView", () => {
+  /** The two ways back: the button of the top bar and the `back` output of the shell. */
+  const BACK = {
+    button: ({ el }: ReturnType<typeof setup>) =>
+      el.querySelector<HTMLButtonElement>('header button[aria-label="Back"]')!.click(),
+    output: ({ fixture }: ReturnType<typeof setup>) => {
+      const shell = fixture.debugElement.query(By.css("hx-mobile-shell"));
+      expect(shell.componentInstance.edgeSwipe()).toBe(true);
+      shell.triggerEventHandler("back");
+    },
+  };
+
+  describe.each(Object.entries(BACK))("back by %s", (_name, back) => {
+    it("only closes the view before a pairing started", () => {
+      const view = setup();
+      back(view);
+      expect(view.closed).toHaveBeenCalledOnce();
+      expect(view.bridge.pairCancel).not.toHaveBeenCalled();
+    });
+
+    it("cancels the pairing while it connects or waits", async () => {
+      for (const connecting of [true, false]) {
+        const view = setup();
+        if (connecting) view.bridge.pairStart.mockReturnValueOnce(deferred<PairStarted>().promise);
+        paste(view.el, URI);
+        await view.settle();
+        button(view.el, "pair").click();
+        await view.settle();
+        back(view);
+        expect(view.closed).toHaveBeenCalledOnce();
+        expect(view.bridge.pairCancel.mock.calls).toEqual([[URI]]);
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it("only closes the view once refused, and after a confirmation as Done does", async () => {
+      for (const outcome of ["refused", "confirmed"] as const) {
+        const view = setup();
+        paste(view.el, URI);
+        await view.settle();
+        button(view.el, "pair").click();
+        await view.settle();
+        view.wait.resolve(outcome);
+        await view.settle();
+        back(view);
+        expect(view.closed).toHaveBeenCalledOnce();
+        expect(view.bridge.pairCancel).not.toHaveBeenCalled();
+        TestBed.resetTestingModule();
+      }
+    });
+  });
+
   it("pairs with a pasted link and shows the check code while it waits", async () => {
     const { el, bridge, settle } = setup();
     paste(el, `  ${URI}\n`);

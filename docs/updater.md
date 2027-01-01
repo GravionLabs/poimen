@@ -1,7 +1,9 @@
 # Updates of the desktop application
 
 poimen updates itself from the latest GitHub release. It checks only when the user clicks
-**Check for updates** (status bar, next to the running version); it makes no other network call.
+**Check for updates** (status bar, next to the running version); the self-update makes no other network call.
+The one other request of the app to its releases reads the release notes, and only when the user opens them: the command *Release Notes*, **Settings > General > Release notes** or the action of the message after an update.
+`release_notes` asks the GitHub API for the 30 most recent releases of `GravionLabs/poimen` without a credential.
 If a newer version exists, the status bar shows **Update available**; clicking it shows the release
 notes and **Install and restart** in a popover above the status bar (Escape or a click outside closes it), which checks again, downloads, verifies and installs the newest update, then
 restarts poimen. The version installed can therefore be newer than the one first shown; the status

@@ -3,6 +3,7 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Bridge, NotificationPermission, PhoneSettings } from "../bridge";
+import { By } from "@angular/platform-browser";
 import { SettingsView } from "./settings-view";
 
 beforeAll(() => {
@@ -25,6 +26,8 @@ async function setup(
   };
   TestBed.configureTestingModule({ providers: [{ provide: Bridge, useValue: bridge }] });
   const fixture = TestBed.createComponent(SettingsView);
+  const closed = vi.fn();
+  fixture.componentInstance.closed.subscribe(closed);
   const settle = async () => {
     // The view reads the permission and the settings together: a few turns of the queue.
     await new Promise((resolve) => setTimeout(resolve));
@@ -33,7 +36,7 @@ async function setup(
   };
   fixture.detectChanges();
   await settle();
-  return { el: fixture.nativeElement as HTMLElement, bridge, settle };
+  return { fixture, el: fixture.nativeElement as HTMLElement, bridge, closed, settle };
 }
 
 const ANDROID: PhoneSettings = { stayConnected: false, canStayConnected: true };
@@ -63,6 +66,32 @@ describe("SettingsView", () => {
     expect(denied.el.querySelector(".allow")).toBeNull();
     expect(denied.el.querySelector(".permission")?.textContent).toContain(
       "Notifications are off for poimen in the phone's settings.",
+    );
+  });
+
+  it("closes with the back button and with back of the shell, which a swipe emits", async () => {
+    const { fixture, el, closed } = await setup("granted", IPHONE);
+    const back = [...el.querySelectorAll<HTMLButtonElement>("header button")];
+    expect(back.map((b) => b.getAttribute("aria-label"))).toEqual(["Back"]);
+    back[0].click();
+    expect(closed).toHaveBeenCalledTimes(1);
+    const shell = fixture.debugElement.query(By.css("hx-mobile-shell"));
+    expect(shell.componentInstance.edgeSwipe()).toBe(true);
+    shell.triggerEventHandler("back");
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts the closed app's text and the switch's hint in the footers of their groups", async () => {
+    const { el } = await setup("granted", ANDROID);
+    const footer = (group: string) => {
+      const id = el.querySelector(`.${group}[role="group"]`)?.getAttribute("aria-describedby");
+      return el.querySelector(`#${id}`)?.textContent;
+    };
+    expect(footer("notifications")).toContain("With the app closed, nothing reaches the phone.");
+    expect(footer("background")).toContain("uses more battery");
+    const box = el.querySelector(".stay-connected")!;
+    expect(el.querySelector(`#${box.getAttribute("aria-describedby")}`)?.textContent).toContain(
+      "uses more battery",
     );
   });
 

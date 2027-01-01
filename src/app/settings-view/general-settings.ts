@@ -3,11 +3,13 @@ import {
   Component,
   DestroyRef,
   inject,
+  Injector,
   type TemplateRef,
   ViewChild,
 } from "@angular/core";
 import {
   HX_SETTINGS_GROUP_GENERAL,
+  HxReleaseNotesService,
   HxSettingsRegistry,
   type HxSettingsPage,
 } from "@gravionlabs/helix-app";
@@ -24,6 +26,7 @@ export interface GeneralValues {
   readonly exportSettings: () => Promise<void>;
   readonly importSettings: () => Promise<void>;
   readonly openSetup: () => void;
+  readonly showReleaseNotes: () => Promise<void>;
   /** The skill stubs (#1345): busy or nothing to write, and the install. */
   readonly skillsDisabled: () => boolean;
   readonly installSkills: () => Promise<void>;
@@ -126,7 +129,30 @@ export function generalPages(
       ],
     },
   ];
+  const releaseNotes = [
+    {
+      id: "release-notes",
+      title: "Release notes",
+      description: "What changed in the recent releases of poimen.",
+      items: [
+        {
+          id: "show-release-notes",
+          kind: "action" as const,
+          label: "Release notes",
+          buttonLabel: "Show release notes",
+          severity: "secondary" as const,
+          run: values.showReleaseNotes,
+        },
+      ],
+    },
+  ];
   return [
+    {
+      id: "release-notes",
+      group: HX_SETTINGS_GROUP_GENERAL,
+      title: "Release notes",
+      sections: () => releaseNotes,
+    },
     {
       id: "setup",
       group: HX_SETTINGS_GROUP_GENERAL,
@@ -168,6 +194,8 @@ export class GeneralSettings {
   constructor() {
     const registry = inject(HxSettingsRegistry);
     const onboarding = inject(Onboarding);
+    // Read on the click only: the service needs the app's message service.
+    const injector = inject(Injector);
     const pages = generalPages(
       () => this.importPlanTemplate,
       {
@@ -175,6 +203,7 @@ export class GeneralSettings {
         exportSettings: () => this.transfer.export(),
         importSettings: () => this.transfer.choose("all"),
         openSetup: () => onboarding.open(),
+        showReleaseNotes: () => injector.get(HxReleaseNotesService).show(),
         skillsDisabled: () => this.skills.busy() || this.skills.upToDate(),
         installSkills: () => this.skills.install(),
       },

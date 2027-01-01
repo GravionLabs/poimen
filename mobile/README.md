@@ -8,6 +8,8 @@ Its APK build and Gradle tests run through `scripts/retry-download.sh`: a refuse
 
 ## What it does
 
+- **Views:** the machines, the settings and the pairing each sit in the mobile shell of helix-app with grouped lists; settings and pairing go back with the button at the top left or a swipe from the left edge.
+  On Android, `MainActivity` keeps the web view inside the system bars and above the keyboard.
 - **Pairing:** scan the QR code of `poimen devices pair` (or of the app's Devices settings), or paste its `poimen-pair:` link.
   The app connects to `/v1/device` of the offer's relay with the session id `pair:<offer id>`, runs the pairing handshake, shows the six-digit check code and waits until the user confirms on the machine or the offer ends, with the time left.
   *Cancel* ends the handshake or the wait on the phone, which then keeps no machine, whatever the machine answers later.

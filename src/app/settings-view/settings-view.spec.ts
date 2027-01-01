@@ -277,6 +277,7 @@ describe("SettingsView categories", () => {
       "Hosts",
       "General",
       "Export & import",
+      "Release notes",
       "Setup",
     ]);
     expect(crumb(host)).toBe("Workspace › Explorer");
@@ -538,7 +539,7 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual([]);
     expect(host.textContent).toContain("No settings match.");
     type(fixture, host, "");
-    expect(titles(host)).toHaveLength(28);
+    expect(titles(host)).toHaveLength(29);
   });
 
   it("has a Notifications page with the system notification switches and the notify hooks", () => {
