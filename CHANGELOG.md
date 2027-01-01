@@ -5,6 +5,45 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.90.0] — 2027-01-01
+
+### Bug Fixes
+- **github**: Compile and test with the non-major dependency updates (#2763)
+- **a11y**: Clear the accessibility baseline outside the sidebar (#2764)
+- **terminal**: Text cannot be selected on macOS while the program in the pane uses the mouse (#2807)
+- **ui**: Outlined gray buttons show the border of Helix (#2812)
+- **terminal**: Text a program copies with OSC 52 reaches the clipboard (#2808)
+
+
+### Documentation
+- **phone**: The TestFlight secrets live in the signing environment (#2801)
+- **phone**: Keep the place of the signing values out of the docs (#2804)
+- Cut the agent notes to what nothing else shows (#2814)
+- **agents**: The notes are removed, AGENTS.md holds only what code and checks do not (#2819)
+
+
+### Features
+- **flow**: The Flow tab shows kinds and states as the demo of Helix does (#2761)
+- **integration**: Register poimen mcp for Gemini CLI (#2762)
+- **phone**: A pairing can be cancelled, and the retry time counts down (#2765)
+- **integration**: Register poimen mcp for Codex CLI (#2794)
+- **integration**: Register poimen mcp for opencode (#2797)
+- **phone**: Mobile shell and grouped lists of Helix in the phone app (#2823)
+- The app shows its release notes (#2826)
+
+
+### Refactoring
+- **ui**: Core imports no feature in a circle, and a check keeps the direction (#2785)
+- **app**: The backend trait is split and has no refusing defaults (#2783)
+- **server**: The rules of terminal tokens are decided without a server (#2786)
+- **server**: The rules of hibernation are decided without a server (#2787)
+- **app**: Settings code gets the home directory as an argument (#2788)
+- **ui**: What runs at the start lives in services, not in the root component (#2789)
+- **server**: The server gets its dependencies when it is created (#2791)
+- **core**: The trust in a repository depends on no guess about the running program (#2790)
+- **palette**: The app and the console rank with the fuzzy matching of Helix (#2793)
+
+
 ## [0.89.0] — 2026-12-27
 
 ### Bug Fixes
@@ -47,6 +86,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **roadmap**: Remove ROADMAP.md (#2743)
 - **adr**: Accept ADR 0040, 0041 and 0042 (#2745)
 - Audit AGENTS.md for what every task needs (#2753)
+- Update CHANGELOG.md for v0.89.0 [skip ci]
 
 
 ### Features
