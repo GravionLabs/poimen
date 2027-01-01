@@ -1,76 +1,26 @@
 name: CodeQL
 
-# Static analysis (advanced setup): on pushes and pull requests to release/next and main, and once a week for the
-# queries added since. Findings show under Security > Code scanning. Not a required check: `ci` stays the only one.
-# The Rust analysis takes about 10 minutes, so on a pull request it runs only when the pull request changes Rust code,
-# a Rust build input or this workflow (#2367); every other event analyzes all languages.
+# Code scanning with the shared workflow of GravionLabs/ci: on the release pull request into main, and once a week on
+# main for the queries added since. Findings show under Security > Code scanning.
 on:
-  push:
-    branches: [main, release/next]
   pull_request:
-    branches: [main, release/next]
+    branches: [main]
   schedule:
-    - cron: "23 4 * * 1"
-  workflow_dispatch:
+    - cron: '23 4 * * 1'
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: codeql-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  languages:
-    name: languages
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+  codeql:
+    uses: GravionLabs/ci/.github/workflows/codeql.yml@v1
     permissions:
-      pull-requests: read
-    outputs:
-      list: ${{ steps.select.outputs.list }}
-    steps:
-      - id: select
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          # Extended regular expression over repo-relative paths (scripts/codeql-languages.test.mjs).
-          RUST_PATHS: '^(src-tauri/|mobile/src-tauri/|rust-toolchain\.toml$|\.github/workflows/codeql\.yml$)|\.rs$|(^|/)Cargo\.(toml|lock)$'
-        run: |
-          list='["javascript-typescript","rust","actions"]'
-          if [ "$EVENT" = "pull_request" ]; then
-            # The files of the pull request, not a diff from the base SHA: that one picks up other pull requests
-            # when the base moved. A renamed file counts with both names.
-            # When the files cannot be read, all languages run: a failure never drops the Rust analysis.
-            if ! files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty'); then
-              echo "::warning::could not read the files of pull request $PR; analyzing all languages"
-            elif ! grep -Eq "$RUST_PATHS" <<< "$files"; then
-              list='["javascript-typescript","actions"]'
-            fi
-          fi
-          echo "languages: $list"
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-
-  analyze:
-    needs: languages
-    name: Analyze ${{ matrix.language }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
+      actions: read
       contents: read
+      packages: read
       security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        language: ${{ fromJSON(needs.languages.outputs.list) }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          languages: ${{ matrix.language }}
-          build-mode: none
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          category: /language:${{ matrix.language }}
+    with:
+      languages: '[{"language":"javascript-typescript"},{"language":"rust"},{"language":"actions"}]'
